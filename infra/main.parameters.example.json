@@ -1,0 +1,18 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "location": {
+      "value": "northeurope"
+    },
+    "namePrefix": {
+      "value": "northstar112"
+    },
+    "containerImage": {
+      "value": "YOUR_REGISTRY.azurecr.io/northstar-112-poc:0.1.0"
+    },
+    "minReplicas": {
+      "value": 1
+    }
+  }
+}

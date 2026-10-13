@@ -1,0 +1,10 @@
+name: northstar-112-poc
+metadata:
+  template: northstar-112-poc@0.1.0
+services:
+  web:
+    project: .
+    host: containerapp
+    language: ts
+    docker:
+      path: ./Dockerfile

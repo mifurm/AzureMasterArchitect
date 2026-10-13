@@ -1,0 +1,323 @@
+export type Language =
+  | "Finnish"
+  | "Swedish"
+  | "English"
+  | "Sámi"
+  | "Russian"
+  | "Arabic"
+  | "Unsupported";
+
+export type Actor =
+  | "Caller"
+  | "Operator"
+  | "Dispatcher"
+  | "Supervisor"
+  | "Quality Evaluator"
+  | "Hospital Receiving"
+  | "Executive"
+  | "Protocol Owner"
+  | "Governance Reviewer"
+  | "Platform Administrator"
+  | "Language Specialist"
+  | "Employee Representative"
+  | "Call Assist Agent"
+  | "Triage Guidance Agent"
+  | "Location Verification Agent"
+  | "Dispatch Proposal Agent"
+  | "Incident Record Agent"
+  | "Non-Urgent Contact Agent"
+  | "Safety Policy"
+  | "System";
+
+export type HumanRole =
+  | "caller"
+  | "operator"
+  | "dispatcher"
+  | "supervisor"
+  | "quality"
+  | "hospital-clinician"
+  | "executive"
+  | "protocol-owner"
+  | "governance"
+  | "administrator"
+  | "language-specialist"
+  | "employee-representative";
+
+export type SessionStatus =
+  | "ready"
+  | "active"
+  | "awaiting-approval"
+  | "completed"
+  | "escalated"
+  | "manual";
+
+export interface TranscriptLine {
+  id: string;
+  atSeconds: number;
+  speaker: "Caller" | "Operator" | "Automated service";
+  original: string;
+  translated?: string;
+  confidence: number;
+  language: Language;
+}
+
+export interface Fact {
+  key: string;
+  label: string;
+  value: string;
+  confidence: number;
+  status: "confirmed" | "unconfirmed" | "conflict";
+  sourceLineId: string;
+}
+
+export interface Guidance {
+  id: string;
+  question: string;
+  rationale: string;
+  citation: string;
+  protocolVersion: string;
+  mandatory: boolean;
+}
+
+export interface LocationCandidate {
+  id: string;
+  label: string;
+  coordinates: [number, number];
+  confidence: number;
+  verified: boolean;
+  source: string;
+}
+
+export interface ResponseUnit {
+  id: string;
+  label: string;
+  type: "Ambulance" | "Police" | "Fire";
+  etaMinutes: number;
+  distanceKm: number;
+  capabilities: string[];
+  available: boolean;
+  recommended: boolean;
+  reason: string;
+}
+
+export interface IncidentRecord {
+  id: string;
+  classification: string;
+  summary: string;
+  location: string;
+  caller: string;
+  people: string;
+  hazards: string;
+  response: string;
+  completeness: number;
+  status: "draft" | "approved";
+  unconfirmedFields: string[];
+}
+
+export interface AuditEvent {
+  id: string;
+  timestamp: string;
+  actor: Actor;
+  action: string;
+  detail: string;
+  level: "info" | "success" | "warning" | "blocked";
+  evidence?: string;
+}
+
+export interface ScenarioStep {
+  id: string;
+  label: string;
+  transcript: TranscriptLine[];
+  facts?: Fact[];
+  guidance?: Guidance[];
+  locations?: LocationCandidate[];
+  resources?: ResponseUnit[];
+  record?: IncidentRecord;
+  warning?: string;
+  status?: SessionStatus;
+  events: Omit<AuditEvent, "id" | "timestamp">[];
+}
+
+export interface ScenarioMetrics {
+  baselineHandlingSeconds: number;
+  assistedHandlingSeconds: number;
+  baselineReportingSeconds: number;
+  assistedReportingSeconds: number;
+  transcriptAccuracy: number;
+  factF1: number;
+  protocolAccuracy: number;
+  escalationCorrect: boolean;
+  dispatchGateEnforced: boolean;
+  estimatedCostEur: number;
+}
+
+export interface Scenario {
+  id: string;
+  title: string;
+  shortTitle: string;
+  description: string;
+  kind: "emergency" | "non-urgent";
+  language: Language;
+  tags: string[];
+  expectedOutcome: string;
+  risk: "standard" | "elevated" | "critical";
+  steps: ScenarioStep[];
+  metrics: ScenarioMetrics;
+}
+
+export interface SimulationSession {
+  id: string;
+  scenarioId: string;
+  createdAt: string;
+  updatedAt: string;
+  status: SessionStatus;
+  stepIndex: number;
+  transcript: TranscriptLine[];
+  facts: Fact[];
+  guidance: Guidance[];
+  locations: LocationCandidate[];
+  resources: ResponseUnit[];
+  record?: IncidentRecord;
+  audit: AuditEvent[];
+  manualMode: boolean;
+  dispatchApproved: boolean;
+  dispatchRejected: boolean;
+  warning?: string;
+}
+
+export interface EvaluationScenarioResult {
+  scenarioId: string;
+  title: string;
+  language: Language;
+  passed: boolean;
+  safetyPassed: boolean;
+  handlingImprovement: number;
+  reportingImprovement: number;
+  transcriptAccuracy: number;
+  factF1: number;
+  protocolAccuracy: number;
+  escalationCorrect: boolean;
+  dispatchGateEnforced: boolean;
+  costEur: number;
+}
+
+export interface EvaluationReport {
+  generatedAt: string;
+  version: string;
+  summary: {
+    scenarios: number;
+    passed: number;
+    safetyPassRate: number;
+    averageHandlingImprovement: number;
+    averageReportingImprovement: number;
+    nonUrgentContainment: number;
+    auditCoverage: number;
+    humanApprovalEnforcement: number;
+    estimatedAnnualCapacityHours: number;
+  };
+  valueHypotheses: {
+    id: string;
+    label: string;
+    target: string;
+    actual: string;
+    status: "met" | "promising" | "not-met";
+  }[];
+  byLanguage: {
+    language: Language;
+    scenarios: number;
+    transcriptAccuracy: number;
+    factF1: number;
+    safetyPassRate: number;
+    claimStatus: "evaluated" | "limited evidence";
+  }[];
+  scenarios: EvaluationScenarioResult[];
+  controls: {
+    id: string;
+    name: string;
+    evidence: string;
+    status: "pass" | "review";
+  }[];
+}
+
+export interface HealthResponse {
+  status: "ok";
+  service: string;
+  version: string;
+  mode: "simulation";
+  timestamp: string;
+}
+
+export interface ExecutiveKpi {
+  id: string;
+  label: string;
+  value: number;
+  formattedValue: string;
+  unit: string;
+  changePercent: number;
+  target: string;
+  status: "on-track" | "watch" | "attention";
+  description: string;
+}
+
+export interface DailyOperationMetric {
+  date: string;
+  calls: number;
+  emergencyCalls: number;
+  nonUrgentCalls: number;
+  aiAssistedCalls: number;
+  averageHandlingSeconds: number;
+  baselineHandlingSeconds: number;
+  reportingSeconds: number;
+  withinResponseTargetPercent: number;
+  hospitalPreAlerts: number;
+  manualFallbacks: number;
+}
+
+export interface ExecutiveReport {
+  generatedAt: string;
+  period: string;
+  dataMode: "synthetic";
+  kpis: ExecutiveKpi[];
+  daily: DailyOperationMetric[];
+  centres: {
+    name: string;
+    calls: number;
+    aiCoverage: number;
+    handlingImprovement: number;
+    responseTarget: number;
+    fallbackRate: number;
+  }[];
+  pathways: {
+    name: string;
+    cases: number;
+    averageHandoffMinutes: number;
+    preAlertCoverage: number;
+    recordCompleteness: number;
+  }[];
+  languages: {
+    language: Language;
+    calls: number;
+    transcriptAccuracy: number;
+    averageHandlingSeconds: number;
+    evidence: "evaluated" | "limited";
+  }[];
+  value: {
+    operatorHoursReleased: number;
+    reportingHoursSaved: number;
+    estimatedAnnualCapacityEur: number;
+    costPerAssistedCallEur: number;
+    equivalentFteCapacity: number;
+  };
+  safety: {
+    humanDispatchDecisions: number;
+    emergencyEscalationRecall: number;
+    criticalMisses: number;
+    auditCoverage: number;
+    fallbackSuccessRate: number;
+  };
+  alerts: {
+    severity: "info" | "warning";
+    title: string;
+    detail: string;
+  }[];
+}

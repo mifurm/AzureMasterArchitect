@@ -1,0 +1,9 @@
+node_modules
+.npm-cache
+dist
+coverage
+.git
+.env
+goal-runs
+scope.png
+*.log
