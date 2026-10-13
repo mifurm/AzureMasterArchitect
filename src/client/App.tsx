@@ -19,6 +19,7 @@ import {
   humanRoles,
   type RoleView
 } from "./roles";
+import { SpeechDemo } from "./SpeechDemo";
 
 type View = RoleView;
 
@@ -534,6 +535,7 @@ function OperatorWorkspace({
 
         {activePane === "assist" && (
           <div className="assist-layout">
+            <SpeechDemo />
             <section className="panel transcript-panel">
               <div className="panel-heading">
                 <div><span className="live-dot" /><h3>Live transcript</h3></div>

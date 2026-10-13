@@ -1,13 +1,17 @@
 // @vitest-environment node
 
 import request from "supertest";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearSessionsForTest, createApp } from "./app.js";
 
 describe("simulation API", () => {
   const app = createApp();
 
   beforeEach(() => clearSessionsForTest());
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
 
   it("reports health and simulation mode", async () => {
     const response = await request(app).get("/api/health").expect(200);
@@ -16,6 +20,33 @@ describe("simulation API", () => {
       service: "northstar-112-poc",
       mode: "simulation"
     });
+  });
+
+  it("issues a short-lived Azure AI Speech token without exposing the key", async () => {
+    vi.stubEnv("SPEECH_REGION", "northeurope");
+    vi.stubEnv("SPEECH_KEY", "server-only-key");
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response("short-lived-token", { status: 200 }));
+
+    const response = await request(app).get("/api/speech/token").expect(200);
+
+    expect(response.body).toEqual({
+      token: "short-lived-token",
+      region: "northeurope",
+      expiresInSeconds: 540
+    });
+    expect(response.headers["cache-control"]).toBe("no-store");
+    expect(JSON.stringify(response.body)).not.toContain("server-only-key");
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://northeurope.api.cognitive.microsoft.com/sts/v1.0/issueToken",
+      expect.objectContaining({
+        method: "POST",
+        headers: expect.objectContaining({
+          "Ocp-Apim-Subscription-Key": "server-only-key"
+        })
+      })
+    );
   });
 
   it("runs an emergency scenario and enforces a human dispatch event", async () => {

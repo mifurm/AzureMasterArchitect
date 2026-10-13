@@ -23,6 +23,8 @@ An Azure-ready, fully interactive proof of concept for safe AI assistance in a s
 - audited transcription fallback with repeat, interpreter, alternative-text, and manual-note paths
 - role simulation for every human stakeholder and bounded AI actor
 - guided animated business demonstration using the functional API
+- live Azure AI Speech microphone transcription (speech to text)
+- live Azure neural-voice playback (text to speech)
 - production container and Azure Container Apps infrastructure
 
 ## Local operation
@@ -38,6 +40,16 @@ npm run dev
 ```
 
 Open `http://localhost:5173`. The API is available at `http://localhost:3001/api/health`.
+
+The synthetic workflows run without Azure credentials. To use the live speech-to-text and text-to-speech panel locally, set:
+
+```bash
+export SPEECH_REGION=northeurope
+export SPEECH_KEY="<your Azure AI Speech key>"
+npm run dev
+```
+
+The browser receives only a short-lived Speech authorization token. The subscription key remains on the server.
 
 ## Validation
 
@@ -61,6 +73,17 @@ The production server listens on `PORT`, defaulting to `3001`, and serves both t
 7. Open **Executive** for the hospital and emergency-network KPI command view.
 8. Open **Assurance** to review policy controls and the POC boundary.
 9. Use **Operations** to replay all adversarial and degraded-mode scenarios.
+
+### Live speech demonstration
+
+1. Open **Operations** or **Business demo** and start a scenario.
+2. In **Azure AI Speech demo**, choose Finnish, Swedish, or English.
+3. Select **Start microphone transcription**, allow browser microphone access, and speak one phrase.
+4. Verify that the Azure transcript appears in the panel.
+5. Enter an operator prompt and select **Play synthesized speech**.
+6. Verify that the selected Azure neural voice plays through the browser.
+
+The live speech panel calls Azure AI Speech. The scenario transcript and all emergency outcomes remain synthetic and disconnected from live dispatch.
 
 To review transcription fallback:
 
@@ -113,23 +136,54 @@ The supplied infrastructure deploys the application to Azure Container Apps with
 - system-assigned managed identity;
 - liveness and readiness probes;
 - Log Analytics;
+- Azure Container Registry with managed-identity image pulls;
+- an Azure AI Speech S0 account for speech recognition and neural speech synthesis;
+- a Container Apps secret containing the Speech account key;
 - configurable warm replicas; and
 - synthetic-only runtime configuration.
 
-### Azure CLI flow
+### Deploy with Azure Developer CLI
 
-1. Build and push the image to an approved Azure Container Registry.
-2. Copy `infra/main.parameters.example.json` to a local parameters file.
-3. Set `containerImage` to the immutable image tag or digest.
-4. Deploy:
+Requirements:
+
+- Azure Developer CLI (`azd`)
+- an Azure subscription where you can create a resource group, role assignments, Container Apps, Container Registry, Log Analytics, and Azure AI Speech
+
+Sign in and deploy the infrastructure and application:
 
 ```bash
-az group create --name rg-northstar112-poc --location northeurope
-az deployment group create \
-  --resource-group rg-northstar112-poc \
-  --template-file infra/main.bicep \
-  --parameters @infra/main.parameters.json
+azd auth login
+azd env new
+azd up
 ```
+
+`azd up` prompts for the environment name, subscription, and region. It then:
+
+1. creates the resource group and all resources from `infra/main.bicep`;
+2. uploads the source and builds the application in Azure Container Registry with the root `Dockerfile`;
+3. pushes the image to the provisioned Azure Container Registry;
+4. deploys the image to the `web` Container App; and
+5. prints the application endpoint.
+
+For a non-interactive environment, configure the environment first:
+
+```bash
+azd env new northstar-demo
+azd env set AZURE_SUBSCRIPTION_ID "<subscription-id>"
+azd env set AZURE_LOCATION "northeurope"
+azd up --no-prompt
+```
+
+Useful follow-up commands:
+
+```bash
+azd show
+azd deploy web
+azd monitor --overview
+azd down
+```
+
+The Bicep template uses a public Microsoft bootstrap image only while the Container App is first provisioned. `azd deploy` replaces it with the image built from this repository.
 
 For enterprise use, put authentication in front of the public ingress or configure internal ingress and private networking. The POC deliberately does not claim that the provided public demo topology satisfies production emergency-service accreditation.
 

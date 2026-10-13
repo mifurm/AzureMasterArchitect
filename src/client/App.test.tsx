@@ -104,6 +104,9 @@ describe("operator application", () => {
     expect(screen.getByRole("button", { name: /Evaluation/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Assurance/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Roles/i })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: /Azure AI Speech demo/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Start microphone transcription/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Play synthesized speech/i })).toBeInTheDocument();
     expect(screen.getAllByText(/SIMULATION · SYNTHETIC DATA/i).length).toBeGreaterThan(0);
 
     fireEvent.click(screen.getByRole("button", { name: /Executive/i }));

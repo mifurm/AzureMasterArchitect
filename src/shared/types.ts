@@ -247,6 +247,12 @@ export interface HealthResponse {
   timestamp: string;
 }
 
+export interface SpeechTokenResponse {
+  token: string;
+  region: string;
+  expiresInSeconds: number;
+}
+
 export interface ExecutiveKpi {
   id: string;
   label: string;

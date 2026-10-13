@@ -2,7 +2,11 @@ import express from "express";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { z } from "zod";
-import type { HealthResponse, SimulationSession } from "../shared/types.js";
+import type {
+  HealthResponse,
+  SimulationSession,
+  SpeechTokenResponse
+} from "../shared/types.js";
 import { getScenario, scenarios } from "./data/scenarios.js";
 import { executiveReport } from "./data/reporting.js";
 import { evaluateScenarios } from "./domain/evaluation.js";
@@ -94,6 +98,46 @@ export const createApp = () => {
         stepCount: steps.length
       }))
     );
+  });
+
+  app.get("/api/speech/token", async (_request, response) => {
+    const speechKey = process.env.SPEECH_KEY;
+    const speechRegion = process.env.SPEECH_REGION;
+    if (!speechKey || !speechRegion) {
+      response.status(503).json({
+        error: "Azure AI Speech is not configured. Set SPEECH_KEY and SPEECH_REGION."
+      });
+      return;
+    }
+
+    const tokenResponse = await fetch(
+      `https://${encodeURIComponent(speechRegion)}.api.cognitive.microsoft.com/sts/v1.0/issueToken`,
+      {
+        method: "POST",
+        headers: {
+          "Ocp-Apim-Subscription-Key": speechKey,
+          "Content-Type": "application/x-www-form-urlencoded"
+        },
+        signal: AbortSignal.timeout(5000)
+      }
+    );
+    if (!tokenResponse.ok) {
+      throw new SimulationError(
+        `Azure AI Speech token request failed with status ${tokenResponse.status}.`,
+        502
+      );
+    }
+
+    const token = await tokenResponse.text();
+    if (!token) {
+      throw new SimulationError("Azure AI Speech returned an empty token.", 502);
+    }
+    const body: SpeechTokenResponse = {
+      token,
+      region: speechRegion,
+      expiresInSeconds: 540
+    };
+    response.set("Cache-Control", "no-store").json(body);
   });
 
   app.get("/api/scenarios/:id", (request, response) => {
