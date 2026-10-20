@@ -2,13 +2,19 @@
 
 import request from "supertest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { clearSessionsForTest, createApp } from "./app.js";
+import { createApp } from "./app.js";
+import { createSessionStore, type SessionStore } from "./data/session-store.js";
 
 describe("simulation API", () => {
-  const app = createApp();
+  let app: ReturnType<typeof createApp>;
+  let store: SessionStore;
 
-  beforeEach(() => clearSessionsForTest());
-  afterEach(() => {
+  beforeEach(async () => {
+    store = await createSessionStore();
+    app = createApp(store);
+  });
+  afterEach(async () => {
+    await store.close();
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
@@ -150,5 +156,45 @@ describe("simulation API", () => {
           event.evidence === "manual-fallback-entry"
       )
     ).toBe(true);
+  });
+
+  it("lists, restores, exports, and explicitly deletes saved synthetic sessions", async () => {
+    const created = await request(app).post("/api/sessions")
+      .send({ scenarioId: "fi-chest-pain" }).expect(201);
+    const id = created.body.id as string;
+    const advanced = await request(app).post(`/api/sessions/${id}/advance`).expect(200);
+    const restoredApp = createApp(store);
+    const listed = await request(restoredApp).get("/api/sessions?limit=1&offset=0").expect(200);
+    expect(listed.body).toEqual([
+      expect.objectContaining({ id, transcriptLines: advanced.body.transcript.length })
+    ]);
+    expect(listed.headers["cache-control"]).toBe("no-store");
+    const restored = await request(restoredApp).get(`/api/sessions/${id}`).expect(200);
+    expect(restored.body).toEqual(advanced.body);
+    const exported = await request(restoredApp).get(`/api/sessions/${id}/export`).expect(200);
+    expect(exported.body).toMatchObject({
+      schemaVersion: 1,
+      dataMode: "synthetic",
+      session: advanced.body
+    });
+    expect(exported.headers["content-disposition"]).toContain(`session-${id}.json`);
+    await request(app).get("/api/sessions?limit=101").expect(400);
+    await request(app).get("/api/sessions?offset=-1").expect(400);
+    await request(app).delete(`/api/sessions/${id}`).expect(204);
+    await request(app).get(`/api/sessions/${id}`).expect(404);
+    await request(app).get(`/api/sessions/${id}/export`).expect(404);
+    await request(app).delete(`/api/sessions/${id}`).expect(404);
+  });
+
+  it("does not acknowledge a failed database write or report healthy storage", async () => {
+    const error = new Error("Storage unavailable");
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.spyOn(store, "create").mockRejectedValue(error);
+    await request(app).post("/api/sessions")
+      .send({ scenarioId: "fi-chest-pain" }).expect(500);
+    expect(await store.list(10, 0)).toEqual([]);
+    vi.spyOn(store, "ping").mockRejectedValue(error);
+    await request(app).get("/api/health").expect(500);
+    expect(console.error).toHaveBeenCalledWith(error);
   });
 });

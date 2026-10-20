@@ -16,7 +16,8 @@ An Azure-ready, fully interactive proof of concept for safe AI assistance in a s
 - non-urgent automation with emergency escalation
 - structured incident-record drafting and approval
 - manual fallback and failure scenarios
-- immutable in-session audit evidence
+- transactional, persistent session and audit evidence
+- saved-call history, resume, and JSON evidence export
 - value, safety, quality, fairness, and cost evaluation dashboard
 - 30-day synthetic executive reporting for hospital and emergency-network leadership
 - centre, clinical-pathway, language, safety, workforce-capacity, and financial KPIs
@@ -50,6 +51,27 @@ npm run dev
 ```
 
 The browser receives only a short-lived Speech authorization token. The subscription key remains on the server.
+
+### Conversation persistence
+
+Scope requires an auditable record of agent outputs, recommendations, and human approvals. Sessions are therefore saved, not just held in process memory:
+
+- **Local default:** embedded PostgreSQL (PGlite), stored in `data/sessions/`, which is excluded from Git. Node.js 20+ remains supported and no separate database service is needed.
+- **External/shared database:** set `DATABASE_URL` to a PostgreSQL connection URL. This selects PostgreSQL instead of PGlite; connection or write failures are surfaced, never silently redirected to local storage.
+- **Local path override:** set `SESSION_DATA_DIR` to a writable, durable directory. PGlite is single-process storage: do not share its directory between processes or replicas.
+- **Azure:** the Bicep deployment provisions a shared Azure Database for PostgreSQL Flexible Server and supplies `DATABASE_URL` through a Container Apps secret. All replicas use the same database.
+
+Saved state includes scenario transcripts and translations, facts, guidance/citations, locations, resources, incident drafts, approval/rejection decisions, manual notes, and audit events. Each mutation commits the current snapshot, a historical snapshot revision, and newly appended audit events in one transaction. Historical revisions preserve earlier recommendations and drafts even when the workspace shows newer ones. Existing audit events cannot be rewritten through the store, and concurrent updates are serialized per session.
+
+In **Operations**, use **Saved synthetic calls** to reopen a call after refreshing or restarting the server. **Export saved call** downloads versioned JSON containing the current session, all historical revisions, and audit trails. The API also exposes:
+
+- `GET /api/sessions?limit=50&offset=0` (maximum page size 100; summaries only);
+- `GET /api/sessions/:id` for complete saved state; and
+- `GET /api/sessions/:id/export` for JSON evidence export.
+
+**Privacy and retention boundary:** persist synthetic scenario data only. Do not enter real caller information in manual notes. Microphone audio and the separate live Speech panel's recognized text are **not recorded or saved** in session history. Sessions have no automatic expiry; the existing `DELETE /api/sessions/:id` explicitly removes a synthetic session and its events. This is demo cleanup, not a legally approved retention/deletion policy.
+
+The demo still has no enterprise authentication or per-user history isolation. Put approved authentication/access controls in front of it before exposing stored data, and do not use it with live emergency data. Application-level audit append checks and managed database backups do not constitute WORM storage, non-repudiation, recording linkage, or statutory evidence retention. Production additionally requires an approved retention schedule, recording/object storage, lawful processing, least-privilege database identity, private networking, backup/restore exercises, and legal/security approval.
 
 ## Validation
 
@@ -122,6 +144,16 @@ docker build -t northstar-112-poc:0.1.0 .
 docker run --rm -p 3001:3001 northstar-112-poc:0.1.0
 ```
 
+That command uses disposable container-local storage. To retain synthetic sessions across container replacement, use a named volume:
+
+```bash
+docker run --rm -p 3001:3001 \
+  --mount source=northstar-112-data,target=/app/data \
+  northstar-112-poc:0.1.0
+```
+
+Use `DATABASE_URL` instead for multiple containers/replicas; never mount a shared PGlite directory across them.
+
 Verify:
 
 ```bash
@@ -136,8 +168,10 @@ The supplied infrastructure deploys the application to Azure Container Apps with
 - system-assigned managed identity;
 - liveness and readiness probes;
 - Log Analytics;
-- Azure Container Registry with managed-identity image pulls;
+- Azure Container Registry with a user-assigned managed identity authorized for image pulls before Container App provisioning;
 - an Azure AI Speech S0 account for speech recognition and neural speech synthesis;
+- a PostgreSQL 16 Flexible Server (Burstable B1ms, 32 GiB, seven-day backups) for shared conversation persistence;
+- a TLS-verified database connection URL stored as a Container Apps secret;
 - a Container Apps secret containing the Speech account key;
 - configurable warm replicas; and
 - synthetic-only runtime configuration.
@@ -153,11 +187,13 @@ Sign in and deploy the infrastructure and application:
 
 ```bash
 azd auth login
-azd env new
+azd env new northstar-demo
+azd env set AZURE_AI_SERVICES_LOCATION "swedencentral"
+azd env set DATABASE_ADMIN_PASSWORD "<unique-strong-password-at-least-16-characters>"
 azd up
 ```
 
-`azd up` prompts for the environment name, subscription, and region. It then:
+`azd up` prompts for the subscription and primary application region. `AZURE_AI_SERVICES_LOCATION` independently selects the Azure AI Speech region; if unset or empty, Speech uses the primary application region. The application's `SPEECH_REGION` is configured automatically to match the Speech account. The deployment then:
 
 1. creates the resource group and all resources from `infra/main.bicep`;
 2. uploads the source and builds the application in Azure Container Registry with the root `Dockerfile`;
@@ -171,8 +207,12 @@ For a non-interactive environment, configure the environment first:
 azd env new northstar-demo
 azd env set AZURE_SUBSCRIPTION_ID "<subscription-id>"
 azd env set AZURE_LOCATION "northeurope"
+azd env set AZURE_AI_SERVICES_LOCATION "swedencentral"
+azd env set DATABASE_ADMIN_PASSWORD "<unique-strong-password-at-least-16-characters>"
 azd up --no-prompt
 ```
+
+In this example, Container Apps, Container Registry, and Log Analytics deploy to North Europe, while Azure AI Speech deploys to Sweden Central. Choose a Speech-supported region that meets your latency, availability, and data-residency requirements.
 
 Useful follow-up commands:
 
@@ -183,9 +223,15 @@ azd monitor --overview
 azd down
 ```
 
-The Bicep template uses a public Microsoft bootstrap image only while the Container App is first provisioned. `azd deploy` replaces it with the image built from this repository.
+The Bicep template uses a public Microsoft bootstrap image only while the Container App is first provisioned, with ingress and health probes on port `80` at `/`. The `web` service uses the `main` deployment module so `azd deploy` reapplies the template with `SERVICE_WEB_IMAGE_NAME`, switching the image, ingress, and `/api/health` probes together to port `3001`. Subsequent provisioning reuses that image. The application's system-assigned identity remains enabled; registry pulls use a separate user-assigned identity with registry-scoped `AcrPull` permission.
+
+If an earlier deployment failed while provisioning the Container App, rerun `azd up` in the same environment after applying these changes. Existing infrastructure is reused; deleting the resource group is not required.
 
 For enterprise use, put authentication in front of the public ingress or configure internal ingress and private networking. The POC deliberately does not claim that the provided public demo topology satisfies production emergency-service accreditation.
+
+The database adds ongoing Azure cost. Provisioning requires PostgreSQL Flexible Server quota in the selected region. Supply a real unique password securely (for example through your secret manager/CI), not the placeholder above; do not commit it. The synthetic POC uses the database administrator for schema initialization and permits Azure-service database ingress, with certificate-verified TLS. This is not a production least-privilege/private-network design. The configured seven-day database backup window is not a legal record-retention decision.
+
+The example Bicep parameter file deliberately leaves `databaseAdminPassword` empty and will not deploy unchanged. Supply that secure parameter through your deployment tooling; the `azd` parameter file resolves it from `DATABASE_ADMIN_PASSWORD`.
 
 ## Architecture
 

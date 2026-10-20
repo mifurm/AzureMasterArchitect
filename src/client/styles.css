@@ -2888,3 +2888,24 @@ td small {
     grid-template-columns: repeat(2, 1fr);
   }
 }
+.saved-calls {
+  display: grid;
+  gap: 12px;
+  padding: 20px;
+  border-top: 1px solid #dce3ec;
+}
+
+.saved-calls p {
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.saved-calls label {
+  display: grid;
+  gap: 8px;
+}
+
+.saved-calls select {
+  width: 100%;
+  min-width: 0;
+}

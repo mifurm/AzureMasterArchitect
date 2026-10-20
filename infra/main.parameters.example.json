@@ -5,6 +5,9 @@
     "location": {
       "value": "northeurope"
     },
+    "aiServicesLocation": {
+      "value": "swedencentral"
+    },
     "environmentName": {
       "value": "dev"
     },
@@ -13,6 +16,9 @@
     },
     "minReplicas": {
       "value": 1
+    },
+    "databaseAdminPassword": {
+      "value": ""
     }
   }
 }

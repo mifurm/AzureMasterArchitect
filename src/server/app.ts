@@ -4,12 +4,12 @@ import path from "node:path";
 import { z } from "zod";
 import type {
   HealthResponse,
-  SimulationSession,
   SpeechTokenResponse
 } from "../shared/types.js";
 import { getScenario, scenarios } from "./data/scenarios.js";
 import { executiveReport } from "./data/reporting.js";
 import { evaluateScenarios } from "./domain/evaluation.js";
+import type { SessionStore } from "./data/session-store.js";
 import {
   SimulationError,
   addManualTranscript,
@@ -60,27 +60,17 @@ const fallbackActionSchema = z.object({
   action: z.enum(["request-repeat", "interpreter", "text-channel"])
 });
 
-const sessions = new Map<string, SimulationSession>();
-
-const getSessionOrThrow = (id: string): SimulationSession => {
-  const session = sessions.get(id);
-  if (!session) {
-    throw new SimulationError("Simulation session not found.", 404);
-  }
-  return session;
-};
-
-const saveSession = (session: SimulationSession): SimulationSession => {
-  sessions.set(session.id, session);
-  return session;
-};
-
-export const createApp = () => {
+export const createApp = (sessions: SessionStore) => {
   const app = express();
   app.disable("x-powered-by");
   app.use(express.json({ limit: "256kb" }));
+  app.use("/api/sessions", (_request, response, next) => {
+    response.set("Cache-Control", "no-store");
+    next();
+  });
 
-  app.get("/api/health", (_request, response) => {
+  app.get("/api/health", async (_request, response) => {
+    await sessions.ping();
     const body: HealthResponse = {
       status: "ok",
       service: "northstar-112-poc",
@@ -149,67 +139,76 @@ export const createApp = () => {
     response.json(scenario);
   });
 
-  app.post("/api/sessions", (request, response) => {
+  app.post("/api/sessions", async (request, response) => {
     const { scenarioId } = createSessionSchema.parse(request.body);
     const scenario = getScenario(scenarioId);
     if (!scenario) {
       throw new SimulationError("Scenario not found.", 404);
     }
-    response.status(201).json(saveSession(createSession(scenario)));
+    response.status(201).json(await sessions.create(createSession(scenario)));
   });
 
-  app.get("/api/sessions/:id", (request, response) => {
-    response.json(getSessionOrThrow(request.params.id));
+  app.get("/api/sessions", async (request, response) => {
+    const { limit, offset } = z.object({
+      limit: z.coerce.number().int().min(1).max(100).default(50),
+      offset: z.coerce.number().int().min(0).max(1_000_000).default(0)
+    }).parse(request.query);
+    response.json(await sessions.list(limit, offset));
   });
 
-  app.post("/api/sessions/:id/advance", (request, response) => {
-    const session = getSessionOrThrow(request.params.id);
-    const scenario = getScenario(session.scenarioId);
-    if (!scenario) {
-      throw new SimulationError("Scenario definition not found.", 500);
-    }
-    response.json(saveSession(advanceSession(session, scenario)));
+  app.get("/api/sessions/:id", async (request, response) => {
+    response.json(await sessions.get(request.params.id));
   });
 
-  app.post("/api/sessions/:id/manual", (request, response) => {
-    const session = getSessionOrThrow(request.params.id);
+  app.get("/api/sessions/:id/export", async (request, response) => {
+    const body = await sessions.export(request.params.id);
+    response.attachment(`session-${body.session.id}.json`).json(body);
+  });
+
+  app.post("/api/sessions/:id/advance", async (request, response) => {
+    response.json(await sessions.update(request.params.id, (session) => {
+      const scenario = getScenario(session.scenarioId);
+      if (!scenario) throw new SimulationError("Scenario definition not found.", 500);
+      return advanceSession(session, scenario);
+    }));
+  });
+
+  app.post("/api/sessions/:id/manual", async (request, response) => {
     const { enabled } = manualSchema.parse(request.body);
-    response.json(saveSession(setManualMode(session, enabled)));
+    response.json(await sessions.update(request.params.id, (session) =>
+      setManualMode(session, enabled)));
   });
 
-  app.post("/api/sessions/:id/transcript/manual", (request, response) => {
-    const session = getSessionOrThrow(request.params.id);
+  app.post("/api/sessions/:id/transcript/manual", async (request, response) => {
     const { text } = manualTranscriptSchema.parse(request.body);
-    response.json(saveSession(addManualTranscript(session, text)));
+    response.json(await sessions.update(request.params.id, (session) =>
+      addManualTranscript(session, text)));
   });
 
-  app.post("/api/sessions/:id/fallback", (request, response) => {
-    const session = getSessionOrThrow(request.params.id);
+  app.post("/api/sessions/:id/fallback", async (request, response) => {
     const { action } = fallbackActionSchema.parse(request.body);
-    response.json(saveSession(recordFallbackAction(session, action)));
+    response.json(await sessions.update(request.params.id, (session) =>
+      recordFallbackAction(session, action)));
   });
 
-  app.post("/api/sessions/:id/dispatch/approve", (request, response) => {
-    const session = getSessionOrThrow(request.params.id);
+  app.post("/api/sessions/:id/dispatch/approve", async (request, response) => {
     const { unitId, role } = dispatchSchema.parse(request.body);
-    response.json(saveSession(approveDispatch(session, role, unitId)));
+    response.json(await sessions.update(request.params.id, (session) =>
+      approveDispatch(session, role, unitId)));
   });
 
-  app.post("/api/sessions/:id/dispatch/reject", (request, response) => {
-    const session = getSessionOrThrow(request.params.id);
+  app.post("/api/sessions/:id/dispatch/reject", async (request, response) => {
     const { reason } = rejectSchema.parse(request.body);
-    response.json(saveSession(rejectDispatch(session, reason)));
+    response.json(await sessions.update(request.params.id, (session) =>
+      rejectDispatch(session, reason)));
   });
 
-  app.post("/api/sessions/:id/record/approve", (request, response) => {
-    const session = getSessionOrThrow(request.params.id);
-    response.json(saveSession(approveRecord(session)));
+  app.post("/api/sessions/:id/record/approve", async (request, response) => {
+    response.json(await sessions.update(request.params.id, approveRecord));
   });
 
-  app.delete("/api/sessions/:id", (request, response) => {
-    if (!sessions.delete(request.params.id)) {
-      throw new SimulationError("Simulation session not found.", 404);
-    }
+  app.delete("/api/sessions/:id", async (request, response) => {
+    await sessions.delete(request.params.id);
     response.status(204).send();
   });
 
@@ -257,5 +256,3 @@ export const createApp = () => {
 
   return app;
 };
-
-export const clearSessionsForTest = () => sessions.clear();

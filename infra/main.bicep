@@ -1,5 +1,8 @@
-@description('Azure region for all POC resources.')
+@description('Azure region for the application and supporting infrastructure.')
 param location string = resourceGroup().location
+
+@description('Azure region for Azure AI services. Omit or leave empty to use the application region.')
+param aiServicesLocation string = location
 
 @description('Azure Developer CLI environment name.')
 param environmentName string = 'dev'
@@ -9,20 +12,33 @@ param environmentName string = 'dev'
 @maxLength(20)
 param namePrefix string = 'northstar112'
 
-@description('Bootstrap image used during provisioning. Azure Developer CLI replaces it during deployment.')
-param containerImage string = 'mcr.microsoft.com/azuredocs/containerapps-helloworld:latest'
+@description('Application image published by Azure Developer CLI. Leave empty to provision with the public bootstrap image.')
+param containerImage string = ''
 
 @description('Minimum number of warm POC replicas.')
 @minValue(0)
 @maxValue(3)
 param minReplicas int = 1
 
+@description('Unique PostgreSQL administrator password for this synthetic POC. Supply securely through DATABASE_ADMIN_PASSWORD; never commit a real value.')
+@secure()
+@minLength(16)
+param databaseAdminPassword string
+
+var speechLocation = empty(aiServicesLocation) ? location : aiServicesLocation
+var bootstrapImage = 'mcr.microsoft.com/azuredocs/containerapps-helloworld:latest'
+var isBootstrap = empty(containerImage) || containerImage == bootstrapImage
+var containerPort = isBootstrap ? 80 : 3001
+var healthPath = isBootstrap ? '/' : '/api/health'
 var uniqueSuffix = uniqueString(resourceGroup().id)
 var logName = '${namePrefix}-logs-${uniqueSuffix}'
 var managedEnvironmentName = '${namePrefix}-env-${uniqueSuffix}'
 var appName = '${namePrefix}-app-${uniqueSuffix}'
 var speechName = toLower(replace('${namePrefix}speech${uniqueSuffix}', '-', ''))
 var registryName = toLower(replace('${namePrefix}acr${uniqueSuffix}', '-', ''))
+var databaseServerName = toLower('${namePrefix}-db-${uniqueSuffix}')
+var databaseName = 'northstar112'
+var databaseAdmin = 'northstaradmin'
 var resourceTags = {
   'azd-env-name': environmentName
 }
@@ -60,7 +76,7 @@ resource environment 'Microsoft.App/managedEnvironments@2024-03-01' = {
 
 resource speech 'Microsoft.CognitiveServices/accounts@2023-05-01' = {
   name: speechName
-  location: location
+  location: speechLocation
   tags: resourceTags
   kind: 'SpeechServices'
   sku: {
@@ -88,6 +104,72 @@ resource registry 'Microsoft.ContainerRegistry/registries@2023-07-01' = {
   }
 }
 
+resource registryIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
+  name: '${namePrefix}-pull-${uniqueSuffix}'
+  location: location
+  tags: resourceTags
+}
+
+resource registryPull 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(registry.id, registryIdentity.id, 'acrpull')
+  scope: registry
+  properties: {
+    principalId: registryIdentity.properties.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: acrPullRoleDefinitionId
+  }
+}
+
+resource databaseServer 'Microsoft.DBforPostgreSQL/flexibleServers@2024-08-01' = {
+  name: databaseServerName
+  location: location
+  tags: resourceTags
+  sku: {
+    name: 'Standard_B1ms'
+    tier: 'Burstable'
+  }
+  properties: {
+    version: '16'
+    administratorLogin: databaseAdmin
+    administratorLoginPassword: databaseAdminPassword
+    storage: {
+      storageSizeGB: 32
+    }
+    backup: {
+      backupRetentionDays: 7
+      geoRedundantBackup: 'Disabled'
+    }
+    network: {
+      publicNetworkAccess: 'Enabled'
+    }
+    highAvailability: {
+      mode: 'Disabled'
+    }
+    authConfig: {
+      activeDirectoryAuth: 'Disabled'
+      passwordAuth: 'Enabled'
+    }
+  }
+}
+
+resource database 'Microsoft.DBforPostgreSQL/flexibleServers/databases@2024-08-01' = {
+  parent: databaseServer
+  name: databaseName
+  properties: {
+    charset: 'UTF8'
+    collation: 'en_US.utf8'
+  }
+}
+
+resource databaseAzureAccess 'Microsoft.DBforPostgreSQL/flexibleServers/firewallRules@2024-08-01' = {
+  parent: databaseServer
+  name: 'AllowAzureServices'
+  properties: {
+    startIpAddress: '0.0.0.0'
+    endIpAddress: '0.0.0.0'
+  }
+}
+
 resource app 'Microsoft.App/containerApps@2024-03-01' = {
   name: appName
   location: location
@@ -95,13 +177,25 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
     'azd-service-name': 'web'
   })
   identity: {
-    type: 'SystemAssigned'
+    type: 'SystemAssigned, UserAssigned'
+    userAssignedIdentities: {
+      '${registryIdentity.id}': {}
+    }
   }
+  dependsOn: [
+    registryPull
+    database
+    databaseAzureAccess
+  ]
   properties: {
     managedEnvironmentId: environment.id
     configuration: {
       activeRevisionsMode: 'Single'
       secrets: [
+        {
+          name: 'database-url'
+          value: 'postgresql://${databaseAdmin}:${uriComponent(databaseAdminPassword)}@${databaseServer.properties.fullyQualifiedDomainName}:5432/${databaseName}?sslmode=verify-full'
+        }
         {
           name: 'speech-key'
           value: speech.listKeys().key1
@@ -110,12 +204,12 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
       registries: [
         {
           server: registry.properties.loginServer
-          identity: 'system'
+          identity: registryIdentity.id
         }
       ]
       ingress: {
         external: true
-        targetPort: 3001
+        targetPort: containerPort
         transport: 'auto'
         allowInsecure: false
         traffic: [
@@ -130,15 +224,19 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
       containers: [
         {
           name: 'northstar-112-poc'
-          image: containerImage
+          image: isBootstrap ? bootstrapImage : containerImage
           env: [
+            {
+              name: 'DATABASE_URL'
+              secretRef: 'database-url'
+            }
             {
               name: 'NODE_ENV'
               value: 'production'
             }
             {
               name: 'PORT'
-              value: '3001'
+              value: string(containerPort)
             }
             {
               name: 'POC_DATA_MODE'
@@ -146,7 +244,7 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
             }
             {
               name: 'SPEECH_REGION'
-              value: location
+              value: speechLocation
             }
             {
               name: 'SPEECH_KEY'
@@ -157,8 +255,8 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
             {
               type: 'Liveness'
               httpGet: {
-                path: '/api/health'
-                port: 3001
+                path: healthPath
+                port: containerPort
                 scheme: 'HTTP'
               }
               initialDelaySeconds: 10
@@ -167,8 +265,8 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
             {
               type: 'Readiness'
               httpGet: {
-                path: '/api/health'
-                port: 3001
+                path: healthPath
+                port: containerPort
                 scheme: 'HTTP'
               }
               initialDelaySeconds: 3
@@ -199,20 +297,11 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
   }
 }
 
-resource registryPull 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  name: guid(registry.id, app.id, 'acrpull')
-  scope: registry
-  properties: {
-    principalId: app.identity.principalId
-    principalType: 'ServicePrincipal'
-    roleDefinitionId: acrPullRoleDefinitionId
-  }
-}
-
 output applicationName string = app.name
 output applicationUrl string = 'https://${app.properties.configuration.ingress.fqdn}'
 output principalId string = app.identity.principalId
 output speechAccountName string = speech.name
+output speechAccountLocation string = speech.location
 output AZURE_CONTAINER_REGISTRY_ENDPOINT string = registry.properties.loginServer
 output AZURE_CONTAINER_REGISTRY_NAME string = registry.name
 output SERVICE_WEB_NAME string = app.name

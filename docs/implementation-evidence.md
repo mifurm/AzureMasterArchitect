@@ -46,6 +46,8 @@
 | Non-urgent automation | Eligible and hidden-emergency scenarios |
 | Orchestration | Typed session state and bounded transitions |
 | Auditability | Timestamped actor, action, detail, level, and evidence events |
+| Durable conversations | PostgreSQL session snapshots and separately appended audit events in one transaction |
+| Recovery and export | Saved-call list/resume UI, paginated session API, versioned JSON export, and database-reopen tests |
 | Manual fallback | Operator toggle and timeout scenario |
 | Transcription recovery | Repeat, interpreter, alternative text, and audited manual-note actions |
 | Evaluation | Automated report API and dashboard |
@@ -60,6 +62,7 @@
 - Speech and translation outputs are deterministic simulation fixtures, not claims about a production model.
 - Metrics demonstrate the evaluation mechanism and value hypothesis, not statistically valid operational outcomes.
 - Arabic and Sámi remain limited-evidence categories.
-- Session state is in memory; a controlled pilot requires an approved durable event store.
+- Session state and audit events persist in local embedded PostgreSQL or shared PostgreSQL. Database-reopen tests cover transcripts, facts, records, and approval evidence. Audio recordings and live Speech panel text are not stored or linked.
+- Application-level audit append checks are not WORM storage or non-repudiation. Synthetic sessions can be explicitly deleted; no statutory retention schedule or production backup/recovery validation is claimed.
 - Authentication is represented by explicit API role validation; enterprise identity integration is a pilot requirement.
 - Logs demonstrate traceability but are not yet configured as legally admissible evidence records.

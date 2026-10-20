@@ -9,6 +9,7 @@ import type {
   IncidentRecord,
   LocationCandidate,
   ResponseUnit,
+  SessionSummary,
   SimulationSession,
   TranscriptLine
 } from "../shared/types";
@@ -349,6 +350,8 @@ function OperatorWorkspace({
   const [error, setError] = useState<string>();
   const [activePane, setActivePane] = useState<"assist" | "record" | "audit">("assist");
   const [manualNote, setManualNote] = useState("");
+  const [savedSessions, setSavedSessions] = useState<SessionSummary[]>([]);
+  const [savedSessionId, setSavedSessionId] = useState("");
 
   const selectedScenario = scenarios.find((scenario) => scenario.id === scenarioId);
   const roleProfile = getHumanRole(role);
@@ -357,6 +360,20 @@ function OperatorWorkspace({
     (next: SimulationSession | undefined) => {
       setSession(next);
       onSessionChange?.(next);
+      if (next) {
+        const summary: SessionSummary = {
+          id: next.id,
+          scenarioId: next.scenarioId,
+          createdAt: next.createdAt,
+          updatedAt: next.updatedAt,
+          status: next.status,
+          transcriptLines: next.transcript.length
+        };
+        setSavedSessions((current) => [
+          summary, ...current.filter((item) => item.id !== next.id)
+        ].slice(0, 50));
+        setSavedSessionId(next.id);
+      }
     },
     [onSessionChange]
   );
@@ -410,12 +427,29 @@ function OperatorWorkspace({
     return () => window.clearTimeout(timer);
   }, [autoPlay, session, busy, perform, embedded]);
 
-  useEffect(() => {
-    if (!embedded) {
-      setSession(undefined);
-      setAutoPlay(false);
+  const refreshSavedSessions = useCallback(async () => {
+    setError(undefined);
+    try {
+      setSavedSessions(await api.sessions());
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Unable to load saved calls.");
     }
-  }, [scenarioId, embedded]);
+  }, []);
+
+  useEffect(() => {
+    if (!embedded) void refreshSavedSessions();
+  }, [embedded, refreshSavedSessions]);
+
+  const resumeSavedSession = () => {
+    if (!savedSessionId) return;
+    setAutoPlay(false);
+    setManualNote("");
+    void perform(async () => {
+      const restored = await api.session(savedSessionId);
+      setScenarioId(restored.scenarioId);
+      return restored;
+    });
+  };
 
   const nextStep = () => session && perform(() => api.advance(session.id));
   const approve = (unitId: string) =>
@@ -447,7 +481,13 @@ function OperatorWorkspace({
               <button
                 className={scenario.id === scenarioId ? "scenario-item active" : "scenario-item"}
                 key={scenario.id}
-                onClick={() => setScenarioId(scenario.id)}
+                disabled={busy}
+                onClick={() => {
+                  setScenarioId(scenario.id);
+                  applySession(undefined);
+                  setAutoPlay(false);
+                  setManualNote("");
+                }}
                 type="button"
               >
                 <span className="scenario-index">{String(index + 1).padStart(2, "0")}</span>
@@ -459,6 +499,31 @@ function OperatorWorkspace({
               </button>
             ))}
           </div>
+          <section className="saved-calls" aria-label="Saved synthetic calls">
+            <h3>Saved synthetic calls</h3>
+            <p>Latest 50 calls, including transcripts and decisions. No microphone audio is saved.</p>
+            <label>
+              Saved call
+              <select
+                value={savedSessionId}
+                disabled={busy}
+                onChange={(event) => setSavedSessionId(event.target.value)}
+              >
+                <option value="">Choose a saved call</option>
+                {savedSessions.map((saved) => (
+                  <option key={saved.id} value={saved.id}>
+                    {scenarios.find((item) => item.id === saved.scenarioId)?.shortTitle ?? saved.scenarioId}
+                    {" - "}{new Date(saved.updatedAt).toLocaleString()}
+                    {" - "}{saved.status}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button className="secondary-button" disabled={busy || !savedSessionId}
+              onClick={resumeSavedSession} type="button">Open saved call</button>
+            <button className="ghost-button" disabled={busy}
+              onClick={() => void refreshSavedSessions()} type="button">Refresh saved calls</button>
+          </section>
         </aside>
       )}
 
@@ -474,6 +539,11 @@ function OperatorWorkspace({
           </div>
           <div className="console-actions">
             {session && <StatusPill status={session.status} />}
+            {session && (
+              <a className="ghost-button" href={`/api/sessions/${encodeURIComponent(session.id)}/export`}>
+                Export saved call
+              </a>
+            )}
             {!session ? (
               <button className="primary-button" disabled={busy} onClick={start} type="button">
                 <span>▶</span> Start simulation
@@ -588,7 +658,7 @@ function OperatorWorkspace({
 
         {activePane === "audit" && (
           <section className="panel pane-panel">
-            <div className="panel-heading"><h3>Immutable decision timeline</h3><span>full provenance</span></div>
+            <div className="panel-heading"><h3>Persisted decision timeline</h3><span>POC audit evidence</span></div>
             <AuditTimeline events={session?.audit ?? []} />
           </section>
         )}

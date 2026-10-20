@@ -1,6 +1,8 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
+import { createSession } from "../server/domain/simulation";
+import { scenarios } from "../server/data/scenarios";
 
 const scenarioResponse = [
   {
@@ -88,6 +90,8 @@ describe("operator application", () => {
             ? evaluationResponse
             : url.includes("reporting")
               ? executiveResponse
+              : url.includes("/api/sessions")
+                ? []
               : scenarioResponse
         ),
         { status: 200, headers: { "Content-Type": "application/json" } }
@@ -120,5 +124,54 @@ describe("operator application", () => {
       target: { value: "quality" }
     });
     expect(screen.getByText("POC evaluation report")).toBeInTheDocument();
+  });
+
+  it("opens a persisted call and exposes its transcript, audit, and export", async () => {
+    const saved = createSession(scenarios[0]);
+    saved.transcript = [{
+      id: "saved-line", atSeconds: 1, speaker: "Caller",
+      original: "Recovered synthetic conversation", confidence: 1, language: "Finnish"
+    }];
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      const body = url.includes("evaluation") ? evaluationResponse
+        : url.includes("reporting") ? executiveResponse
+          : url === `/api/sessions/${saved.id}` ? saved
+            : url.startsWith("/api/sessions?") ? [{
+              id: saved.id, scenarioId: saved.scenarioId, createdAt: saved.createdAt,
+              updatedAt: saved.updatedAt, status: saved.status, transcriptLines: 1
+            }] : scenarioResponse;
+      return new Response(JSON.stringify(body), {
+        status: 200, headers: { "Content-Type": "application/json" }
+      });
+    });
+    render(<App />);
+    await screen.findByLabelText("Saved call");
+    await waitFor(() => expect(screen.getAllByRole("option").some(
+      (option) => option.getAttribute("value") === saved.id
+    )).toBe(true));
+    fireEvent.change(screen.getByLabelText("Saved call"), { target: { value: saved.id } });
+    fireEvent.click(screen.getByRole("button", { name: "Open saved call" }));
+    expect(await screen.findByText("Recovered synthetic conversation")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Export saved call" }))
+      .toHaveAttribute("href", `/api/sessions/${saved.id}/export`);
+    fireEvent.click(screen.getByRole("button", { name: /Audit trail/ }));
+    expect(screen.getByText("Simulation session created")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(`/api/sessions/${saved.id}`, expect.any(Object));
+  });
+
+  it("surfaces saved-call loading failures instead of showing successful empty history", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.startsWith("/api/sessions")) {
+        return new Response(JSON.stringify({ error: "Database unavailable" }), { status: 500 });
+      }
+      return new Response(JSON.stringify(
+        url.includes("evaluation") ? evaluationResponse
+          : url.includes("reporting") ? executiveResponse : scenarioResponse
+      ));
+    });
+    render(<App />);
+    expect(await screen.findByText("Database unavailable")).toBeInTheDocument();
   });
 });

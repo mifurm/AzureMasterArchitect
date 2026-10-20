@@ -7,6 +7,15 @@
     },
     "location": {
       "value": "${AZURE_LOCATION}"
+    },
+    "aiServicesLocation": {
+      "value": "${AZURE_AI_SERVICES_LOCATION}"
+    },
+    "containerImage": {
+      "value": "${SERVICE_WEB_IMAGE_NAME}"
+    },
+    "databaseAdminPassword": {
+      "value": "${DATABASE_ADMIN_PASSWORD}"
     }
   }
 }

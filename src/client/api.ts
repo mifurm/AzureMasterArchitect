@@ -4,6 +4,7 @@ import type {
   HumanRole,
   Scenario,
   SpeechTokenResponse,
+  SessionSummary,
   SimulationSession
 } from "../shared/types";
 
@@ -34,6 +35,10 @@ const request = async <T>(
 export const api = {
   scenarios: () => request<ScenarioSummary[]>("/api/scenarios"),
   speechToken: () => request<SpeechTokenResponse>("/api/speech/token"),
+  sessions: (limit = 50, offset = 0) =>
+    request<SessionSummary[]>(`/api/sessions?limit=${limit}&offset=${offset}`),
+  session: (id: string) =>
+    request<SimulationSession>(`/api/sessions/${encodeURIComponent(id)}`),
   createSession: (scenarioId: string) =>
     request<SimulationSession>("/api/sessions", {
       method: "POST",

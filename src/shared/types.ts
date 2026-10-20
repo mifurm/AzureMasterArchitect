@@ -185,6 +185,23 @@ export interface SimulationSession {
   warning?: string;
 }
 
+export interface SessionSummary {
+  id: string;
+  scenarioId: string;
+  createdAt: string;
+  updatedAt: string;
+  status: SessionStatus;
+  transcriptLines: number;
+}
+
+export interface SessionExport {
+  schemaVersion: 1;
+  dataMode: "synthetic";
+  exportedAt: string;
+  session: SimulationSession;
+  revisions: SimulationSession[];
+}
+
 export interface EvaluationScenarioResult {
   scenarioId: string;
   title: string;
