@@ -1497,6 +1497,61 @@ button:disabled {
   font-size: 14px;
 }
 
+.continuous-speech-region {
+  margin-bottom: 12px;
+}
+
+.fact-review,
+.review-checklist,
+.record-actions,
+.call-evidence {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.fact-review input,
+.review-checklist textarea,
+.call-evidence audio {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.review-checklist {
+  margin: 12px 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+}
+
+.review-checklist label {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.review-checklist label:has(textarea) {
+  display: grid;
+}
+
+.review-checklist input[type="checkbox"],
+.speech-demo input[type="checkbox"] {
+  width: auto;
+  flex-shrink: 0;
+}
+
+.call-gap {
+  padding: 12px;
+  margin: 8px 0;
+  border-left: 3px solid var(--amber);
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+
+.call-gap.gap-resolved {
+  border-left-color: var(--mint);
+}
+
 table {
   width: 100%;
   border-collapse: collapse;

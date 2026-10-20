@@ -11,7 +11,7 @@ describe("executive sample reporting", () => {
     expect(executiveReport.pathways.length).toBeGreaterThanOrEqual(5);
   });
 
-  it("keeps executive value and safety claims explicitly measurable", () => {
+  it("keeps illustrative value and safety figures in the explicitly synthetic report", () => {
     expect(executiveReport.value.equivalentFteCapacity).toBeGreaterThan(0);
     expect(executiveReport.value.estimatedAnnualCapacityEur).toBeGreaterThan(0);
     expect(executiveReport.safety.humanDispatchDecisions).toBe(100);
@@ -21,13 +21,24 @@ describe("executive sample reporting", () => {
     ).toBeLessThan(1);
   });
 
-  it("marks lower-evidence languages honestly", () => {
+  it("does not mark any language operationally evaluated from fixtures", () => {
     expect(
       executiveReport.languages.find((item) => item.language === "Sámi")?.evidence
     ).toBe("limited");
     expect(
       executiveReport.languages.find((item) => item.language === "Finnish")
         ?.evidence
-    ).toBe("evaluated");
+    ).toBe("limited");
+    expect(executiveReport.languages.every(language => language.evidence === "limited")).toBe(true);
+  });
+
+  it("reconciles annual FTE and money against call-weighted handling savings without adding reporting", () => {
+    const calls = executiveReport.daily.reduce((sum, day) => sum + day.calls, 0);
+    const savedHours = executiveReport.daily.reduce((sum, day) =>
+      sum + day.calls * (day.baselineHandlingSeconds - day.averageHandlingSeconds) / 3600, 0);
+    const annualHours = savedHours / calls * 2_700_000;
+    expect(executiveReport.value.operatorHoursReleased).toBe(Math.round(savedHours));
+    expect(executiveReport.value.equivalentFteCapacity).toBe(Math.round(annualHours / 2000 * 10) / 10);
+    expect(executiveReport.value.estimatedAnnualCapacityEur).toBe(Math.round(annualHours * 60));
   });
 });

@@ -3,8 +3,8 @@ import type {
   SpeechRecognitionResult,
   SpeechSynthesisResult
 } from "microsoft-cognitiveservices-speech-sdk";
-import { api } from "./api";
 import { useI18n } from "./i18n";
+import { createSpeechConfig } from "./speech-config";
 
 const speechLocales = [
   { locale: "fi-FI", label: "Finnish", voice: "fi-FI-NooraNeural" },
@@ -14,7 +14,7 @@ const speechLocales = [
 
 type SpeechState = "idle" | "listening" | "speaking";
 
-export function SpeechDemo() {
+export function SpeechDemo({ disabled = false }: { disabled?: boolean }) {
   const { t, tr } = useI18n();
   const [locale, setLocale] = useState<(typeof speechLocales)[number]["locale"]>("fi-FI");
   const [transcript, setTranscript] = useState("");
@@ -25,25 +25,15 @@ export function SpeechDemo() {
   const [error, setError] = useState<string>();
 
   const getSpeechConfig = async () => {
-    const [{ token, region, endpoint, expiresInSeconds }, speechSdk] = await Promise.all([
-      api.speechToken(),
-      import("microsoft-cognitiveservices-speech-sdk")
-    ]);
-    const expiresOnTimestamp = Date.now() + expiresInSeconds * 1000;
-    const config = endpoint
-      ? speechSdk.SpeechConfig.fromEndpoint(new URL(endpoint), {
-        getToken: async () => ({ token, expiresOnTimestamp })
-      })
-      : speechSdk.SpeechConfig.fromAuthorizationToken(token, region);
-    config.speechRecognitionLanguage = locale;
-    return { config, speechSdk };
+    const speechSdk = await import("microsoft-cognitiveservices-speech-sdk");
+    return { ...await createSpeechConfig(speechSdk, locale), speechSdk };
   };
 
   const recognizeSpeech = async () => {
     setSpeechState("listening");
     setError(undefined);
     try {
-      const { config, speechSdk } = await getSpeechConfig();
+      const { config, speechSdk, dispose } = await getSpeechConfig();
       const audio = speechSdk.AudioConfig.fromDefaultMicrophoneInput();
       const recognizer = new speechSdk.SpeechRecognizer(config, audio);
       try {
@@ -61,6 +51,7 @@ export function SpeechDemo() {
       } finally {
         recognizer.close();
         audio.close();
+        dispose();
       }
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : t("Speech recognition failed."));
@@ -74,7 +65,7 @@ export function SpeechDemo() {
     setSpeechState("speaking");
     setError(undefined);
     try {
-      const { config, speechSdk } = await getSpeechConfig();
+      const { config, speechSdk, dispose } = await getSpeechConfig();
       config.speechSynthesisLanguage = locale;
       config.speechSynthesisVoiceName =
         speechLocales.find((option) => option.locale === locale)?.voice ??
@@ -93,6 +84,7 @@ export function SpeechDemo() {
         }
       } finally {
         synthesizer.close();
+        dispose();
       }
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : t("Speech synthesis failed."));
@@ -111,7 +103,7 @@ export function SpeechDemo() {
         <label>
           <span>{t("Speech language")}</span>
           <select
-            disabled={speechState !== "idle"}
+            disabled={disabled || speechState !== "idle"}
             onChange={(event) => setLocale(event.target.value as typeof locale)}
             value={locale}
           >
@@ -127,7 +119,7 @@ export function SpeechDemo() {
           <p>{t("Allow microphone access, speak one phrase, and inspect the Azure transcript.")}</p>
           <button
             className="secondary-button"
-            disabled={speechState !== "idle"}
+            disabled={disabled || speechState !== "idle"}
             onClick={() => void recognizeSpeech()}
             type="button"
           >
@@ -141,7 +133,7 @@ export function SpeechDemo() {
           <span className="eyebrow">{t("Text to speech")}</span>
           <p>{t("Enter a safe operator prompt and synthesize it with an Azure neural voice.")}</p>
           <textarea
-            disabled={speechState !== "idle"}
+            disabled={disabled || speechState !== "idle"}
             maxLength={500}
             onChange={(event) => setSynthesisText(event.target.value)}
             rows={2}
@@ -149,7 +141,7 @@ export function SpeechDemo() {
           />
           <button
             className="secondary-button"
-            disabled={speechState !== "idle" || !synthesisText.trim()}
+            disabled={disabled || speechState !== "idle" || !synthesisText.trim()}
             onClick={() => void synthesizeSpeech()}
             type="button"
           >

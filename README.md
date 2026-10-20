@@ -2,7 +2,7 @@
 
 An Azure-ready, fully interactive proof of concept for safe AI assistance in a simulated Finnish 112 emergency call-taker workflow.
 
-> **POC boundary:** This application uses synthetic data and deterministic simulated AI providers. It is not certified for operational emergency use and has no live dispatch integration.
+> **POC boundary:** Use synthetic content only. Scenario providers are deterministic; optional continuous recognition, translation, and voice playback call Azure AI Speech. Runtime extraction and automation are bounded demo rules, not validated clinical AI. The application is not certified for operational emergency use and has no live dispatch integration.
 
 ## What is implemented
 
@@ -14,7 +14,7 @@ An Azure-ready, fully interactive proof of concept for safe AI assistance in a s
 - deterministic resource eligibility and ranking
 - server-enforced human dispatch approval
 - non-urgent automation with emergency escalation
-- structured incident-record drafting and approval
+- editable incident-record drafts, optimistic concurrency, uncertainty acknowledgement, and independent human review
 - manual fallback and failure scenarios
 - transactional, persistent session and audit evidence
 - saved-call history, resume, and JSON evidence export
@@ -24,7 +24,9 @@ An Azure-ready, fully interactive proof of concept for safe AI assistance in a s
 - audited transcription fallback with repeat, interpreter, alternative-text, and manual-note paths
 - role simulation for every human stakeholder and bounded AI actor
 - guided animated business demonstration using the functional API
-- live Azure AI Speech microphone transcription (speech to text)
+- continuous Azure AI Speech transcription and FI/SV/EN translation connected to saved synthetic calls
+- optional, separately consented synthetic recording with source-linked segments and durable database chunks
+- bounded browser transcript outbox, retained operator-note drafts, measured processing latency, and an explicit human gap-resolution loop
 - live Azure neural-voice playback (text to speech)
 - production container and Azure Container Apps infrastructure
 
@@ -88,9 +90,25 @@ In **Operations**, use **Saved synthetic calls** to reopen a call after refreshi
 - `GET /api/sessions/:id` for complete saved state; and
 - `GET /api/sessions/:id/export` for JSON evidence export.
 
-**Privacy and retention boundary:** persist synthetic scenario data only. Do not enter real caller information in manual notes. Microphone audio and the separate live Speech panel's recognized text are **not recorded or saved** in session history. Sessions have no automatic expiry; the existing `DELETE /api/sessions/:id` explicitly removes a synthetic session and its events. This is demo cleanup, not a legally approved retention/deletion policy.
+**Privacy and retention boundary:** persist synthetic content only. Continuous-call transcripts, actual translations, original statements, timing, facts, corrections, decisions, and record-review evidence are saved. The separate one-phrase Speech test remains a laboratory panel and does not append its text to a call. Recording is disabled by default; optional recording requires separate browser consent and `ENABLE_SYNTHETIC_RECORDING=true` on the server. Recorded synthetic audio is stored in PostgreSQL alongside its metadata, not in immutable evidence storage.
 
-The demo still has no enterprise authentication or per-user history isolation. Put approved authentication/access controls in front of it before exposing stored data, and do not use it with live emergency data. Application-level audit append checks and managed database backups do not constitute WORM storage, non-repudiation, recording linkage, or statutory evidence retention. Production additionally requires an approved retention schedule, recording/object storage, lawful processing, least-privilege database identity, private networking, backup/restore exercises, and legal/security approval.
+Critical-fact suggestions retain source text and present/absent/uncertain assertions. Only explicitly declared FI/SV/EN source and translation languages are extracted; missing translation-language metadata is not guessed. Bounded negation/question rules and original-versus-translation conflicts require human review, not clinical confidence claims. Uncertain findings require corrected text and an explicit assertion; confirmation rejects a changed source. Earlier critical findings prevent a later lost-property request from silently entering non-urgent automation.
+
+Pending transcript turns and unsaved operator-note drafts are retained in **plaintext browser localStorage** for this synthetic demo. Storage/queue failures are visible; retries use stable transcript IDs and do not fabricate acknowledgements. Pending audio is **memory-only**: a reload can lose it. Recording capture is bounded at 20 MiB / 1,000 chunks, and unsaved excess is explicitly reported. This is not encrypted offline handling, an operational recording system, or a centre-local continuity guarantee.
+
+Sessions and browser drafts have no automatic expiry. `DELETE /api/sessions/:id` explicitly removes the server session, events, revisions, and attached recording chunks; it does not remotely erase browser storage. This is demo cleanup, not an approved retention/deletion policy.
+
+The demo still has no enterprise authentication or per-user history isolation. Put approved authentication/access controls in front of it before exposing stored data, and do not use it with live emergency data. Application-level audit append checks, recording links, and database backups do not constitute WORM storage, non-repudiation, or statutory evidence retention. Production additionally requires an approved retention schedule, operational recording/object storage, lawful processing, least-privilege database identity, private networking, backup/restore exercises, and legal/security approval. Startup rejects a configured `POC_DATA_MODE` other than `synthetic-only`; this is a runtime boundary, not a conformity assessment or a deployment approval.
+
+### Owner-supplied protocol catalog and latency configuration
+
+Without an approved catalog, live calls show only explicitly labelled POC clarification, never invented clinical instructions. `APPROVED_PROTOCOLS_PATH` can point to an owner-supplied JSON array. Each entry requires `id`, `version`, `approvedBy`, ISO `approvedAt`, `matches: [{ factKey, values: [...] }]`, and `questions: [{ id, question, rationale, citation, mandatory }]`. Only exact **confirmed** fact matches select guidance. Missing matches and overlapping versions are explicit; conflicts suppress guidance and remain open gaps. Invalid catalogs fail startup.
+
+Match conditions may specify `assertion: "present"` or `"absent"`; omitted assertions mean present. A confirmed absent finding cannot activate a positive-finding protocol.
+
+Catalog metadata records the supplying owner's approval claim; it does not independently verify a signature, licensing rights, clinical validity, or regulatory approval. No approved clinical catalog is shipped.
+
+`TRANSCRIPT_PROCESSING_BUDGET_MS` optionally sets a positive numeric server-processing budget. Exceeding it creates a measured warning/manual fallback. No approved SLA is invented when it is unset. The UI shows actual processing p50/p95 and sample counts; roundtrip measurements are also saved. These samples do not measure telephony capture, provider recognition/translation latency, every agent stage, or representative six-centre load.
 
 ## Validation
 
@@ -110,12 +128,28 @@ The production server listens on `PORT`, defaulting to `3001`, and serves both t
 3. Watch the functional Finnish chest-pain scenario progress.
 4. Review the transcript, structured facts, protocol evidence, verified location, and response proposal.
 5. Explicitly approve the simulated unit as the human operator.
-6. Open **Evaluation** to review value and safety results.
-7. Open **Executive** for the hospital and emergency-network KPI command view.
-8. Open **Assurance** to review policy controls and the POC boundary.
-9. Use **Operations** to replay all adversarial and degraded-mode scenarios.
+6. Review/edit the incident record, acknowledge every remaining uncertainty with a note, and separately approve it. Dispatch approval never approves the record.
+7. Open **Evaluation** to review replayed policy checks and explicitly unvalidated synthetic value estimates.
+8. Open **Executive** for the hospital and emergency-network KPI command view.
+9. Open **Assurance** to review policy controls and the POC boundary.
+10. Use **Operations** to replay adversarial and degraded-mode scenarios.
 
 ### Live speech demonstration
+
+For the integrated workflow:
+
+1. In **Operations**, select a synthetic resource scenario, then open **Continuous live speech**.
+2. Confirm synthetic-only content. Select FI/SV/EN source and operator working language. Speaker attribution is an explicit **Caller/Operator** selector, not automatic diarization.
+3. Select **Start continuous microphone**, allow the microphone, and speak synthetic statements. Interim text is provisional; final original/translated turns enter the same saved session and source-linked draft. Missing provider confidence becomes zero/manual verification, never a fabricated score.
+4. Confirm critical facts and explicitly verify a location. Only Mannerheimintie 20 and Aurakatu 12 are in the synthetic location registry; other addresses remain unresolved, without invented coordinates.
+5. If network submission fails, inspect pending evidence, retain operator notes, and explicitly retry. Operator-note drafts can be prepared locally, but saving them as audited manual evidence requires explicitly enabling **Manual mode**. Do not reload with pending audio. Recognition offsets on reopened segments are concatenated from the last saved segment end, not wall-clock call timing.
+6. Select **End live call**. Pending evidence must save before normal closure. Inspect **Audit trail** for gaps, actual timing samples, and optional recording playback. An incomplete recording is explicitly marked as a manual gap.
+7. Resolve missing/conflicting facts and location, then use **Reassess resolved gaps** with an operational review reason. This is a human continuation decision, not a claim that a failed provider recovered.
+8. Review eligible resources. Ineligible units cannot be approved; alternatives require a reason. Approve/reject as an operational simulated role, then independently correct and approve the final record.
+
+Non-urgent demo automation accepts only exact bounded lost-property phrases, for example **“I need lost property information.”** or **“Lost property information, please.”** A defined acknowledgement such as **“Thank you.”** completes the script; other content, uncertainty, human intervention, or emergency indicators escalate. The script is a synthetic demo, not an approved municipal disposition.
+
+The standalone laboratory panel remains available separately:
 
 1. Open **Operations** or **Business demo** and start a scenario.
 2. In **Azure AI Speech demo**, choose Finnish, Swedish, or English.
@@ -124,7 +158,23 @@ The production server listens on `PORT`, defaulting to `3001`, and serves both t
 5. Enter an operator prompt and select **Play synthesized speech**.
 6. Verify that the selected Azure neural voice plays through the browser.
 
-The live speech panel calls Azure AI Speech. The scenario transcript and all emergency outcomes remain synthetic and disconnected from live dispatch.
+Both Speech surfaces call Azure AI Speech. Only the continuous-call surface saves its final turns into the workflow; neither connects to operational telephony or real dispatch.
+
+### Approximately 15-minute rehearsal
+
+| Minutes | Runnable segment |
+|---|---|
+| 0-2 | Customer problem, bilingual 112 context, six centres, workload and explicit synthetic-only boundary |
+| 2-5 | Guided emergency scenario: evidence, location, capability exclusions and human dispatch decision |
+| 5-8 | Continuous FI/SV/EN Speech call: provisional/final text, actual translation, source-linked draft and manual confirmation |
+| 8-10 | Bounded lost-property script, hidden-emergency escalation and failed-provider/manual recovery |
+| 10-12 | Correct the record, review uncertainty, separately accept it, inspect history/export and optional synthetic recording |
+| 12-14 | Evaluation/Executive/Assurance: unvalidated value targets, capacity assumptions, hosting, legal/security and resilience blockers |
+| 14-15 | Summarize what is demonstrated versus unapproved; capture sponsor questions and acceptance decisions |
+
+Before presenting, verify Speech authentication and microphone permissions, keep only synthetic test phrases, decide explicitly whether recording is enabled, and rehearse the manual fallback with recording disabled. If Speech is unavailable, demonstrate the saved deterministic scenario and disclose the provider failure rather than calling replayed text live recognition.
+
+This is a proposed agenda, not a completed timed sponsor rehearsal. The audience, February Tech Connect date/context, and meaning of the 60-minute working window require sponsor confirmation; the 60 minutes is not silently treated as a presentation duration.
 
 To review transcription fallback:
 
@@ -304,7 +354,7 @@ Before a controlled live pilot, replace simulated adapters with approved service
 
 - operational telephony integration;
 - approved speech and translation evaluation;
-- authoritative protocol ingestion;
+- an owner-approved protocol corpus and independently verified approval evidence;
 - production geospatial and dispatch-system adapters;
 - identity, private networking, secrets, and evidence retention;
 - DPIA, threat model, national-security review, and operational accreditation;
@@ -316,5 +366,7 @@ Before a controlled live pilot, replace simulated adapters with approved service
 ## Reporting data
 
 The executive dashboard is backed by a typed `/api/reporting/executive` endpoint with 30 days of deterministic synthetic sample data. It includes six response centres, five clinical pathways, six language categories, value calculations, safety controls, and management alerts. Every view is labelled synthetic; these figures demonstrate the reporting contract and presentation, not observed hospital or emergency-service performance.
+
+Business targets remain **unvalidated**, even when fixture arithmetic exceeds them. Annual capacity uses 2.7 million calls, a 320-second baseline, 2,000 productive hours per FTE/year, and an explicitly illustrative EUR 60/hour. At 15% handling improvement this is 36,000 hours / 18 FTE / EUR 2.16 million, not measured staffing or financial savings. Reporting savings are shown separately and are **not added** to handling savings. Synthetic language figures are not evidence of parity or operational support.
 
 See [POC scope](./poc-scope.md), [implementation evidence](./docs/implementation-evidence.md), and [assurance register](./docs/assurance-register.md).

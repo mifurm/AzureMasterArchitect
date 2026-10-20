@@ -68,11 +68,11 @@ describe("simulation safety policy", () => {
     expect(() => approveDispatch(session, "operator", "MED-330")).toThrow(
       "not available"
     );
-    expect(() => rejectDispatch(session, " ")).toThrow(
+    expect(() => rejectDispatch(session, " ", "operator")).toThrow(
       "rejection reason is required"
     );
 
-    const rejected = rejectDispatch(session, "Operator selected a different response plan.");
+    const rejected = rejectDispatch(session, "Operator selected a different response plan.", "operator");
     expect(rejected.manualMode).toBe(true);
     expect(rejected.dispatchRejected).toBe(true);
     expect(rejected.audit.at(-1)?.actor).toBe("Operator");

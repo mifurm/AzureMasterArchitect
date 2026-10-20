@@ -3,6 +3,7 @@ import type {
   ExecutiveKpi,
   ExecutiveReport
 } from "../../shared/types.js";
+import { estimateAnnualCapacity } from "../../shared/value.js";
 
 const round = (value: number, digits = 0) => {
   const factor = 10 ** digits;
@@ -44,14 +45,15 @@ const totals = daily.reduce(
 );
 
 const currentHandling =
-  daily.reduce((sum, item) => sum + item.averageHandlingSeconds, 0) / daily.length;
+  daily.reduce((sum, item) => sum + item.averageHandlingSeconds * item.calls, 0) / totals.calls;
 const handlingImprovement = ((320 - currentHandling) / 320) * 100;
 const currentReporting =
-  daily.reduce((sum, item) => sum + item.reportingSeconds, 0) / daily.length;
+  daily.reduce((sum, item) => sum + item.reportingSeconds * item.calls, 0) / totals.calls;
 const reportingImprovement = ((150 - currentReporting) / 150) * 100;
 const responseTarget =
   daily.reduce((sum, item) => sum + item.withinResponseTargetPercent, 0) /
   daily.length;
+const annualCapacity = estimateAnnualCapacity(handlingImprovement);
 
 const kpi = (
   id: string,
@@ -164,19 +166,21 @@ export const executiveReport: ExecutiveReport = {
     { name: "Fire exposure", cases: 760, averageHandoffMinutes: 7.9, preAlertCoverage: 93, recordCompleteness: 95 }
   ],
   languages: [
-    { language: "Finnish", calls: 168450, transcriptAccuracy: 0.96, averageHandlingSeconds: 260, evidence: "evaluated" },
-    { language: "Swedish", calls: 17420, transcriptAccuracy: 0.94, averageHandlingSeconds: 268, evidence: "evaluated" },
-    { language: "English", calls: 13880, transcriptAccuracy: 0.95, averageHandlingSeconds: 271, evidence: "evaluated" },
+    { language: "Finnish", calls: 168450, transcriptAccuracy: 0.96, averageHandlingSeconds: 260, evidence: "limited" },
+    { language: "Swedish", calls: 17420, transcriptAccuracy: 0.94, averageHandlingSeconds: 268, evidence: "limited" },
+    { language: "English", calls: 13880, transcriptAccuracy: 0.95, averageHandlingSeconds: 271, evidence: "limited" },
     { language: "Russian", calls: 5790, transcriptAccuracy: 0.9, averageHandlingSeconds: 288, evidence: "limited" },
     { language: "Arabic", calls: 3310, transcriptAccuracy: 0.86, averageHandlingSeconds: 301, evidence: "limited" },
     { language: "Sámi", calls: 320, transcriptAccuracy: 0.74, averageHandlingSeconds: 322, evidence: "limited" }
   ],
   value: {
-    operatorHoursReleased: 3820,
-    reportingHoursSaved: 5140,
-    estimatedAnnualCapacityEur: 2_860_000,
+    operatorHoursReleased: Math.round(daily.reduce((sum, day) =>
+      sum + day.calls * (day.baselineHandlingSeconds - day.averageHandlingSeconds) / 3600, 0)),
+    reportingHoursSaved: Math.round(daily.reduce((sum, day) =>
+      sum + day.calls * (150 - day.reportingSeconds) / 3600, 0)),
+    estimatedAnnualCapacityEur: annualCapacity.eur,
     costPerAssistedCallEur: 0.19,
-    equivalentFteCapacity: 18.4
+    equivalentFteCapacity: annualCapacity.fte
   },
   safety: {
     humanDispatchDecisions: 100,

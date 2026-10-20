@@ -4,6 +4,7 @@ import { App } from "./App";
 import { createSession } from "../server/domain/simulation";
 import { scenarios } from "../server/data/scenarios";
 import { languageStorageKey, translate } from "./i18n";
+import { readManualDraft, saveManualDraft } from "./call-outbox";
 
 const scenarioResponse = [
   {
@@ -84,6 +85,93 @@ describe("operator application", () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+  });
+  it("requires assertion review and reloads a stale fact draft before confirming the latest source", async () => {
+    const saved = createSession(scenarios[0]);
+    saved.facts = [{
+      key: "symptoms", label: "Symptoms", value: "Chest pain mentioned; presence not established",
+      status: "unconfirmed", assertion: "uncertain", confidence: 0.96,
+      sourceLineId: "question-source", evidenceText: "Do you mean chest pain?"
+    }];
+    const advanced = {
+      ...saved, updatedAt: new Date(Date.now() + 1000).toISOString(),
+      audit: [...saved.audit, { ...saved.audit[0], id: "corrective-event" }],
+      facts: [{ ...saved.facts[0], sourceLineId: "corrected-source", value: "Chest pain denied",
+        assertion: "absent" as const, status: "conflict" as const, evidenceText: "No chest pain." }]
+    };
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async input => {
+      const url = String(input);
+      const body = url.includes("evaluation") ? evaluationResponse : url.includes("reporting") ? executiveResponse :
+        url.endsWith("/advance") || url.endsWith("/facts/symptoms/confirm") ? advanced :
+        url === `/api/sessions/${saved.id}` ? saved : url.startsWith("/api/sessions?") ? [{
+          id: saved.id, scenarioId: saved.scenarioId, createdAt: saved.createdAt, updatedAt: saved.updatedAt,
+          status: saved.status, transcriptLines: 0
+        }] : scenarioResponse;
+      return new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } });
+    });
+    render(<App />);
+    await waitFor(() => expect(screen.getAllByRole("option").some(option => option.getAttribute("value") === saved.id)).toBe(true));
+    fireEvent.change(screen.getByLabelText("Saved call"), { target: { value: saved.id } });
+    fireEvent.click(screen.getByRole("button", { name: "Open saved call" }));
+    const confirm = await screen.findByRole("button", { name: "Confirm fact" });
+    expect(confirm).toBeDisabled();
+    fireEvent.change(screen.getByDisplayValue(saved.facts[0].value), { target: { value: "Reviewed chest pain present" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Finding assertion: Symptoms" }), { target: { value: "present" } });
+    expect(confirm).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Next event →" }));
+    expect(await screen.findByText("The fact source changed. Reload this review before confirming.")).toBeInTheDocument();
+    expect(confirm).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Reload latest fact" }));
+    expect(screen.getByDisplayValue("Chest pain denied")).toBeInTheDocument();
+    fireEvent.click(confirm);
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith("/facts/symptoms/confirm"))).toBe(true));
+    const sent = fetchMock.mock.calls.find(([url]) => String(url).endsWith("/facts/symptoms/confirm"));
+    expect(JSON.parse(String(sent?.[1]?.body))).toMatchObject({
+      value: "Chest pain denied", assertion: "absent", expectedSourceLineId: "corrected-source"
+    });
+  });
+
+  it("restores a synthetic operator draft, preserves it on failed submission, and clears it only on acknowledgement", async () => {
+    const saved = createSession(scenarios[0]);
+    saved.workflowMode = "live";
+    saved.callClosed = false;
+    saveManualDraft(saved.id, "Retained synthetic operator note.");
+    let fail = true;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async input => {
+      const url = String(input);
+      if (url.endsWith("/transcript/manual")) {
+        return new Response(JSON.stringify(fail ? { error: "Network submission failed" } : saved),
+          { status: fail ? 503 : 200, headers: { "Content-Type": "application/json" } });
+      }
+      if (url.endsWith("/manual")) {
+        saved.manualMode = true;
+        saved.status = "manual";
+        return new Response(JSON.stringify(saved), { headers: { "Content-Type": "application/json" } });
+      }
+      const body = url.includes("evaluation") ? evaluationResponse : url.includes("reporting") ? executiveResponse :
+        url === `/api/sessions/${saved.id}` ? saved : url.startsWith("/api/sessions?") ? [{
+          id: saved.id, scenarioId: saved.scenarioId, createdAt: saved.createdAt, updatedAt: saved.updatedAt,
+          status: saved.status, transcriptLines: 0
+        }] : scenarioResponse;
+      return new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } });
+    });
+    render(<App />);
+    await waitFor(() => expect(screen.getAllByRole("option").some(option => option.getAttribute("value") === saved.id)).toBe(true));
+    fireEvent.change(screen.getByLabelText("Saved call"), { target: { value: saved.id } });
+    fireEvent.click(screen.getByRole("button", { name: "Open saved call" }));
+    const note = await screen.findByLabelText("Operator fallback note");
+    await waitFor(() => expect(note).toHaveValue("Retained synthetic operator note."));
+    expect(screen.getByRole("button", { name: "Add audited note" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: /^Manual mode$/ }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Add audited note" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "Add audited note" }));
+    expect(await screen.findByText("Network submission failed")).toBeInTheDocument();
+    expect(note).toHaveValue("Retained synthetic operator note.");
+    expect(readManualDraft(saved.id)).toBe("Retained synthetic operator note.");
+    fail = false;
+    fireEvent.click(screen.getByRole("button", { name: "Add audited note" }));
+    await waitFor(() => expect(note).toHaveValue(""));
+    expect(readManualDraft(saved.id)).toBe("");
   });
 
   it("loads the scenario workspace and exposes business and assurance views", async () => {

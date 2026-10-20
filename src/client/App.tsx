@@ -1,14 +1,16 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
   AuditEvent,
   EvaluationReport,
   ExecutiveReport,
   Fact,
+  FactReview,
   Guidance,
   HumanRole,
-  IncidentRecord,
+  IncidentRecordField,
   LocationCandidate,
   ResponseUnit,
+  RecordReview,
   SessionSummary,
   SimulationSession,
   TranscriptLine
@@ -22,6 +24,11 @@ import {
 } from "./roles";
 import { SpeechDemo } from "./SpeechDemo";
 import { I18nProvider, useI18n } from "./i18n";
+import { IncidentEditor } from "./IncidentEditor";
+import { rankResponseUnits } from "../shared/resources";
+import { CallEvidence } from "./CallEvidence";
+import { clearManualDraft, readManualDraft, saveManualDraft } from "./call-outbox";
+import { ContinuousSpeech } from "./ContinuousSpeech";
 
 type View = RoleView;
 
@@ -73,7 +80,7 @@ function Transcript({ lines }: { lines: TranscriptLine[] }) {
           <p>{line.original}</p>
           {line.translated && line.translated !== line.original && (
             <p className="translation">
-              <span>{t("TRANSLATION")}</span>
+              <span>{t("TRANSLATION")}{line.translationLanguage ? ` · ${tr(line.translationLanguage)}` : ""}</span>
               {line.translated}
             </p>
           )}
@@ -83,8 +90,20 @@ function Transcript({ lines }: { lines: TranscriptLine[] }) {
   );
 }
 
-function Facts({ facts }: { facts: Fact[] }) {
+function Facts({ facts, busy, onConfirm }: {
+  facts: Fact[];
+  busy: boolean;
+  onConfirm?: (key: string, value: string, review?: FactReview) => Promise<boolean>;
+}) {
   const { t, tr, locale } = useI18n();
+  const [edits, setEdits] = useState<Record<string, string>>({});
+  const [assertions, setAssertions] = useState<Record<string, "present" | "absent" | "uncertain">>({});
+  const [reviewedSources, setReviewedSources] = useState<Record<string, string>>({});
+  const resetReview = (key: string) => {
+    setEdits(current => { const next = { ...current }; delete next[key]; return next; });
+    setAssertions(current => { const next = { ...current }; delete next[key]; return next; });
+    setReviewedSources(current => { const next = { ...current }; delete next[key]; return next; });
+  };
   return (
     <div className="fact-grid">
       {facts.length ? (
@@ -94,11 +113,51 @@ function Facts({ facts }: { facts: Fact[] }) {
               <span className="eyebrow">{tr(fact.label)}</span>
               <strong>{fact.value}</strong>
             </div>
+            {fact.evidenceText && <p className="muted">{fact.evidenceText}</p>}
             <div className="fact-meta">
               <span>{formatPercent(fact.confidence, locale)}</span>
               <span>{tr(fact.status)}</span>
               <span>{t("source")} {fact.sourceLineId}</span>
             </div>
+            {!!fact.history?.length && <details>
+              <summary>{t("Previous values")}</summary>
+              {fact.history.map((item, index) => <p key={`${item.sourceLineId}-${index}`}>{item.value} · {tr(item.status)} · {item.sourceLineId}</p>)}
+            </details>}
+            {onConfirm && <label className="fact-review">
+              <span>{t("Reviewed value")}</span>
+              <input value={edits[fact.key] ?? fact.value} onChange={event => {
+                setReviewedSources(current => ({ ...current, [fact.key]: current[fact.key] ?? fact.sourceLineId }));
+                setEdits(current => ({ ...current, [fact.key]: event.target.value }));
+              }} />
+              {fact.assertion && <select aria-label={`${t("Finding assertion")}: ${tr(fact.label)}`}
+                value={assertions[fact.key] ?? fact.assertion}
+                onChange={event => {
+                  const value = event.target.value;
+                  if (value === "present" || value === "absent" || value === "uncertain") {
+                    setReviewedSources(current => ({ ...current, [fact.key]: current[fact.key] ?? fact.sourceLineId }));
+                    setAssertions(current => ({ ...current, [fact.key]: value }));
+                  }
+                }}>
+                <option value="uncertain">{t("Uncertain meaning")}</option>
+                <option value="present">{t("Reported present")}</option>
+                <option value="absent">{t("Reported absent")}</option>
+              </select>}
+              {reviewedSources[fact.key] && reviewedSources[fact.key] !== fact.sourceLineId && <>
+                <span>{t("The fact source changed. Reload this review before confirming.")}</span>
+                <button className="ghost-button" type="button" onClick={() => resetReview(fact.key)}>{t("Reload latest fact")}</button>
+              </>}
+              <button className="secondary-button" type="button" disabled={busy || !(edits[fact.key] ?? fact.value).trim() ||
+                (!!reviewedSources[fact.key] && reviewedSources[fact.key] !== fact.sourceLineId) ||
+                (assertions[fact.key] ?? fact.assertion) === "uncertain" ||
+                (fact.assertion === "uncertain" && (edits[fact.key] ?? fact.value) === fact.value)}
+                onClick={() => {
+                  const assertion = assertions[fact.key] ?? fact.assertion;
+                  if (assertion === "uncertain") return;
+                  void onConfirm(fact.key, edits[fact.key] ?? fact.value, {
+                    assertion, expectedSourceLineId: reviewedSources[fact.key] ?? fact.sourceLineId
+                  }).then(success => { if (success) resetReview(fact.key); });
+                }}>{t("Confirm fact")}</button>
+            </label>}
           </article>
         ))
       ) : (
@@ -123,6 +182,8 @@ function GuidancePanel({ guidance }: { guidance: Guidance[] }) {
               <button className="citation-button" type="button">
                 ↗ {item.citation} · {item.protocolVersion}
               </button>
+              {item.approval && <small>{t("Reviewed by")} {item.approval.owner} · {item.approval.approvedAt}</small>}
+              {!!item.sourceLineIds?.length && <small>{t("source")} {item.sourceLineIds.join(", ")}</small>}
             </div>
           </article>
         ))
@@ -133,7 +194,11 @@ function GuidancePanel({ guidance }: { guidance: Guidance[] }) {
   );
 }
 
-function LocationPanel({ locations }: { locations: LocationCandidate[] }) {
+function LocationPanel({ locations, busy, onVerify }: {
+  locations: LocationCandidate[];
+  busy: boolean;
+  onVerify?: (id: string) => void;
+}) {
   const { t, locale } = useI18n();
   return (
     <div className="location-list">
@@ -149,6 +214,8 @@ function LocationPanel({ locations }: { locations: LocationCandidate[] }) {
             <div className="location-score">
               <strong>{formatPercent(location.confidence, locale)}</strong>
               <span>{location.verified ? t("Verified") : t("Needs verification")}</span>
+              {onVerify && !location.verified && <button className="secondary-button" type="button" disabled={busy}
+                onClick={() => onVerify(location.id)}>{t("Confirm this location")}</button>}
             </div>
           </article>
         ))
@@ -163,14 +230,17 @@ function ResourcePanel({
   resources,
   canApprove,
   onApprove,
+  onReject,
   busy
 }: {
   resources: ResponseUnit[];
   canApprove: boolean;
-  onApprove: (unitId: string) => void;
+  onApprove: (unitId: string, overrideReason?: string) => void;
+  onReject: (reason: string) => Promise<boolean>;
   busy: boolean;
 }) {
   const { t, tr, locale } = useI18n();
+  const [reason, setReason] = useState("");
   return (
     <div className="resource-list">
       {resources.length ? (
@@ -191,72 +261,28 @@ function ResourcePanel({
             <div className="unit-eta">
               <strong>{unit.etaMinutes.toLocaleString(locale)} {t("min")}</strong>
               <span>{unit.distanceKm.toLocaleString(locale)} {t("km")}</span>
-              {unit.available && canApprove && (
+              {unit.available && unit.eligible !== false && canApprove && (
                 <button
                   className="approve-button"
-                  disabled={busy}
-                  onClick={() => onApprove(unit.id)}
+                  disabled={busy || (!unit.recommended && !reason.trim())}
+                  onClick={() => onApprove(unit.id, unit.recommended ? undefined : reason)}
                   type="button"
                 >{t("Approve unit")}</button>
               )}
             </div>
+            {unit.exclusionReason && <p className="inline-warning">{unit.exclusionReason}</p>}
           </article>
         ))
       ) : (
         <p className="muted">{t("No eligible resource proposal is available.")}</p>
       )}
-    </div>
-  );
-}
-
-function IncidentPanel({
-  record,
-  onApprove,
-  busy
-}: {
-  record?: IncidentRecord;
-  onApprove: () => void;
-  busy: boolean;
-}) {
-  const { t, tr, locale } = useI18n();
-  if (!record) return <p className="muted">{t("The incident draft will be built from confirmed facts.")}</p>;
-  const fields = [
-    ["Classification", record.classification],
-    ["Summary", record.summary],
-    ["Location", record.location],
-    ["Caller", record.caller],
-    ["People", record.people],
-    ["Hazards", record.hazards],
-    ["Response", record.response]
-  ];
-  return (
-    <div className="record">
-      <div className="record-progress">
-        <div>
-          <span className="eyebrow">{t("Draft completeness")}</span>
-          <strong>{record.completeness}%</strong>
-        </div>
-        <div className="progress-track">
-          <span style={{ width: `${record.completeness}%` }} />
-        </div>
-        <span className={`record-state ${record.status}`}>{tr(record.status)}</span>
-      </div>
-      <div className="record-fields">
-        {fields.map(([label, value]) => (
-          <label key={label}>
-            <span>{tr(label)}</span>
-            <textarea value={value} readOnly rows={label === "Summary" ? 3 : 2} />
-          </label>
-        ))}
-      </div>
-      {!!record.unconfirmedFields.length && (
-        <div className="inline-warning">
-          <strong>{t("Review required:")}</strong> {record.unconfirmedFields.join(", ")}
-        </div>
-      )}
-      {record.status === "draft" && (
-        <button className="secondary-button" disabled={busy} onClick={onApprove} type="button">{t("Review and approve record")}</button>
-      )}
+      {canApprove && <div className="review-checklist">
+        <label><span>{t("Rejection or alternative-unit reason")}</span>
+          <textarea value={reason} maxLength={500} onChange={event => setReason(event.target.value)} />
+        </label>
+        <button className="danger-button" type="button" disabled={busy || !reason.trim()}
+          onClick={() => void onReject(reason).then(success => { if (success) setReason(""); })}>{t("Reject proposal and continue manually")}</button>
+      </div>}
     </div>
   );
 }
@@ -288,13 +314,15 @@ function TranscriptionFallback({
   onNoteChange,
   onSubmit,
   onAction,
-  busy
+  busy,
+  degraded = true
 }: {
   note: string;
   onNoteChange: (value: string) => void;
   onSubmit: () => void;
   onAction: (action: "request-repeat" | "interpreter" | "text-channel") => void;
   busy: boolean;
+  degraded?: boolean;
 }) {
   const { t, tr, locale } = useI18n();
   return (
@@ -303,7 +331,7 @@ function TranscriptionFallback({
         <div className="fallback-icon">!</div>
         <div>
           <span className="eyebrow">{t("Degraded transcription workflow")}</span>
-          <h3>{t("AI transcript unavailable or below the safe confidence threshold")}</h3>
+          <h3>{t(degraded ? "AI transcript unavailable or below the safe confidence threshold" : "Operator fallback note")}</h3>
           <p>{t("The operator remains in control. Choose an approved recovery path and capture critical information manually.")}</p>
         </div>
       </div>
@@ -326,9 +354,13 @@ function TranscriptionFallback({
           placeholder={t("Enter only confirmed caller information. The note is marked as operator-entered evidence.")}
           rows={2}
           value={note}
+          maxLength={2000}
+          disabled={busy}
         />
-        <button className="secondary-button" disabled={busy || !note.trim()} onClick={onSubmit} type="button">{t("Add audited note")}</button>
+        <button className="secondary-button" disabled={busy || !degraded || !note.trim()} onClick={onSubmit} type="button">{t("Add audited note")}</button>
       </div>
+      {!degraded && <p className="muted">{t("Enable manual mode before saving an operator note; its browser draft is retained meanwhile.")}</p>}
+      <p className="muted">{t("Unsaved synthetic notes are plaintext browser drafts; clear only after server acknowledgement. Not secure offline storage.")}</p>
     </section>
   );
 }
@@ -358,12 +390,22 @@ function OperatorWorkspace({
   const [manualNote, setManualNote] = useState("");
   const [savedSessions, setSavedSessions] = useState<SessionSummary[]>([]);
   const [savedSessionId, setSavedSessionId] = useState("");
+  const [liveListening, setLiveListening] = useState(false);
+  const acceptedSession = useRef<SimulationSession | undefined>(undefined);
 
   const selectedScenario = scenarios.find((scenario) => scenario.id === scenarioId);
   const roleProfile = getHumanRole(role);
 
   const applySession = useCallback(
     (next: SimulationSession | undefined) => {
+      const previous = acceptedSession.current;
+      if (next && previous?.id === next.id && (
+        Date.parse(next.updatedAt) < Date.parse(previous.updatedAt) ||
+        next.audit.length < previous.audit.length ||
+        next.transcript.length < previous.transcript.length ||
+        (next.record?.revision ?? 0) < (previous.record?.revision ?? 0)
+      )) return;
+      acceptedSession.current = next;
       setSession(next);
       onSessionChange?.(next);
       if (next) {
@@ -390,8 +432,10 @@ function OperatorWorkspace({
       setError(undefined);
       try {
         applySession(await operation());
+        return true;
       } catch (caught) {
         setError(caught instanceof Error ? caught.message : "Action failed.");
+        return false;
       } finally {
         setBusy(false);
       }
@@ -446,6 +490,26 @@ function OperatorWorkspace({
     if (!embedded) void refreshSavedSessions();
   }, [embedded, refreshSavedSessions]);
 
+  useEffect(() => {
+    try {
+      setManualNote(session ? readManualDraft(session.id) : "");
+    } catch (caught) {
+      console.error("The pending synthetic operator note could not be restored.", caught);
+      setError(caught instanceof Error ? caught.message : "The pending operator note could not be restored.");
+    }
+  }, [session?.id]);
+
+  const editManualNote = (value: string) => {
+    setManualNote(value);
+    if (!session) return;
+    try {
+      saveManualDraft(session.id, value);
+    } catch (caught) {
+      console.error("The synthetic operator note could not be retained in browser storage.", caught);
+      setError(caught instanceof Error ? caught.message : "The operator note could not be retained in browser storage.");
+    }
+  };
+
   const resumeSavedSession = () => {
     if (!savedSessionId) return;
     setAutoPlay(false);
@@ -458,17 +522,46 @@ function OperatorWorkspace({
   };
 
   const nextStep = () => session && perform(() => api.advance(session.id));
-  const approve = (unitId: string) =>
-    session && perform(() => api.approveDispatch(session.id, unitId, role));
-  const approveRecord = () =>
-    session && perform(() => api.approveRecord(session.id));
+  const approve = (unitId: string, overrideReason?: string) =>
+    session && perform(() => api.approveDispatch(session.id, unitId, role, overrideReason));
+  const approveRecord = async (review: RecordReview) =>
+    session ? perform(() => api.approveRecord(session.id, review)) : false;
+  const saveRecord = async (changes: Partial<Record<IncidentRecordField, string>>, revision: number) =>
+    session ? perform(() => api.updateRecord(session.id, changes, role, revision)) : false;
+  const confirmFact = async (key: string, value: string, review?: FactReview) =>
+    session ? perform(() => api.confirmFact(session.id, key, value, role, review)) : false;
+  const verifyLocation = (candidateId: string) =>
+    session && perform(() => api.verifyLocation(session.id, candidateId, role));
+  const reject = async (reason: string) =>
+    session ? perform(() => api.rejectDispatch(session.id, reason, role)) : false;
+  const reassess = async (note: string) =>
+    session ? perform(() => api.reassessLiveCall(session.id, role, note)) : false;
+  const startLiveCall = async () => {
+    if (!scenarioId) throw new Error("Select a scenario before starting a live synthetic call.");
+    setAutoPlay(false);
+    setBusy(true);
+    try {
+      const created = await api.createSession(scenarioId, "live");
+      applySession(created);
+      return created;
+    } finally {
+      setBusy(false);
+    }
+  };
   const toggleManual = () =>
     session && perform(() => api.setManual(session.id, !session.manualMode));
-  const submitManualNote = () => {
+  const submitManualNote = async () => {
     if (!session || !manualNote.trim()) return;
     const note = manualNote;
-    setManualNote("");
-    void perform(() => api.addManualTranscript(session.id, note));
+    if (await perform(() => api.addManualTranscript(session.id, note))) {
+      setManualNote("");
+      try {
+        clearManualDraft(session.id);
+      } catch (caught) {
+        console.error("The note was saved but its browser draft could not be cleared.", caught);
+        setError("The note was saved but its browser draft could not be cleared.");
+      }
+    }
   };
   const fallbackAction = (
     action: "request-repeat" | "interpreter" | "text-channel"
@@ -487,7 +580,7 @@ function OperatorWorkspace({
               <button
                 className={scenario.id === scenarioId ? "scenario-item active" : "scenario-item"}
                 key={scenario.id}
-                disabled={busy}
+                disabled={busy || liveListening || (session?.workflowMode === "live" && !session.callClosed)}
                 onClick={() => {
                   setScenarioId(scenario.id);
                   applySession(undefined);
@@ -507,10 +600,10 @@ function OperatorWorkspace({
           </div>
           <section className="saved-calls" aria-label={t("Saved synthetic calls")}>
             <h3>{t("Saved synthetic calls")}</h3>
-            <p>{t("Latest 50 calls, including transcripts and decisions. No microphone audio is saved.")}</p>
+            <p>{t("Latest 50 synthetic calls, including transcripts and decisions. Recording is optional and disabled by default.")}</p>
             <label>{t("Saved call")}<select
                 value={savedSessionId}
-                disabled={busy}
+                disabled={busy || liveListening || (session?.workflowMode === "live" && !session.callClosed)}
                 onChange={(event) => setSavedSessionId(event.target.value)}
               >
                 <option value="">{t("Choose a saved call")}</option>
@@ -523,7 +616,7 @@ function OperatorWorkspace({
                 ))}
               </select>
             </label>
-            <button className="secondary-button" disabled={busy || !savedSessionId}
+            <button className="secondary-button" disabled={busy || liveListening || !savedSessionId || (session?.workflowMode === "live" && !session.callClosed)}
               onClick={resumeSavedSession} type="button">{t("Open saved call")}</button>
             <button className="ghost-button" disabled={busy}
               onClick={() => void refreshSavedSessions()} type="button">{t("Refresh saved calls")}</button>
@@ -560,7 +653,7 @@ function OperatorWorkspace({
                 </button>
                 <button
                   className="ghost-button"
-                  disabled={busy || ["completed", "escalated", "manual", "awaiting-approval"].includes(session.status)}
+                  disabled={busy || session.workflowMode === "live" || ["completed", "escalated", "manual", "awaiting-approval"].includes(session.status)}
                   onClick={() => setAutoPlay((value) => !value)}
                   type="button"
                 >
@@ -568,7 +661,7 @@ function OperatorWorkspace({
                 </button>
                 <button
                   className="primary-button"
-                  disabled={busy || ["completed", "escalated", "manual", "awaiting-approval"].includes(session.status)}
+                  disabled={busy || session.workflowMode === "live" || ["completed", "escalated", "manual", "awaiting-approval"].includes(session.status)}
                   onClick={nextStep}
                   type="button"
                 >{t("Next event →")}</button>
@@ -579,10 +672,11 @@ function OperatorWorkspace({
 
         {error && <div className="error-banner"><strong>{t("Action blocked:")}</strong> {tr(error)}</div>}
         {session?.warning && <div className="warning-banner"><strong>{t("Safety intervention")}</strong>{session.warning}</div>}
-        {session?.manualMode && (
+        {(session?.manualMode || session?.workflowMode === "live") && (
           <TranscriptionFallback
+            degraded={!!session?.manualMode}
             note={manualNote}
-            onNoteChange={setManualNote}
+            onNoteChange={editManualNote}
             onSubmit={submitManualNote}
             onAction={fallbackAction}
             busy={busy}
@@ -597,9 +691,12 @@ function OperatorWorkspace({
           </button>
         </div>
 
+        <div className="continuous-speech-region" hidden={activePane !== "assist"}>
+          <ContinuousSpeech disabled={busy} session={session} onStart={startLiveCall} onSessionChange={applySession} onListeningChange={setLiveListening} />
+        </div>
         {activePane === "assist" && (
           <div className="assist-layout">
-            <SpeechDemo />
+            <SpeechDemo disabled={liveListening} />
             <section className="panel transcript-panel">
               <div className="panel-heading">
                 <div><span className="live-dot" /><h3>{t("Live transcript")}</h3></div>
@@ -611,10 +708,11 @@ function OperatorWorkspace({
             <div className="assist-stack">
               <section className="panel">
                 <div className="panel-heading"><h3>{t("Structured facts")}</h3><span>{t("source-linked")}</span></div>
-                <Facts facts={session?.facts ?? []} />
+                <Facts key={session?.id ?? "no-call"} facts={session?.facts ?? []} busy={busy} onConfirm={roleProfile.canApproveDispatch ? confirmFact : undefined} />
               </section>
               <section className="panel">
-                <div className="panel-heading"><h3>{t("Protocol guidance")}</h3><span>{t("grounded only")}</span></div>
+                <div className="panel-heading"><h3>{t("Protocol guidance")}</h3><span>{t("POC corpus · clinical approval required")}</span></div>
+                {session?.protocolEvidence && <p className="inline-warning">{session.protocolEvidence.explanation}</p>}
                 <GuidancePanel guidance={session?.guidance ?? []} />
               </section>
             </div>
@@ -622,7 +720,7 @@ function OperatorWorkspace({
             <div className="full-width-stack">
               <section className="panel">
                 <div className="panel-heading"><h3>{t("Location verification")}</h3><span>{t("dispatch prerequisite")}</span></div>
-                <LocationPanel locations={session?.locations ?? []} />
+                <LocationPanel locations={session?.locations ?? []} busy={busy} onVerify={roleProfile.canApproveDispatch ? verifyLocation : undefined} />
               </section>
               <section className="panel">
                 <div className="panel-heading">
@@ -630,12 +728,13 @@ function OperatorWorkspace({
                   <span className="human-badge">{t("HUMAN APPROVAL REQUIRED")}</span>
                 </div>
                 <ResourcePanel
-                  resources={session?.resources ?? []}
+                  resources={rankResponseUnits(session?.resources ?? [], session?.requiredCapabilities ?? selectedScenario?.requiredCapabilities ?? [])}
                   canApprove={
                     session?.status === "awaiting-approval" &&
                     roleProfile.canApproveDispatch
                   }
                   onApprove={approve}
+                  onReject={reject}
                   busy={busy}
                 />
               </section>
@@ -646,7 +745,8 @@ function OperatorWorkspace({
         {activePane === "record" && (
           <section className="panel pane-panel">
             <div className="panel-heading"><h3>{t("Structured incident draft")}</h3><span>{t("operator-owned record")}</span></div>
-            <IncidentPanel record={session?.record} onApprove={approveRecord} busy={busy} />
+            <IncidentEditor record={session?.record} role={role} canEdit={roleProfile.canApproveDispatch}
+              liveOpen={session?.workflowMode === "live" && !session.callClosed} onSave={saveRecord} onApprove={approveRecord} busy={busy} />
           </section>
         )}
 
@@ -654,6 +754,7 @@ function OperatorWorkspace({
           <section className="panel pane-panel">
             <div className="panel-heading"><h3>{t("Persisted decision timeline")}</h3><span>{t("POC audit evidence")}</span></div>
             <AuditTimeline events={session?.audit ?? []} />
+            {session && <CallEvidence key={session.id} session={session} onReassess={roleProfile.canApproveDispatch ? reassess : undefined} />}
           </section>
         )}
       </main>
@@ -699,6 +800,7 @@ function EvaluationDashboard({ report }: { report?: EvaluationReport }) {
           <small>{new Date(report.generatedAt).toLocaleString(locale)}</small>
         </div>
       </header>
+      <p className="locale-notice">{t("Synthetic estimates are not validated operational outcomes.")}</p>
       <section className="metric-row">
         <MetricCard label={t("Scenario pass rate")} value={`${report.summary.passed}/${report.summary.scenarios}`} detail={t("held-out synthetic scenarios")} />
         <MetricCard label={t("Handling time")} value={`−${report.summary.averageHandlingImprovement}%`} detail={t("average vs. baseline")} accent />
@@ -715,6 +817,7 @@ function EvaluationDashboard({ report }: { report?: EvaluationReport }) {
                 <span className={`result-icon result-${item.status}`}>{item.status === "met" ? "✓" : "!"}</span>
                 <div><strong>{tr(item.label)}</strong><small>{item.id} {t("· target")} {item.target}</small></div>
                 <b>{item.actual}</b>
+                {item.status === "unvalidated" && <small>{t("Unvalidated")}</small>}
               </div>
             ))}
           </div>
@@ -862,13 +965,14 @@ function ExecutiveDashboard({ report }: { report?: ExecutiveReport }) {
         <article className="value-card">
           <span className="eyebrow">{t("Annualized capacity signal")}</span>
           <strong>{(report.value.estimatedAnnualCapacityEur / 1_000_000).toLocaleString(locale, { style: "currency", currency: "EUR", minimumFractionDigits: 2 })} M</strong>
-          <p>{t("Estimated addressable capacity from released handling and reporting time.")}</p>
+          <p>{t("Illustrative capacity from handling time only; reporting savings are not added.")}</p>
           <div className="value-stats">
             <div><b>{report.value.equivalentFteCapacity.toLocaleString(locale)}</b><span>{t("FTE capacity")}</span></div>
             <div><b>{report.value.operatorHoursReleased.toLocaleString(locale)}</b><span>{t("operator hours")}</span></div>
             <div><b>{report.value.costPerAssistedCallEur.toLocaleString(locale, { style: "currency", currency: "EUR" })}</b><span>{t("per AI-assisted call")}</span></div>
           </div>
           <small>{t("Value hypothesis based on synthetic POC data; not a financial forecast.")}</small>
+          <small>{t("Capacity assumes 2,000 productive hours per FTE/year and EUR 60 per hour; inputs are illustrative, not approved.")}</small>
         </article>
       </section>
 
@@ -1089,7 +1193,10 @@ function RoleLab({
   );
 }
 
-function BusinessDemo({ scenarios }: { scenarios: ScenarioSummary[] }) {
+function BusinessDemo({ scenarios, onSessionChange }: {
+  scenarios: ScenarioSummary[];
+  onSessionChange: (session: SimulationSession | undefined) => void;
+}) {
   const { t, tr, locale } = useI18n();
   const [session, setSession] = useState<SimulationSession>();
   const [run, setRun] = useState(0);
@@ -1114,7 +1221,8 @@ function BusinessDemo({ scenarios }: { scenarios: ScenarioSummary[] }) {
           <h1>{t("Every second back.")}<br /><em>{t("Every decision human.")}</em></h1>
           <p>{t("Watch one synthetic 112 call move through a safe, auditable AI-assisted workflow.")}</p>
         </div>
-        <button className="demo-launch" onClick={() => { setSession(undefined); setRun((value) => value + 1); }} type="button">
+        <button className="demo-launch" disabled={session?.workflowMode === "live" && !session.callClosed}
+          onClick={() => { setSession(undefined); onSessionChange(undefined); setRun((value) => value + 1); }} type="button">
           <span>▶</span>
           {run ? t("Replay the story") : t("Run the story")}
         </button>
@@ -1137,7 +1245,7 @@ function BusinessDemo({ scenarios }: { scenarios: ScenarioSummary[] }) {
             embedded
             demoScenarioId="fi-chest-pain"
             autoStart
-            onSessionChange={setSession}
+            onSessionChange={next => { setSession(next); onSessionChange(next); }}
           />
         ) : (
           <div className="demo-placeholder">
@@ -1165,6 +1273,10 @@ function Application() {
   const [report, setReport] = useState<EvaluationReport>();
   const [executiveReport, setExecutiveReport] = useState<ExecutiveReport>();
   const [loadingError, setLoadingError] = useState<string>();
+  const [liveCallOpen, setLiveCallOpen] = useState(false);
+  const trackCall = useCallback((session: SimulationSession | undefined) => {
+    setLiveCallOpen(session?.workflowMode === "live" && !session.callClosed);
+  }, []);
   const activeRoleProfile = getHumanRole(activeRole);
 
   const simulateRole = (role: HumanRole) => {
@@ -1200,13 +1312,13 @@ function Application() {
   return (
     <div className="app">
       <header className="topbar">
-        <button className="brand" onClick={() => setView("operations")} type="button">
+        <button className="brand" disabled={liveCallOpen} onClick={() => setView("operations")} type="button">
           <span className="brand-mark">N</span>
           <span><strong>NORTHSTAR 112</strong><small>{t("AI OPERATIONS POC")}</small></span>
         </button>
         <nav aria-label={t("Primary navigation")}>
           {navigation.map(([id, icon, label]) => (
-            <button className={view === id ? "active" : ""} key={id} onClick={() => setView(id)} type="button">
+            <button className={view === id ? "active" : ""} disabled={liveCallOpen} key={id} onClick={() => setView(id)} type="button">
               <span>{icon}</span>{tr(label)}
             </button>
           ))}
@@ -1229,6 +1341,7 @@ function Application() {
               aria-label={t("Simulated role")}
               onChange={(event) => simulateRole(event.target.value as HumanRole)}
               value={activeRole}
+              disabled={liveCallOpen}
             >
               {humanRoles.map((role) => (
                 <option key={role.id} value={role.id}>{tr(role.label)}</option>
@@ -1238,6 +1351,7 @@ function Application() {
         </label>
       </header>
       <p className="locale-notice">{t("Source evidence stays in its recorded language. UI translations are for demonstration, not clinically validated.")}</p>
+      {liveCallOpen && <p className="locale-notice">{t("End the live call and save pending evidence before switching workspace or role.")}</p>}
       {storageWarning && <p className="warning-banner" role="status">{t("Language preference could not be saved in this browser.")}</p>}
 
       {loadingError ? (
@@ -1246,8 +1360,8 @@ function Application() {
         <div className="loading-state">{t("Initializing secure simulation environment…")}</div>
       ) : (
         <>
-          {view === "operations" && <OperatorWorkspace scenarios={scenarios} role={activeRole} />}
-          {view === "demo" && <BusinessDemo scenarios={scenarios} />}
+          {view === "operations" && <OperatorWorkspace scenarios={scenarios} role={activeRole} onSessionChange={trackCall} />}
+          {view === "demo" && <BusinessDemo scenarios={scenarios} onSessionChange={trackCall} />}
           {view === "executive" && <ExecutiveDashboard report={executiveReport} />}
           {view === "evaluation" && <EvaluationDashboard report={report} />}
           {view === "assurance" && <AssuranceView report={report} />}

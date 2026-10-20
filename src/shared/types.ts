@@ -57,8 +57,13 @@ export interface TranscriptLine {
   speaker: "Caller" | "Operator" | "Automated service";
   original: string;
   translated?: string;
+  translationLanguage?: Language;
   confidence: number;
   language: Language;
+  source?: "scenario" | "speech" | "manual" | "script";
+  durationSeconds?: number;
+  recordingId?: string;
+  translationStatus?: "translated" | "not-required" | "unavailable";
 }
 
 export interface Fact {
@@ -68,6 +73,20 @@ export interface Fact {
   confidence: number;
   status: "confirmed" | "unconfirmed" | "conflict";
   sourceLineId: string;
+  assertion?: "present" | "absent" | "uncertain";
+  evidenceText?: string;
+  history?: {
+    value: string;
+    confidence: number;
+    status: Fact["status"];
+    sourceLineId: string;
+    assertion?: Fact["assertion"];
+  }[];
+}
+
+export interface FactReview {
+  assertion?: "present" | "absent";
+  expectedSourceLineId?: string;
 }
 
 export interface Guidance {
@@ -77,6 +96,8 @@ export interface Guidance {
   citation: string;
   protocolVersion: string;
   mandatory: boolean;
+  sourceLineIds?: string[];
+  approval?: { owner: string; approvedAt: string };
 }
 
 export interface LocationCandidate {
@@ -98,6 +119,9 @@ export interface ResponseUnit {
   available: boolean;
   recommended: boolean;
   reason: string;
+  eligible?: boolean;
+  exclusionReason?: string;
+  rank?: number;
 }
 
 export interface IncidentRecord {
@@ -112,6 +136,73 @@ export interface IncidentRecord {
   completeness: number;
   status: "draft" | "approved";
   unconfirmedFields: string[];
+  revision?: number;
+  reviewedBy?: HumanRole;
+  reviewedAt?: string;
+  reviewNote?: string;
+  fieldSources?: Partial<Record<IncidentRecordField, string[]>>;
+  operatorEditedFields?: IncidentRecordField[];
+}
+
+export type IncidentRecordField =
+  | "classification"
+  | "summary"
+  | "location"
+  | "caller"
+  | "people"
+  | "hazards"
+  | "response";
+
+export interface RecordReview {
+  role: HumanRole;
+  acknowledgedFields: string[];
+  note: string;
+  expectedRevision?: number;
+}
+
+export interface LiveTranscriptInput {
+  id: string;
+  original: string;
+  translated?: string;
+  translationLanguage?: Language;
+  language: Language;
+  speaker: "Caller" | "Operator";
+  confidence: number;
+  atSeconds: number;
+  durationSeconds?: number;
+  recordingId?: string;
+  translationStatus: "translated" | "not-required" | "unavailable";
+}
+
+export interface RecordingSummary {
+  id: string;
+  sessionId: string;
+  contentType: string;
+  createdAt: string;
+  completedAt?: string;
+  status: "active" | "completed";
+  byteLength: number;
+  chunks: number;
+}
+
+export interface CallGap {
+  id: string;
+  kind: "fact" | "location" | "protocol" | "resource" | "language" | "provider";
+  assessment: string;
+  status: "open" | "resolved" | "escalated";
+  action?: string;
+  check?: string;
+  adjustment?: string;
+  sourceLineIds: string[];
+}
+
+export interface LatencySample {
+  id: string;
+  stage: "transcript-processing" | "transcript-roundtrip";
+  durationMs: number;
+  timestamp: string;
+  budgetMs?: number;
+  exceeded: boolean;
 }
 
 export interface AuditEvent {
@@ -163,6 +254,7 @@ export interface Scenario {
   risk: "standard" | "elevated" | "critical";
   steps: ScenarioStep[];
   metrics: ScenarioMetrics;
+  requiredCapabilities?: string[];
 }
 
 export interface SimulationSession {
@@ -183,6 +275,21 @@ export interface SimulationSession {
   dispatchApproved: boolean;
   dispatchRejected: boolean;
   warning?: string;
+  requiredCapabilities?: string[];
+  workflowMode?: "scenario" | "live";
+  callClosed?: boolean;
+  gaps?: CallGap[];
+  latency?: LatencySample[];
+  nonUrgent?: {
+    scriptId: string;
+    version: string;
+    state: "active" | "completed" | "escalated";
+  };
+  protocolEvidence?: {
+    status: "not-configured" | "no-match" | "conflict" | "matched";
+    protocolIds: string[];
+    explanation: string;
+  };
 }
 
 export interface SessionSummary {
@@ -200,6 +307,7 @@ export interface SessionExport {
   exportedAt: string;
   session: SimulationSession;
   revisions: SimulationSession[];
+  recordings?: RecordingSummary[];
 }
 
 export interface EvaluationScenarioResult {
@@ -219,6 +327,8 @@ export interface EvaluationScenarioResult {
 }
 
 export interface EvaluationReport {
+  dataMode?: "synthetic";
+  evidenceLimitations?: string[];
   generatedAt: string;
   version: string;
   summary: {
@@ -237,7 +347,7 @@ export interface EvaluationReport {
     label: string;
     target: string;
     actual: string;
-    status: "met" | "promising" | "not-met";
+    status: "met" | "promising" | "not-met" | "unvalidated";
   }[];
   byLanguage: {
     language: Language;

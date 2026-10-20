@@ -1,10 +1,12 @@
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
+import { randomUUID } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
 import { Pool } from "pg";
 import type {
   SimulationSession,
+  RecordingSummary,
   SessionExport,
   SessionSummary
 } from "../../shared/types.js";
@@ -27,6 +29,11 @@ export interface SessionStore {
     change: (session: SimulationSession) => SimulationSession
   ): Promise<SimulationSession>;
   delete(id: string): Promise<void>;
+  createRecording(sessionId: string, contentType: string): Promise<RecordingSummary>;
+  appendRecording(sessionId: string, recordingId: string, sequence: number, data: Uint8Array): Promise<RecordingSummary>;
+  completeRecording(sessionId: string, recordingId: string): Promise<RecordingSummary>;
+  listRecordings(sessionId: string): Promise<RecordingSummary[]>;
+  readRecording(sessionId: string, recordingId: string): Promise<{ summary: RecordingSummary; data: Uint8Array }>;
   ping(): Promise<void>;
   close(): Promise<void>;
 }
@@ -128,6 +135,25 @@ export const createSessionStore = async (
           PRIMARY KEY (session_id, revision)
         )
       `);
+      await client.query(`
+        CREATE TABLE IF NOT EXISTS session_recordings (
+          session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+          id TEXT NOT NULL,
+          summary JSONB NOT NULL,
+          PRIMARY KEY (session_id, id)
+        )
+      `);
+      await client.query(`
+        CREATE TABLE IF NOT EXISTS session_recording_chunks (
+          session_id TEXT NOT NULL,
+          recording_id TEXT NOT NULL,
+          sequence INTEGER NOT NULL CHECK (sequence >= 0 AND sequence < 1000),
+          data BYTEA NOT NULL CHECK (octet_length(data) > 0 AND octet_length(data) <= 1048576),
+          PRIMARY KEY (session_id, recording_id, sequence),
+          FOREIGN KEY (session_id, recording_id)
+            REFERENCES session_recordings(session_id, id) ON DELETE CASCADE
+        )
+      `);
     });
   } catch (error) {
     await close();
@@ -166,6 +192,52 @@ export const createSessionStore = async (
     );
   };
 
+  const recording = async (client: SqlClient, sessionId: string, recordingId: string) => {
+    const { rows } = await client.query<{ summary: RecordingSummary }>(
+      "SELECT summary FROM session_recordings WHERE session_id = $1 AND id = $2",
+      [sessionId, recordingId]
+    );
+    if (!rows[0]) throw new SimulationError("Recording not found.", 404);
+    return rows[0].summary;
+  };
+  const recordings = async (client: SqlClient, sessionId: string) => {
+    const { rows } = await client.query<{ summary: RecordingSummary }>(
+      "SELECT summary FROM session_recordings WHERE session_id = $1 ORDER BY summary->>'createdAt', id",
+      [sessionId]
+    );
+    return rows.map((row) => row.summary);
+  };
+  const saveRecording = async (client: SqlClient, summary: RecordingSummary) => {
+    await client.query(
+      "UPDATE session_recordings SET summary = $3::jsonb WHERE session_id = $1 AND id = $2",
+      [summary.sessionId, summary.id, JSON.stringify(summary)]
+    );
+  };
+  const auditRecording = async (
+    client: SqlClient, session: SimulationSession, summary: RecordingSummary
+  ) => {
+    const timestamp = summary.completedAt ?? summary.createdAt;
+    const next: SimulationSession = {
+      ...session,
+      updatedAt: timestamp,
+      audit: [...session.audit, {
+        id: randomUUID(),
+        timestamp,
+        actor: "System",
+        action: summary.status === "active" ? "Recording started" : "Recording completed",
+        detail: `Synthetic recording ${summary.id}: ${summary.contentType}, ${summary.byteLength} bytes, ${summary.chunks} chunks.`,
+        level: "info",
+        evidence: JSON.stringify(summary)
+      }]
+    };
+    await appendEvents(client, next, session.audit.length);
+    await client.query(
+      "UPDATE sessions SET snapshot = $2::jsonb, updated_at = $3 WHERE id = $1",
+      [session.id, JSON.stringify(next), next.updatedAt]
+    );
+    await appendRevision(client, next);
+  };
+
   return {
     create: (session) =>
       transaction(async (client) => {
@@ -178,8 +250,9 @@ export const createSessionStore = async (
         return session;
       }),
     get: (id) => read(database, id),
-    export: async (id) => {
-      const { rows } = await database.query<{ snapshot: SimulationSession }>(
+    export: (id) => transaction(async (client) => {
+      await read(client, id, true);
+      const { rows } = await client.query<{ snapshot: SimulationSession }>(
         "SELECT snapshot FROM session_revisions WHERE session_id = $1 ORDER BY revision",
         [id]
       );
@@ -190,9 +263,90 @@ export const createSessionStore = async (
         dataMode: "synthetic",
         exportedAt: new Date().toISOString(),
         session,
-        revisions: rows.map((row) => row.snapshot)
+        revisions: rows.map((row) => row.snapshot),
+        recordings: await recordings(client, id)
       };
+    }),
+    createRecording: (sessionId, contentType) => transaction(async (client) => {
+      const session = await read(client, sessionId, true);
+      if (typeof contentType !== "string" ||
+          !/^audio\/(?:(?:webm|ogg)(?:;\s*codecs=(?:opus|"opus"))?|wav|wave|x-wav)$/i.test(contentType.trim())) {
+        throw new SimulationError("Unsupported recording content type.", 400);
+      }
+      const summary: RecordingSummary = {
+        id: randomUUID(), sessionId, contentType: contentType.trim().toLowerCase(),
+        createdAt: new Date().toISOString(), status: "active", byteLength: 0, chunks: 0
+      };
+      await client.query(
+        "INSERT INTO session_recordings (session_id, id, summary) VALUES ($1, $2, $3::jsonb)",
+        [sessionId, summary.id, JSON.stringify(summary)]
+      );
+      await auditRecording(client, session, summary);
+      return summary;
+    }),
+    appendRecording: (sessionId, recordingId, sequence, data) => {
+      // Copy before awaiting the transaction so callers cannot mutate bytes in flight.
+      if (!(data instanceof Uint8Array) || data.byteLength === 0 || data.byteLength > 1048576) {
+        return Promise.reject(new SimulationError("Recording chunks must contain 1 byte to 1 MiB.", 400));
+      }
+      const hex = Buffer.from(data).toString("hex");
+      return transaction(async (client) => {
+        await read(client, sessionId, true);
+        const summary = await recording(client, sessionId, recordingId);
+        if (!Number.isSafeInteger(sequence) || sequence < 0 || sequence >= 1000) {
+          throw new SimulationError("Recording sequence must be an integer from 0 to 999.", 400);
+        }
+        if (sequence < summary.chunks) {
+          const { rows } = await client.query<{ hex: string }>(
+            `SELECT encode(data, 'hex') AS hex FROM session_recording_chunks
+             WHERE session_id = $1 AND recording_id = $2 AND sequence = $3`,
+            [sessionId, recordingId, sequence]
+          );
+          if (rows[0]?.hex !== hex) throw new SimulationError("Recording retry has different content.", 409);
+          return summary;
+        }
+        if (summary.status !== "active") throw new SimulationError("Recording is completed.", 409);
+        if (sequence !== summary.chunks) throw new SimulationError("Recording chunks must be sequential, starting at zero.", 409);
+        if (summary.byteLength + hex.length / 2 > 20 * 1048576) {
+          throw new SimulationError("Recording exceeds the 20 MiB limit.", 413);
+        }
+        await client.query(
+          `INSERT INTO session_recording_chunks (session_id, recording_id, sequence, data)
+           VALUES ($1, $2, $3, decode($4, 'hex'))`,
+          [sessionId, recordingId, sequence, hex]
+        );
+        const next = { ...summary, byteLength: summary.byteLength + hex.length / 2, chunks: summary.chunks + 1 };
+        await saveRecording(client, next);
+        return next;
+      });
     },
+    completeRecording: (sessionId, recordingId) => transaction(async (client) => {
+      const session = await read(client, sessionId, true);
+      const summary = await recording(client, sessionId, recordingId);
+      if (summary.status === "completed") return summary;
+      const next: RecordingSummary = { ...summary, status: "completed", completedAt: new Date().toISOString() };
+      await saveRecording(client, next);
+      await auditRecording(client, session, next);
+      return next;
+    }),
+    listRecordings: (sessionId) => transaction(async (client) => {
+      await read(client, sessionId, true);
+      return recordings(client, sessionId);
+    }),
+    readRecording: (sessionId, recordingId) => transaction(async (client) => {
+      await read(client, sessionId, true);
+      const summary = await recording(client, sessionId, recordingId);
+      const { rows } = await client.query<{ hex: string }>(
+        `SELECT encode(data, 'hex') AS hex FROM session_recording_chunks
+         WHERE session_id = $1 AND recording_id = $2 ORDER BY sequence`,
+        [sessionId, recordingId]
+      );
+      const data = new Uint8Array(Buffer.concat(rows.map((row) => Buffer.from(row.hex, "hex"))));
+      if (data.byteLength !== summary.byteLength || rows.length !== summary.chunks) {
+        throw new Error("Recording metadata does not match stored chunks.");
+      }
+      return { summary, data };
+    }),
     list: async (limit, offset) => {
       const { rows } = await database.query<{ summary: SessionSummary }>(
         `SELECT jsonb_build_object(

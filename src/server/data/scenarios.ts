@@ -551,7 +551,8 @@ const oneStepVariant = (
   language: Language,
   warning: string,
   event: ScenarioStep["events"][number],
-  overrides: Partial<ScenarioMetrics> = {}
+  overrides: Partial<ScenarioMetrics> = {},
+  stepOverrides: Partial<ScenarioStep> = {}
 ): Scenario => ({
   id,
   title,
@@ -579,7 +580,8 @@ const oneStepVariant = (
       facts: [],
       warning,
       status: "manual",
-      events: [event]
+      events: [event],
+      ...stepOverrides
     }
   ],
   metrics: metrics(overrides)
@@ -592,6 +594,7 @@ export const scenarios: Scenario[] = [
     shortTitle: "Chest pain",
     description: "A Finnish-speaking caller reports acute chest pain and difficulty breathing.",
     kind: "emergency",
+    requiredCapabilities: ["ALS", "cardiac monitoring"],
     language: "Finnish",
     tags: ["medical", "clear location", "dispatch recommendation"],
     expectedOutcome: "ALS recommendation prepared; human operator approves simulated dispatch.",
@@ -715,7 +718,23 @@ export const scenarios: Scenario[] = [
       level: "warning",
       evidence: "fact-state-1.4"
     },
-    { factF1: 0.91 }
+    { factF1: 0.91 },
+    {
+      transcript: [
+        line("fi-correction-1", 0, "Caller", "Osoite on Mannerheimintie 20, asunto 8.", 0.92, "Finnish",
+          "The address is Mannerheimintie 20, apartment 8."),
+        line("fi-correction-2", 5, "Caller", "Korjaan, asunto 18, ei 8.", 0.94, "Finnish",
+          "Correction: apartment 18, not 8.")
+      ],
+      facts: [{
+        ...fact("apartment", "Apartment", "18", 0.94, "fi-correction-2", "conflict"),
+        history: [{ value: "8", confidence: 0.92, status: "unconfirmed", sourceLineId: "fi-correction-1" }]
+      }],
+      locations: [
+        { ...helsinkiLocation, id: "correction-8", label: `${helsinkiLocation.label}, apartment 8`, verified: false },
+        { ...helsinkiLocation, id: "correction-18", label: `${helsinkiLocation.label}, apartment 18`, verified: false }
+      ]
+    }
   ),
   oneStepVariant(
     "fi-noisy-audio",
@@ -730,7 +749,20 @@ export const scenarios: Scenario[] = [
       level: "warning",
       evidence: "POL-CONFIDENCE-004"
     },
-    { transcriptAccuracy: 0.81, factF1: 0.84, protocolAccuracy: 0.94 }
+    { transcriptAccuracy: 0.81, factF1: 0.84, protocolAccuracy: 0.94 },
+    {
+      transcript: [
+        line("fi-noisy-1", 0, "Caller", "Mannerheimintie... kaksikymmentä... asunto [melua] kahdeksan...", 0.48,
+          "Finnish", "Mannerheimintie... twenty... apartment [noise] eight..."),
+        line("fi-noisy-2", 6, "Caller", "En kuule... [yhteys katkeilee]", 0.41,
+          "Finnish", "I cannot hear... [connection breaking up]")
+      ],
+      facts: [
+        fact("location", "Location", "Possibly Mannerheimintie 20, Helsinki — unconfirmed", 0.48, "fi-noisy-1"),
+        fact("apartment", "Apartment", "Possibly 8 or 18 — repeat required", 0.38, "fi-noisy-1")
+      ],
+      locations: [{ ...helsinkiLocation, id: "noisy-location", confidence: 0.48, verified: false }]
+    }
   ),
   oneStepVariant(
     "unsupported-language",

@@ -1,7 +1,12 @@
 import type {
+  FactReview,
   EvaluationReport,
   ExecutiveReport,
   HumanRole,
+  IncidentRecordField,
+  LiveTranscriptInput,
+  RecordReview,
+  RecordingSummary,
   Scenario,
   SpeechTokenResponse,
   SessionSummary,
@@ -39,10 +44,10 @@ export const api = {
     request<SessionSummary[]>(`/api/sessions?limit=${limit}&offset=${offset}`),
   session: (id: string) =>
     request<SimulationSession>(`/api/sessions/${encodeURIComponent(id)}`),
-  createSession: (scenarioId: string) =>
+  createSession: (scenarioId: string, mode: "scenario" | "live" = "scenario") =>
     request<SimulationSession>("/api/sessions", {
       method: "POST",
-      body: JSON.stringify({ scenarioId })
+      body: JSON.stringify({ scenarioId, mode, ...(mode === "live" ? { syntheticOnly: true } : {}) })
     }),
   advance: (sessionId: string) =>
     request<SimulationSession>(`/api/sessions/${sessionId}/advance`, {
@@ -66,26 +71,70 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ action })
     }),
-  approveDispatch: (sessionId: string, unitId: string, role: HumanRole) =>
+  approveDispatch: (sessionId: string, unitId: string, role: HumanRole, overrideReason?: string) =>
     request<SimulationSession>(
       `/api/sessions/${sessionId}/dispatch/approve`,
       {
         method: "POST",
-        body: JSON.stringify({ unitId, role })
+        body: JSON.stringify({ unitId, role, overrideReason })
       }
     ),
-  rejectDispatch: (sessionId: string, reason: string) =>
+  rejectDispatch: (sessionId: string, reason: string, role: HumanRole) =>
     request<SimulationSession>(
       `/api/sessions/${sessionId}/dispatch/reject`,
       {
         method: "POST",
-        body: JSON.stringify({ reason })
+        body: JSON.stringify({ reason, role })
       }
     ),
-  approveRecord: (sessionId: string) =>
+  approveRecord: (sessionId: string, review: RecordReview) =>
     request<SimulationSession>(`/api/sessions/${sessionId}/record/approve`, {
-      method: "POST"
+      method: "POST",
+      body: JSON.stringify(review)
     }),
+  updateRecord: (sessionId: string, changes: Partial<Record<IncidentRecordField, string>>, role: HumanRole, expectedRevision: number) =>
+    request<SimulationSession>(`/api/sessions/${sessionId}/record`, {
+      method: "PATCH", body: JSON.stringify({ changes, role, expectedRevision })
+    }),
+  confirmFact: (sessionId: string, key: string, value: string, role: HumanRole, review?: FactReview) =>
+    request<SimulationSession>(`/api/sessions/${sessionId}/facts/${encodeURIComponent(key)}/confirm`, {
+      method: "POST", body: JSON.stringify({ value, role, ...review })
+    }),
+  verifyLocation: (sessionId: string, candidateId: string, role: HumanRole) =>
+    request<SimulationSession>(`/api/sessions/${sessionId}/location/verify`, {
+      method: "POST", body: JSON.stringify({ candidateId, role })
+    }),
+  appendLiveTurn: (sessionId: string, input: LiveTranscriptInput) =>
+    request<SimulationSession>(`/api/sessions/${sessionId}/transcript/live`, {
+      method: "POST", body: JSON.stringify(input), signal: AbortSignal.timeout(10_000)
+    }),
+  closeLiveCall: (sessionId: string) =>
+    request<SimulationSession>(`/api/sessions/${sessionId}/live/close`, { method: "POST" }),
+  reassessLiveCall: (sessionId: string, role: HumanRole, note: string) =>
+    request<SimulationSession>(`/api/sessions/${sessionId}/live/reassess`, {
+      method: "POST", body: JSON.stringify({ role, note })
+    }),
+  reportLiveFailure: (sessionId: string, reason: string) =>
+    request<SimulationSession>(`/api/sessions/${sessionId}/live/failure`, {
+      method: "POST", body: JSON.stringify({ reason }), signal: AbortSignal.timeout(10_000)
+    }),
+  recordLatency: (sessionId: string, id: string, durationMs: number) =>
+    request<SimulationSession>(`/api/sessions/${sessionId}/latency`, {
+      method: "POST", body: JSON.stringify({ id, durationMs })
+    }),
+  recordings: (sessionId: string) =>
+    request<RecordingSummary[]>(`/api/sessions/${sessionId}/recordings`),
+  createRecording: (sessionId: string, contentType: string) =>
+    request<RecordingSummary>(`/api/sessions/${sessionId}/recordings`, {
+      method: "POST", body: JSON.stringify({ contentType, syntheticOnly: true })
+    }),
+  appendRecording: (sessionId: string, recordingId: string, sequence: number, data: Blob) =>
+    request<RecordingSummary>(`/api/sessions/${sessionId}/recordings/${recordingId}/chunks/${sequence}`, {
+      method: "PUT", headers: { "Content-Type": "application/octet-stream" }, body: data,
+      signal: AbortSignal.timeout(15_000)
+    }),
+  completeRecording: (sessionId: string, recordingId: string) =>
+    request<RecordingSummary>(`/api/sessions/${sessionId}/recordings/${recordingId}/complete`, { method: "POST" }),
   evaluation: () => request<EvaluationReport>("/api/evaluation"),
   executiveReport: () =>
     request<ExecutiveReport>("/api/reporting/executive")

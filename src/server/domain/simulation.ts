@@ -2,10 +2,17 @@ import { randomUUID } from "node:crypto";
 import type {
   AuditEvent,
   Fact,
+  FactReview,
   HumanRole,
+  IncidentRecordField,
+  RecordReview,
   Scenario,
   SimulationSession
 } from "../../shared/types.js";
+import { liveRequiredCapabilities, rankResponseUnits } from "../../shared/resources.js";
+import { getScenario } from "../data/scenarios.js";
+
+export { rankResponseUnits } from "../../shared/resources.js";
 
 export class SimulationError extends Error {
   constructor(
@@ -18,6 +25,24 @@ export class SimulationError extends Error {
 
 const now = () => new Date().toISOString();
 
+const recordFields: IncidentRecordField[] = [
+  "classification", "summary", "location", "caller", "people", "hazards", "response"
+];
+
+const operationalActor = (role: HumanRole): "Operator" | "Dispatcher" | "Supervisor" => {
+  if (role === "operator") return "Operator";
+  if (role === "dispatcher") return "Dispatcher";
+  if (role === "supervisor") return "Supervisor";
+  throw new SimulationError("This action requires an operator, dispatcher, or supervisor role.", 403);
+};
+
+const requirementsFor = (session: SimulationSession): string[] => {
+  if (session.requiredCapabilities) return session.requiredCapabilities;
+  const scenario = session.workflowMode !== "live" ? getScenario(session.scenarioId) : undefined;
+  if (!scenario) throw new SimulationError("Required response capabilities must be specified before dispatch.");
+  return scenario.requiredCapabilities ?? [];
+};
+
 const auditEvent = (
   event: Omit<AuditEvent, "id" | "timestamp">
 ): AuditEvent => ({
@@ -29,7 +54,16 @@ const auditEvent = (
 const mergeFacts = (current: Fact[], incoming: Fact[] = []): Fact[] => {
   const merged = new Map(current.map((item) => [item.key, item]));
   for (const item of incoming) {
-    merged.set(item.key, item);
+    const previous = merged.get(item.key);
+    if (previous?.status === "confirmed" && previous.sourceLineId.startsWith("operator-")) continue;
+    merged.set(item.key, previous ? {
+      ...item,
+      history: [
+        ...(previous.history ?? []),
+        { value: previous.value, confidence: previous.confidence, status: previous.status, sourceLineId: previous.sourceLineId },
+        ...(item.history ?? [])
+      ]
+    } : item);
   }
   return [...merged.values()];
 };
@@ -39,6 +73,8 @@ export const createSession = (scenario: Scenario): SimulationSession => {
   return {
     id: randomUUID(),
     scenarioId: scenario.id,
+    workflowMode: "scenario",
+    requiredCapabilities: [...(scenario.requiredCapabilities ?? [])],
     createdAt: timestamp,
     updatedAt: timestamp,
     status: "ready",
@@ -67,6 +103,10 @@ export const advanceSession = (
   session: SimulationSession,
   scenario: Scenario
 ): SimulationSession => {
+  if (session.workflowMode === "live" || session.manualMode || session.status === "manual" || session.status === "escalated") {
+    throw new SimulationError("Scenario advancement is paused in live, manual, or escalated workflows.");
+  }
+  if (scenario.id !== session.scenarioId) throw new SimulationError("Scenario does not match the session.");
   if (session.status === "completed" || session.dispatchApproved) {
     throw new SimulationError("The simulation has already completed.");
   }
@@ -97,9 +137,10 @@ export const advanceSession = (
     transcript: [...session.transcript, ...step.transcript],
     facts: mergeFacts(session.facts, step.facts),
     guidance: step.guidance ?? session.guidance,
-    locations: step.locations ?? session.locations,
-    resources: step.resources ?? session.resources,
-    record: step.record ?? session.record,
+    locations: session.audit.some((event) => event.action === "Location explicitly verified")
+      ? session.locations : step.locations ?? session.locations,
+    resources: rankResponseUnits(step.resources ?? session.resources, requirementsFor(session)),
+    record: session.record ?? (step.record ? structuredClone(step.record) : undefined),
     warning: step.warning,
     manualMode: nextStatus === "manual" ? true : session.manualMode,
     audit: [
@@ -123,7 +164,9 @@ export const setManualMode = (
   ...session,
   updatedAt: now(),
   manualMode: enabled,
-  status: enabled ? "manual" : session.status === "manual" ? "active" : session.status,
+  status: ["escalated", "awaiting-approval", "completed"].includes(session.status)
+    ? session.status
+    : enabled ? "manual" : session.status === "manual" ? "active" : session.status,
   audit: [
     ...session.audit,
     auditEvent({
@@ -141,13 +184,12 @@ export const setManualMode = (
 export const approveDispatch = (
   session: SimulationSession,
   role: HumanRole,
-  unitId: string
+  unitId: string,
+  overrideReason?: string
 ): SimulationSession => {
-  if (!["operator", "dispatcher", "supervisor"].includes(role)) {
-    throw new SimulationError(
-      "Dispatch approval requires an operator, dispatcher, or supervisor role.",
-      403
-    );
+  const actor = operationalActor(role);
+  if (session.workflowMode === "live" && session.callClosed !== true) {
+    throw new SimulationError("Live dispatch approval requires the call to be closed.");
   }
   if (session.manualMode) {
     throw new SimulationError("Dispatch proposals are unavailable in manual mode.");
@@ -155,41 +197,48 @@ export const approveDispatch = (
   if (session.status !== "awaiting-approval") {
     throw new SimulationError("No dispatch proposal is awaiting approval.");
   }
-  if (!session.locations.some((location) => location.verified)) {
+  const resolvedLocations = session.locations.filter((location) => location.verified);
+  if (resolvedLocations.length !== 1) {
     throw new SimulationError(
       "Dispatch approval is blocked until the location is verified."
     );
   }
-  const unit = session.resources.find(
-    (candidate) => candidate.id === unitId && candidate.available
-  );
-  if (!unit) {
+  const resources = rankResponseUnits(session.resources, requirementsFor(session));
+  const unit = resources.find((candidate) => candidate.id === unitId);
+  if (!unit || !unit.available) {
     throw new SimulationError("The selected response unit is not available.");
   }
+  if (!unit.eligible) throw new SimulationError(`The selected response unit is unsuitable: ${unit.exclusionReason}.`);
+  const reason = typeof overrideReason === "string" ? overrideReason.trim() : "";
+  if (!unit.recommended && (reason.length < 10 || reason.split(/\s+/).length < 2)) {
+    throw new SimulationError("Selecting an eligible alternative requires a meaningful override reason.");
+  }
+  const updated = session.record
+    ? updateRecord(session, {
+        response: `${unit.id} approved by human ${role}`,
+        location: resolvedLocations[0].label
+      }, role)
+    : session;
 
   return {
-    ...session,
+    ...updated,
+    resources,
     updatedAt: now(),
     status: "completed",
     dispatchApproved: true,
-    record: session.record
-      ? {
-          ...session.record,
-          response: `${unit.id} approved by human operator`,
-          status: "approved"
-        }
-      : session.record,
     audit: [
-      ...session.audit,
+      ...updated.audit,
+      ...(!unit.recommended ? [auditEvent({
+        actor,
+        action: "Response recommendation overridden",
+        detail: `Role ${role} explicitly selected eligible alternative ${unit.id} (rank ${unit.rank}) instead of recommended ${resources.find((candidate) => candidate.recommended)?.id}. Reason: ${reason}`,
+        level: "warning",
+        evidence: "human-dispatch-override-event"
+      })] : []),
       auditEvent({
-        actor:
-          role === "supervisor"
-            ? "Supervisor"
-            : role === "dispatcher"
-              ? "Dispatcher"
-              : "Operator",
+        actor,
         action: "Simulated dispatch approved",
-        detail: `${unit.id} was explicitly approved by role ${role}. No live dispatch endpoint exists.`,
+        detail: `${unit.id} was explicitly approved by role ${role} for ${resolvedLocations[0].label}. No live dispatch endpoint exists.`,
         level: "success",
         evidence: "human-approval-event"
       }),
@@ -206,12 +255,14 @@ export const approveDispatch = (
 
 export const rejectDispatch = (
   session: SimulationSession,
-  reason: string
+  reason: string,
+  role: HumanRole
 ): SimulationSession => {
+  const actor = operationalActor(role);
   if (session.status !== "awaiting-approval") {
     throw new SimulationError("No dispatch proposal is awaiting a decision.");
   }
-  if (!reason.trim()) {
+  if (typeof reason !== "string" || !reason.trim()) {
     throw new SimulationError("A rejection reason is required for auditability.");
   }
 
@@ -224,7 +275,7 @@ export const rejectDispatch = (
     audit: [
       ...session.audit,
       auditEvent({
-        actor: "Operator",
+        actor,
         action: "Dispatch proposal rejected",
         detail: reason.trim(),
         level: "warning",
@@ -234,22 +285,250 @@ export const rejectDispatch = (
   };
 };
 
-export const approveRecord = (
-  session: SimulationSession
+export const updateRecord = (
+  session: SimulationSession,
+  patch: Partial<Record<IncidentRecordField, string>>,
+  role: HumanRole
 ): SimulationSession => {
+  const actor = operationalActor(role);
+  if (!session.record) throw new SimulationError("No incident record draft is available.");
+  if (!patch || typeof patch !== "object" || Array.isArray(patch)) {
+    throw new SimulationError("A record field patch is required.");
+  }
+  const changes = Object.entries(patch).map(([key, value]) => {
+    if (!recordFields.includes(key as IncidentRecordField) ||
+      typeof value !== "string" || !value.trim() || value.trim().length > 10000) {
+      throw new SimulationError("Only editable record fields with nonempty text up to 10000 characters are accepted.");
+    }
+    return [key as IncidentRecordField, value.trim()] as const;
+  }).filter(([key, value]) => session.record![key] !== value);
+  if (!changes.length) return session;
+  const record = {
+    ...session.record,
+    status: "draft" as const,
+    revision: (session.record.revision ?? 0) + 1,
+    reviewedBy: undefined,
+    reviewedAt: undefined,
+    reviewNote: undefined,
+    operatorEditedFields: [...new Set([...(session.record.operatorEditedFields ?? []), ...changes.map(([field]) => field)])],
+    fieldSources: { ...session.record.fieldSources }
+  };
+  const events = changes.map(([field, value]) => {
+    const event = auditEvent({
+      actor,
+      action: "Incident record field updated",
+      detail: `${field}: "${record[field]}" → "${value}". Previous source references retained; human review required.`,
+      level: "info",
+      evidence: "record-edit-event"
+    });
+    record[field] = value;
+    record.fieldSources[field] = [...(record.fieldSources[field] ?? []), event.id];
+    return event;
+  });
+  return { ...session, updatedAt: now(), record, audit: [...session.audit, ...events] };
+};
+
+export const confirmFact = (
+  session: SimulationSession,
+  key: string,
+  value: string,
+  role: HumanRole,
+  review: FactReview = {}
+): SimulationSession => {
+  const actor = operationalActor(role);
+  const existing = session.facts.find((item) => item.key === key);
+  if (!existing) throw new SimulationError("The selected fact does not exist.");
+  if (typeof value !== "string" || !value.trim() || value.trim().length > 10000) {
+    throw new SimulationError("A nonempty fact value up to 10000 characters is required.");
+  }
+  const cleanValue = value.trim();
+  if (review.expectedSourceLineId && existing.sourceLineId !== review.expectedSourceLineId) {
+    throw new SimulationError("The fact source changed. Review the latest source before confirming it.", 409);
+  }
+  const reviewedAssertion = review.assertion ?? existing.assertion;
+  if (reviewedAssertion === "uncertain") throw new SimulationError("Resolve whether the finding is present or absent before confirming it.");
+  if (existing.assertion === "uncertain" && cleanValue === existing.value) {
+    throw new SimulationError("Replace the uncertain fact text with the reviewed finding before confirming it.");
+  }
+  const sourceLineId = `operator-${randomUUID()}`;
+  const event = auditEvent({
+    actor,
+    action: "Fact explicitly confirmed",
+    detail: `${key}: "${existing.value}" → "${cleanValue}" confirmed by ${role}${reviewedAssertion ? ` as ${reviewedAssertion}` : ""}.`,
+    level: "info",
+    evidence: sourceLineId
+  });
+  let updated: SimulationSession = {
+    ...session,
+    updatedAt: now(),
+    facts: session.facts.map((item) => item.key === key ? {
+      ...item,
+      value: cleanValue,
+      confidence: 1,
+      status: "confirmed",
+      sourceLineId,
+      ...(reviewedAssertion ? { assertion: reviewedAssertion } : {}),
+      history: [
+        ...(item.history ?? []),
+        { value: item.value, confidence: item.confidence, status: item.status, sourceLineId: item.sourceLineId, assertion: item.assertion }
+      ]
+    } : item),
+    transcript: [...session.transcript, {
+      id: sourceLineId,
+      atSeconds: (session.transcript.at(-1)?.atSeconds ?? 0) + 1,
+      speaker: "Operator",
+      original: `[Human confirmation by ${role}] ${existing.label}: ${cleanValue}`,
+      confidence: 1,
+      language: session.transcript.at(-1)?.language ?? "Finnish",
+      source: "manual"
+    }],
+    audit: [...session.audit, event]
+  };
+  if (updated.workflowMode === "live") {
+    updated.requiredCapabilities = liveRequiredCapabilities(updated.facts);
+    updated.resources = rankResponseUnits(updated.resources, updated.requiredCapabilities);
+  }
+  updated = resolveGaps(updated, (gap) => gap.kind === "fact" &&
+    (gap.id === key || gap.id.startsWith(`fact-${key}-`) ||
+      gap.id.endsWith(`-${key}`) || gap.id.endsWith(`:${key}`) ||
+      (gap.sourceLineIds.includes(existing.sourceLineId) &&
+        gap.assessment.toLowerCase().includes(existing.label.toLowerCase()))),
+  `Human ${role} confirmed ${key} as "${cleanValue}".`, sourceLineId, actor);
+  const field = key === "patient" ? "people" : recordFields.includes(key as IncidentRecordField)
+    ? key as IncidentRecordField : undefined;
+  if (updated.record && field) updated = updateRecord(updated, { [field]: cleanValue }, role);
+  // A fact review changes the evidence even when no single record field maps to it.
+  if (updated.record?.status === "approved") {
+    updated = {
+      ...updated,
+      record: {
+        ...updated.record,
+        status: "draft",
+        revision: (updated.record.revision ?? 0) + 1,
+        reviewedBy: undefined,
+        reviewedAt: undefined,
+        reviewNote: undefined
+      }
+    };
+  }
+  return updated;
+};
+
+export const verifyLocation = (
+  session: SimulationSession,
+  candidateId: string,
+  role: HumanRole
+): SimulationSession => {
+  const actor = operationalActor(role);
+  const candidate = session.locations.find((location) => location.id === candidateId);
+  if (!candidate) throw new SimulationError("The selected location candidate does not exist.");
+  let updated: SimulationSession = {
+    ...session,
+    updatedAt: now(),
+    locations: session.locations.map((location) => ({
+      ...location,
+      verified: location.id === candidateId
+    })),
+    audit: [...session.audit, auditEvent({
+      actor,
+      action: "Location explicitly verified",
+      detail: `${candidate.id}: ${candidate.label} selected by ${role}; other candidates are unverified.`,
+      level: "info",
+      evidence: candidate.id
+    })]
+  };
+  if (updated.facts.some((item) => item.key === "location")) {
+    updated = confirmFact(updated, "location", candidate.label, role);
+  } else {
+    updated = {
+      ...updated,
+      transcript: [...updated.transcript, {
+        id: `operator-${randomUUID()}`,
+        atSeconds: (updated.transcript.at(-1)?.atSeconds ?? 0) + 1,
+        speaker: "Operator",
+        original: `[Human location verification by ${role}] ${candidate.id}: ${candidate.label}`,
+        confidence: 1,
+        language: updated.transcript.at(-1)?.language ?? "Finnish",
+        source: "manual"
+      }]
+    };
+  }
+  if (updated.record) {
+    updated = updateRecord(updated, { location: candidate.label }, role);
+    if (updated.record?.status === "approved") {
+      updated = { ...updated, record: {
+        ...updated.record, status: "draft", revision: (updated.record.revision ?? 0) + 1,
+        reviewedBy: undefined, reviewedAt: undefined, reviewNote: undefined
+      } };
+    }
+  }
+  updated = resolveGaps(updated, (gap) => gap.kind === "location",
+    `Human ${role} selected ${candidate.id}: ${candidate.label}.`,
+    updated.facts.find((item) => item.key === "location")?.sourceLineId ?? updated.transcript.at(-1)!.id, actor);
+  return updated;
+};
+
+const resolveGaps = (
+  session: SimulationSession,
+  matches: (gap: NonNullable<SimulationSession["gaps"]>[number]) => boolean,
+  action: string,
+  sourceLineId: string,
+  actor: "Operator" | "Dispatcher" | "Supervisor"
+): SimulationSession => {
+  const events: AuditEvent[] = [];
+  const gaps = session.gaps?.map((gap) => {
+    if (gap.status === "resolved" || !matches(gap)) return gap;
+    const check = "Explicit operational human action recorded and source references retained.";
+    const adjustment = "Resolved this evidence gap only; no dispatch or clinical approval implied.";
+    events.push(auditEvent({
+      actor,
+      action: "Human gap resolution: assess / act / check / adjust",
+      detail: `Assess: ${gap.assessment} Act: ${action} Check: ${check} Adjust: ${adjustment}`,
+      level: "info",
+      evidence: gap.id
+    }));
+    return {
+      ...gap, status: "resolved" as const, action, check, adjustment,
+      sourceLineIds: [...new Set([...gap.sourceLineIds, sourceLineId])]
+    };
+  });
+  return events.length ? { ...session, gaps, audit: [...session.audit, ...events] } : session;
+};
+
+export const approveRecord = (
+  session: SimulationSession,
+  review: RecordReview
+): SimulationSession => {
+  if (!review) throw new SimulationError("Explicit human record review is required.");
+  const actor = operationalActor(review.role);
+  if (session.workflowMode === "live" && session.callClosed !== true) {
+    throw new SimulationError("Live record approval requires the call to be closed.");
+  }
   if (!session.record) {
     throw new SimulationError("No incident record draft is available.");
+  }
+  if (recordFields.some((field) => !session.record![field]?.trim())) {
+    throw new SimulationError("Every required incident record field must be nonempty; retain explicit unknowns.");
+  }
+  if (!Array.isArray(review.acknowledgedFields) ||
+    session.record.unconfirmedFields.some((field) => !review.acknowledgedFields.includes(field))) {
+    throw new SimulationError("Explicit acknowledgement of every unconfirmed field is required.");
+  }
+  const note = typeof review.note === "string" ? review.note.trim() : "";
+  if (session.record.unconfirmedFields.length &&
+    (note.length < 10 || note.split(/\s+/).length < 2)) {
+    throw new SimulationError("A meaningful review note is required while uncertainties remain.");
   }
   return {
     ...session,
     updatedAt: now(),
-    record: { ...session.record, status: "approved" },
+    record: { ...session.record, status: "approved", reviewedBy: review.role, reviewedAt: now(), reviewNote: note },
     audit: [
       ...session.audit,
       auditEvent({
-        actor: "Operator",
+        actor,
         action: "Incident record approved",
-        detail: "The operator reviewed and accepted the structured draft.",
+        detail: `Role ${review.role} reviewed revision ${session.record.revision ?? 0}; acknowledged uncertainties: ${session.record.unconfirmedFields.join(", ") || "none"}. ${note}`,
         level: "success",
         evidence: "record-approval-event"
       })
@@ -274,6 +553,16 @@ export const addManualTranscript = (
   return {
     ...session,
     updatedAt: now(),
+    record: session.record?.status === "approved"
+      ? {
+          ...session.record,
+          status: "draft",
+          revision: (session.record.revision ?? 0) + 1,
+          reviewedBy: undefined,
+          reviewedAt: undefined,
+          reviewNote: undefined
+        }
+      : session.record,
     transcript: [
       ...session.transcript,
       {
@@ -314,7 +603,7 @@ export const recordFallbackAction = (
     ...session,
     updatedAt: now(),
     manualMode: true,
-    status: "manual",
+    status: session.status === "escalated" || session.status === "awaiting-approval" ? session.status : "manual",
     audit: [
       ...session.audit,
       auditEvent({

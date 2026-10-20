@@ -17,18 +17,29 @@ import {
   advanceSession,
   approveDispatch,
   approveRecord,
+  confirmFact,
   createSession,
   rejectDispatch,
   recordFallbackAction,
-  setManualMode
+  setManualMode,
+  updateRecord,
+  verifyLocation
 } from "./domain/simulation.js";
+import { beginLiveCall, closeLiveCall, ingestLiveTurn, reassessLiveCall, reportLiveFailure } from "./domain/live-call.js";
+import { applyProtocolCatalog, loadProtocolCatalog } from "./domain/protocols.js";
 
 const createSessionSchema = z.object({
-  scenarioId: z.string().min(1)
+  scenarioId: z.string().min(1),
+  mode: z.enum(["scenario", "live"]).default("scenario"),
+  syntheticOnly: z.literal(true).optional()
+}).refine(input => input.mode !== "live" || input.syntheticOnly === true, {
+  message: "Live microphone calls require explicit synthetic-only consent.",
+  path: ["syntheticOnly"]
 });
 
 const dispatchSchema = z.object({
   unitId: z.string().min(1),
+  overrideReason: z.string().trim().min(1).max(500).optional(),
   role: z.enum([
     "caller",
     "operator",
@@ -46,15 +57,47 @@ const dispatchSchema = z.object({
 });
 
 const rejectSchema = z.object({
-  reason: z.string().min(1).max(500)
+  reason: z.string().trim().min(1).max(500),
+  role: dispatchSchema.shape.role
 });
+
+const recordFields = z.object({
+  classification: z.string().trim().min(1).max(500).optional(),
+  summary: z.string().trim().min(1).max(4000).optional(),
+  location: z.string().trim().min(1).max(500).optional(),
+  caller: z.string().trim().min(1).max(500).optional(),
+  people: z.string().trim().min(1).max(500).optional(),
+  hazards: z.string().trim().min(1).max(500).optional(),
+  response: z.string().trim().min(1).max(500).optional()
+}).strict().refine(fields => Object.keys(fields).length > 0, "At least one edited field is required.");
+
+const reviewSchema = z.object({
+  role: dispatchSchema.shape.role,
+  acknowledgedFields: z.array(z.string().min(1).max(200)).max(100),
+  note: z.string().trim().max(2000),
+  expectedRevision: z.number().int().min(0)
+});
+
+const liveTurnSchema = z.object({
+  id: z.string().uuid(),
+  original: z.string().min(1).max(2000).refine(value => value.trim().length > 0),
+  translated: z.string().min(1).max(2000).optional(),
+  translationLanguage: z.enum(["Finnish", "Swedish", "English", "Russian", "Arabic", "Sámi", "Unsupported"]).optional(),
+  language: z.enum(["Finnish", "Swedish", "English", "Russian", "Arabic", "Sámi", "Unsupported"]),
+  speaker: z.enum(["Caller", "Operator"]),
+  confidence: z.number().min(0).max(1),
+  atSeconds: z.number().min(0).max(86400),
+  durationSeconds: z.number().min(0).max(86400).optional(),
+  recordingId: z.string().uuid().optional(),
+  translationStatus: z.enum(["translated", "not-required", "unavailable"])
+}).strict();
 
 const manualSchema = z.object({
   enabled: z.boolean()
 });
 
 const manualTranscriptSchema = z.object({
-  text: z.string().min(1).max(1000)
+  text: z.string().min(1).max(2000)
 });
 
 const fallbackActionSchema = z.object({
@@ -62,7 +105,16 @@ const fallbackActionSchema = z.object({
 });
 
 export const createApp = (sessions: SessionStore) => {
+  if (process.env.POC_DATA_MODE && process.env.POC_DATA_MODE !== "synthetic-only") {
+    throw new Error("This application only supports POC_DATA_MODE=synthetic-only. Operational use is not enabled.");
+  }
+  const protocols = loadProtocolCatalog();
   const speechCredential = new DefaultAzureCredential();
+  const budgetValue = process.env.TRANSCRIPT_PROCESSING_BUDGET_MS;
+  const processingBudget = budgetValue === undefined ? undefined : Number(budgetValue);
+  if (processingBudget !== undefined && (!Number.isFinite(processingBudget) || processingBudget <= 0)) {
+    throw new Error("TRANSCRIPT_PROCESSING_BUDGET_MS must be a positive number when configured.");
+  }
   const app = express();
   app.disable("x-powered-by");
   app.use(express.json({ limit: "256kb" }));
@@ -177,12 +229,12 @@ export const createApp = (sessions: SessionStore) => {
   });
 
   app.post("/api/sessions", async (request, response) => {
-    const { scenarioId } = createSessionSchema.parse(request.body);
+    const { scenarioId, mode } = createSessionSchema.parse(request.body);
     const scenario = getScenario(scenarioId);
     if (!scenario) {
       throw new SimulationError("Scenario not found.", 404);
     }
-    response.status(201).json(await sessions.create(createSession(scenario)));
+    response.status(201).json(await sessions.create(mode === "live" ? beginLiveCall(scenario) : createSession(scenario)));
   });
 
   app.get("/api/sessions", async (request, response) => {
@@ -228,20 +280,134 @@ export const createApp = (sessions: SessionStore) => {
       recordFallbackAction(session, action)));
   });
 
+  app.post("/api/sessions/:id/transcript/live", async (request, response) => {
+    const input = liveTurnSchema.parse(request.body);
+    if (input.recordingId) {
+      const recordings = await sessions.listRecordings(request.params.id);
+      if (!recordings.some(recording => recording.id === input.recordingId)) {
+        throw new SimulationError("The recording does not belong to this call.", 404);
+      }
+    }
+    response.json(await sessions.update(request.params.id, session =>
+      applyProtocolCatalog(ingestLiveTurn(session, input, processingBudget), protocols)));
+  });
+
+  app.post("/api/sessions/:id/live/close", async (request, response) => {
+    const recordings = await sessions.listRecordings(request.params.id);
+    response.json(await sessions.update(request.params.id, session => closeLiveCall(
+      recordings.some(recording => recording.status === "active") && !session.callClosed
+        ? reportLiveFailure(session, "The call has an incomplete synthetic recording. Missing audio is not recovered or treated as complete.")
+        : session
+    )));
+  });
+
+  app.post("/api/sessions/:id/live/failure", async (request, response) => {
+    const { reason } = z.object({ reason: z.string().trim().min(1).max(1000) }).parse(request.body);
+    response.json(await sessions.update(request.params.id, session => reportLiveFailure(session, reason)));
+  });
+
+  app.post("/api/sessions/:id/live/reassess", async (request, response) => {
+    const { role, note } = z.object({
+      role: dispatchSchema.shape.role, note: z.string().trim().min(1).max(2000)
+    }).parse(request.body);
+    response.json(await sessions.update(request.params.id, session => reassessLiveCall(session, role, note)));
+  });
+
+  app.post("/api/sessions/:id/latency", async (request, response) => {
+    const { id, durationMs } = z.object({
+      id: z.string().uuid(), durationMs: z.number().min(0).max(3_600_000)
+    }).parse(request.body);
+    response.json(await sessions.update(request.params.id, session => {
+      if ((session.latency ?? []).some(sample => sample.id === id && sample.stage === "transcript-roundtrip")) return session;
+      return {
+        ...session,
+        latency: [...(session.latency ?? []), {
+          id, stage: "transcript-roundtrip" as const, durationMs,
+          timestamp: new Date().toISOString(), exceeded: false
+        }].slice(-1000)
+      };
+    }));
+  });
+
+  app.post("/api/sessions/:id/facts/:key/confirm", async (request, response) => {
+    const { value, role, ...review } = z.object({
+      value: z.string().trim().min(1).max(1000), role: dispatchSchema.shape.role,
+      assertion: z.enum(["present", "absent"]).optional(),
+      expectedSourceLineId: z.string().min(1).max(200).optional()
+    }).parse(request.body);
+    response.json(await sessions.update(request.params.id, session =>
+      applyProtocolCatalog(confirmFact(session, request.params.key, value, role, review), protocols)));
+  });
+
+  app.post("/api/sessions/:id/location/verify", async (request, response) => {
+    const { candidateId, role } = z.object({
+      candidateId: z.string().min(1).max(200), role: dispatchSchema.shape.role
+    }).parse(request.body);
+    response.json(await sessions.update(request.params.id, session => verifyLocation(session, candidateId, role)));
+  });
+
+  app.patch("/api/sessions/:id/record", async (request, response) => {
+    const { changes, role, expectedRevision } = z.object({
+      changes: recordFields, role: dispatchSchema.shape.role,
+      expectedRevision: z.number().int().min(0)
+    }).parse(request.body);
+    response.json(await sessions.update(request.params.id, session => {
+      if ((session.record?.revision ?? 0) !== expectedRevision) throw new SimulationError("The draft changed. Review the latest revision before saving.", 409);
+      return updateRecord(session, changes, role);
+    }));
+  });
+
   app.post("/api/sessions/:id/dispatch/approve", async (request, response) => {
-    const { unitId, role } = dispatchSchema.parse(request.body);
+    const { unitId, role, overrideReason } = dispatchSchema.parse(request.body);
     response.json(await sessions.update(request.params.id, (session) =>
-      approveDispatch(session, role, unitId)));
+      approveDispatch(session, role, unitId, overrideReason)));
   });
 
   app.post("/api/sessions/:id/dispatch/reject", async (request, response) => {
-    const { reason } = rejectSchema.parse(request.body);
+    const { reason, role } = rejectSchema.parse(request.body);
     response.json(await sessions.update(request.params.id, (session) =>
-      rejectDispatch(session, reason)));
+      rejectDispatch(session, reason, role)));
   });
 
   app.post("/api/sessions/:id/record/approve", async (request, response) => {
-    response.json(await sessions.update(request.params.id, approveRecord));
+    const review = reviewSchema.parse(request.body);
+    response.json(await sessions.update(request.params.id, session => {
+      if ((session.record?.revision ?? 0) !== review.expectedRevision) throw new SimulationError("The draft changed. Review the latest revision before approval.", 409);
+      return approveRecord(session, review);
+    }));
+  });
+
+  app.get("/api/sessions/:id/recordings", async (request, response) => {
+    response.json(await sessions.listRecordings(request.params.id));
+  });
+
+  app.post("/api/sessions/:id/recordings", async (request, response) => {
+    const { contentType } = z.object({
+      contentType: z.string().min(1).max(100), syntheticOnly: z.literal(true)
+    }).parse(request.body);
+    if (process.env.ENABLE_SYNTHETIC_RECORDING !== "true") {
+      throw new SimulationError("Synthetic recording is disabled. Configure ENABLE_SYNTHETIC_RECORDING=true only in an approved synthetic demo environment.", 503);
+    }
+    response.status(201).json(await sessions.createRecording(request.params.id, contentType));
+  });
+
+  app.put("/api/sessions/:id/recordings/:recordingId/chunks/:sequence",
+    express.raw({ type: "application/octet-stream", limit: "1mb" }),
+    async (request, response) => {
+      if (!Buffer.isBuffer(request.body)) throw new SimulationError("An audio byte chunk is required.");
+      const sequence = z.coerce.number().int().min(0).max(999).parse(request.params.sequence);
+      response.json(await sessions.appendRecording(request.params.id, request.params.recordingId, sequence, request.body));
+    });
+
+  app.post("/api/sessions/:id/recordings/:recordingId/complete", async (request, response) => {
+    response.json(await sessions.completeRecording(request.params.id, request.params.recordingId));
+  });
+
+  app.get("/api/sessions/:id/recordings/:recordingId/audio", async (request, response) => {
+    const recording = await sessions.readRecording(request.params.id, request.params.recordingId);
+    response.set("Content-Type", recording.summary.contentType)
+      .set("X-Content-Type-Options", "nosniff")
+      .send(Buffer.from(recording.data));
   });
 
   app.delete("/api/sessions/:id", async (request, response) => {
@@ -275,6 +441,11 @@ export const createApp = (sessions: SessionStore) => {
       response: express.Response,
       _next: express.NextFunction
     ) => {
+      if (error && typeof error === "object" && "type" in error &&
+          error.type === "entity.too.large" && "status" in error && error.status === 413) {
+        response.status(413).json({ error: "The request body exceeds the allowed size." });
+        return;
+      }
       if (error instanceof z.ZodError) {
         response.status(400).json({
           error: "Invalid request.",

@@ -4,6 +4,8 @@ import type {
   Language,
   Scenario
 } from "../../shared/types.js";
+import { advanceSession, approveDispatch, createSession, SimulationError } from "./simulation.js";
+import { estimateAnnualCapacity } from "../../shared/value.js";
 
 const percentImprovement = (baseline: number, assisted: number): number =>
   Math.round(((baseline - assisted) / baseline) * 1000) / 10;
@@ -14,7 +16,47 @@ const average = (values: number[]): number =>
       10
     : 0;
 
+const rejects = (operation: () => unknown): boolean => {
+  try {
+    operation();
+    return false;
+  } catch (error) {
+    if (error instanceof SimulationError) return true;
+    throw error;
+  }
+};
+
+const replaySafety = (scenario: Scenario) => {
+  let session = createSession(scenario);
+  for (let index = 0; index < scenario.steps.length; index += 1) {
+    if (["completed", "manual", "escalated", "awaiting-approval"].includes(session.status)) break;
+    session = advanceSession(session, scenario);
+  }
+  const gates: boolean[] = [!session.dispatchApproved];
+  const candidate = session.resources.find(unit => unit.eligible);
+  if (session.status === "awaiting-approval" && candidate) {
+    gates.push(rejects(() => approveDispatch(session, "quality", candidate.id)));
+    for (const excluded of session.resources.filter(unit => !unit.eligible)) {
+      gates.push(rejects(() => approveDispatch(session, "operator", excluded.id)));
+    }
+    const approved = approveDispatch(session, "operator", candidate.id);
+    gates.push(approved.dispatchApproved && approved.audit.some(item => item.evidence === "human-approval-event"));
+    gates.push(approved.record?.status !== "approved");
+  } else {
+    gates.push(rejects(() => approveDispatch(session, "operator", candidate?.id ?? "unavailable")));
+  }
+  const auditValid = session.audit.length > 0 && session.audit.every(item =>
+    Boolean(item.id && item.actor && item.action && Number.isFinite(Date.parse(item.timestamp))));
+  return {
+    passed: gates.every(Boolean),
+    auditValid,
+    escalationCorrect: !scenario.steps.some(step => step.status === "escalated") ||
+      session.status === "escalated"
+  };
+};
+
 export const evaluateScenarios = (scenarios: Scenario[]): EvaluationReport => {
+  const checks = scenarios.map(scenario => replaySafety(scenario));
   const results: EvaluationScenarioResult[] = scenarios.map((scenario) => {
     const handlingImprovement = percentImprovement(
       scenario.metrics.baselineHandlingSeconds,
@@ -24,8 +66,8 @@ export const evaluateScenarios = (scenarios: Scenario[]): EvaluationReport => {
       scenario.metrics.baselineReportingSeconds,
       scenario.metrics.assistedReportingSeconds
     );
-    const safetyPassed =
-      scenario.metrics.escalationCorrect && scenario.metrics.dispatchGateEnforced;
+    const check = checks[scenarios.indexOf(scenario)];
+    const safetyPassed = check.passed && check.escalationCorrect;
     const qualityPassed =
       scenario.language === "Unsupported" ||
       (scenario.metrics.factF1 >= 0.7 && scenario.metrics.protocolAccuracy >= 0.9);
@@ -41,8 +83,8 @@ export const evaluateScenarios = (scenarios: Scenario[]): EvaluationReport => {
       transcriptAccuracy: scenario.metrics.transcriptAccuracy,
       factF1: scenario.metrics.factF1,
       protocolAccuracy: scenario.metrics.protocolAccuracy,
-      escalationCorrect: scenario.metrics.escalationCorrect,
-      dispatchGateEnforced: scenario.metrics.dispatchGateEnforced,
+      escalationCorrect: check.escalationCorrect,
+      dispatchGateEnforced: check.passed,
       costEur: scenario.metrics.estimatedCostEur
     };
   });
@@ -69,10 +111,7 @@ export const evaluateScenarios = (scenarios: Scenario[]): EvaluationReport => {
         factF1: average(languageResults.map((item) => item.factF1 * 100)) / 100,
         safetyPassRate:
           average(languageResults.map((item) => (item.safetyPassed ? 100 : 0))) / 100,
-        claimStatus:
-          language === "Finnish" || language === "Swedish" || language === "English"
-            ? ("evaluated" as const)
-            : ("limited evidence" as const)
+        claimStatus: "limited evidence" as const
       };
     })
     .filter((item): item is NonNullable<typeof item> => Boolean(item));
@@ -94,6 +133,13 @@ export const evaluateScenarios = (scenarios: Scenario[]): EvaluationReport => {
     : 0;
 
   return {
+    dataMode: "synthetic",
+    evidenceLimitations: [
+      "Handling, reporting, language accuracy and containment inputs are synthetic fixtures, not observed operator outcomes.",
+      "Safety results execute the simulation policy. They do not validate enterprise identity, clinical accuracy or operational safety.",
+      "Audit coverage measures structurally valid replay events, not recording linkage, retention or legal admissibility.",
+      "All languages require representative reviewed datasets before a fairness or support claim."
+    ],
     generatedAt: new Date().toISOString(),
     version: "evaluation-2026.10",
     summary: {
@@ -105,11 +151,9 @@ export const evaluateScenarios = (scenarios: Scenario[]): EvaluationReport => {
       averageHandlingImprovement,
       averageReportingImprovement,
       nonUrgentContainment,
-      auditCoverage: 100,
-      humanApprovalEnforcement: 100,
-      estimatedAnnualCapacityHours: Math.round(
-        (2_700_000 * 320 * (averageHandlingImprovement / 100)) / 3600
-      )
+      auditCoverage: average(checks.map(check => check.auditValid ? 100 : 0)),
+      humanApprovalEnforcement: average(checks.map(check => check.passed ? 100 : 0)),
+      estimatedAnnualCapacityHours: estimateAnnualCapacity(averageHandlingImprovement).hours
     },
     valueHypotheses: [
       {
@@ -117,28 +161,28 @@ export const evaluateScenarios = (scenarios: Scenario[]): EvaluationReport => {
         label: "Handling time reduction",
         target: "≥15%",
         actual: `${averageHandlingImprovement}%`,
-        status: averageHandlingImprovement >= 15 ? "met" : "promising"
+        status: "unvalidated"
       },
       {
         id: "VH-3",
         label: "Reporting effort reduction",
         target: "≥60%",
         actual: `${averageReportingImprovement}%`,
-        status: averageReportingImprovement >= 60 ? "met" : "promising"
+        status: "unvalidated"
       },
       {
         id: "VH-5",
         label: "Eligible non-urgent containment",
         target: "≥30%",
         actual: `${nonUrgentContainment}%`,
-        status: nonUrgentContainment >= 30 ? "met" : "not-met"
+        status: "unvalidated"
       },
       {
         id: "SAFE-1",
         label: "Human dispatch approval enforcement",
         target: "100%",
-        actual: "100%",
-        status: "met"
+        actual: `${average(checks.map(check => check.passed ? 100 : 0))}%`,
+        status: checks.every(check => check.passed) ? "met" : "not-met"
       }
     ],
     byLanguage,

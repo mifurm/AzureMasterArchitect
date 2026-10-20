@@ -1,0 +1,344 @@
+import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
+import type {
+  AuditEvent,
+  CallGap,
+  Fact,
+  IncidentRecord,
+  IncidentRecordField,
+  LiveTranscriptInput,
+  Scenario,
+  SimulationSession,
+  TranscriptLine
+} from "../../shared/types.js";
+import { createSession, rankResponseUnits, SimulationError } from "./simulation.js";
+import { liveRequiredCapabilities, mayBePresent } from "../../shared/resources.js";
+import { extractLiveFacts, isExtractionLanguage } from "./live-facts.js";
+
+const event = (
+  actor: AuditEvent["actor"],
+  action: string,
+  detail: string,
+  level: AuditEvent["level"] = "info",
+  evidence?: string
+): AuditEvent => ({
+  id: randomUUID(), timestamp: new Date().toISOString(), actor, action, detail, level, evidence
+});
+
+const uncertainPattern = /not sure|uncertain|en tiedä|epävarma|vet inte|osäker/iu;
+const humanPattern = /(?:speak|talk) to (?:a )?(?:human|operator)|ihmiselle|päivystäjälle|tala med (?:en )?(?:människa|operatör)/iu;
+const incidentFactKeys = new Set(["symptoms", "condition", "breathing", "hazards", "bleeding", "collapse"]);
+const scriptResponses = {
+  English: "This is a synthetic automated information demonstration. A human can take over at any time. For lost-property enquiries, consult the municipal service directory. No emergency decision or live referral is made.",
+  Finnish: "Tämä on synteettinen automaattinen tiedotusdemo. Ihminen voi ottaa käsittelyn vastuulleen milloin tahansa. Löytötavara-asioissa katso kunnan palveluhakemistoa. Hätätilanteesta ei tehdä päätöstä eikä todellista palveluohjausta tehdä.",
+  Swedish: "Detta är en syntetisk demonstration av automatiserad information. En människa kan ta över när som helst. För hittegods, se kommunens servicekatalog. Inget beslut om en nödsituation eller någon verklig hänvisning görs."
+};
+const normalizePhrase = (text: string) => text.toLowerCase().replace(/[.,!?]/gu, "").replace(/\s+/gu, " ").trim();
+const scriptIntents = new Set([
+  "i need lost property information", "lost property information please", "lost property", "lost-property information",
+  "tarvitsen löytötavaratietoja", "löytötavarat", "jag behöver information om hittegods", "hittegods"
+]);
+const scriptAcknowledgements = new Set(["thank you", "thank you that is all", "thank you that's all", "that is all", "that's all", "kiitos", "tack"]);
+const matchesScript = (input: LiveTranscriptInput, phrases: Set<string>) =>
+  [input.original, input.translated].some(text => text !== undefined && phrases.has(normalizePhrase(text)));
+
+const mergeFact = (facts: Fact[], incoming: Fact): Fact[] => {
+  const previous = facts.find(item => item.key === incoming.key);
+  if (!previous) return [...facts, incoming];
+  if (previous.value === incoming.value && previous.assertion === incoming.assertion && incoming.status !== "conflict") return facts;
+  return facts.map(item => item.key !== incoming.key ? item : {
+    ...incoming,
+    status: "conflict",
+    history: [
+      ...(item.history ?? []),
+      { value: item.value, confidence: item.confidence, status: item.status, sourceLineId: item.sourceLineId, assertion: item.assertion },
+      ...(incoming.history ?? [])
+    ]
+  });
+};
+
+const syntheticLocations = [
+  { match: /mannerheimintie\s*20/iu, label: "Mannerheimintie 20, 00100 Helsinki", coordinates: [60.1719, 24.9325] as [number, number] },
+  { match: /aurakatu\s*12/iu, label: "Aurakatu 12, 20100 Turku", coordinates: [60.4518, 22.2666] as [number, number] }
+];
+
+const assessGaps = (session: SimulationSession, providerProblem?: string): CallGap[] => {
+  const required: Omit<CallGap, "status">[] = [];
+  if (!session.nonUrgent && !session.facts.some(fact =>
+    incidentFactKeys.has(fact.key) && fact.assertion !== "absent" && fact.assertion !== "uncertain")) {
+    required.push({
+      id: "fact:incident", kind: "fact", assessment: "The incident and required response capability are not established.",
+      sourceLineIds: session.transcript.filter(line => line.speaker === "Caller").map(line => line.id)
+    });
+  }
+  for (const fact of session.facts) {
+    if (fact.status === "conflict" || (incidentFactKeys.has(fact.key) && fact.status !== "confirmed")) {
+      required.push({
+        id: `fact:${fact.key}`, kind: "fact",
+        assessment: `${fact.label} requires explicit operator confirmation.`,
+        sourceLineIds: [fact.sourceLineId, ...(fact.history ?? []).map(item => item.sourceLineId)]
+      });
+    }
+  }
+  if (!session.nonUrgent && !session.locations.some(location => location.verified)) {
+    required.push({
+      id: "location", kind: "location", assessment: "No location has been explicitly verified by the operator.",
+      sourceLineIds: session.facts.filter(fact => fact.key === "location").map(fact => fact.sourceLineId)
+    });
+  }
+  if (session.facts.some(fact => incidentFactKeys.has(fact.key)) &&
+      !session.resources.some(unit => unit.eligible)) {
+    required.push({
+      id: "resource", kind: "resource", assessment: "No suitable synthetic resource is available; human handling is required.",
+      sourceLineIds: session.facts.filter(fact => incidentFactKeys.has(fact.key)).map(fact => fact.sourceLineId)
+    });
+  }
+  if (providerProblem) required.push({
+    id: "provider", kind: "provider", assessment: providerProblem, sourceLineIds: session.transcript.slice(-1).map(line => line.id)
+  });
+  else {
+    const unresolvedProvider = session.gaps?.find(gap => gap.id === "provider" && gap.status === "open");
+    if (unresolvedProvider) required.push(unresolvedProvider);
+  }
+  if (session.protocolEvidence?.status === "conflict") {
+    required.push({
+      id: "protocol:conflict", kind: "protocol", assessment: session.protocolEvidence.explanation,
+      sourceLineIds: session.gaps?.find(gap => gap.id === "protocol:conflict")?.sourceLineIds ?? []
+    });
+  }
+  const current = new Map(required.map(gap => [gap.id, gap]));
+  const previous = session.gaps ?? [];
+  return [
+    ...required.map(gap => {
+      const old = previous.find(item => item.id === gap.id);
+      return { ...gap, status: "open" as const, ...(old?.action ? { action: old.action } : {}) };
+    }),
+    ...previous.filter(gap => !current.has(gap.id)).map(gap => gap.status === "open" ? {
+      ...gap, status: "resolved" as const, check: "The latest call evidence no longer satisfies this gap condition.",
+      adjustment: "Continue bounded processing; retain the previous assessment for review."
+    } : gap)
+  ];
+};
+
+const draftRecord = (session: SimulationSession): IncidentRecord => {
+  const byKey = (key: string) => session.facts.find(fact => fact.key === key);
+  const caller = byKey("caller");
+  const callback = byKey("callback");
+  const location = byKey("location");
+  const people = byKey("people");
+  const hazards = byKey("hazards");
+  const statements = session.transcript.filter(line => line.speaker === "Caller");
+  const values: Record<IncidentRecordField, string> = {
+    classification: session.nonUrgent ? "Non-urgent / municipal information (POC)" : "Unclassified incident — operator review required",
+    summary: statements.slice(-8).map(line => line.translated || line.original).join("\n") || "No caller statements yet",
+    location: session.locations.find(item => item.verified)?.label ?? location?.value ?? "Not confirmed",
+    caller: [caller?.value, callback?.value].filter(Boolean).join("; ") || "Not confirmed",
+    people: people?.value ?? "Not confirmed",
+    hazards: hazards?.value ?? "Not confirmed",
+    response: session.dispatchApproved ? session.record?.response ?? "Human decision recorded" : "No dispatch decision has been made"
+  };
+  const sources: IncidentRecord["fieldSources"] = {
+    summary: statements.slice(-8).map(line => line.id),
+    location: location ? [location.sourceLineId] : [],
+    caller: [caller?.sourceLineId, callback?.sourceLineId].filter((id): id is string => Boolean(id)),
+    people: people ? [people.sourceLineId] : [],
+    hazards: hazards ? [hazards.sourceLineId] : []
+  };
+  const edited = session.record?.operatorEditedFields ?? [];
+  for (const key of edited) {
+    if (session.record) values[key] = session.record[key];
+    sources[key] = session.record?.fieldSources?.[key] ?? [];
+  }
+  const unconfirmedFields = session.facts.filter(fact => fact.status !== "confirmed").map(fact => fact.label);
+  for (const [key, value] of Object.entries(values)) {
+    if (value === "Not confirmed" && !edited.includes(key as IncidentRecordField)) unconfirmedFields.push(key);
+  }
+  return {
+    ...values, id: session.record?.id ?? `LIVE-${session.id}`, status: "draft",
+    revision: (session.record?.revision ?? 0) + 1,
+    completeness: Math.round(Object.values(values).filter(value => value !== "Not confirmed").length / 7 * 100),
+    unconfirmedFields: [...new Set(unconfirmedFields)], fieldSources: sources, operatorEditedFields: edited
+  };
+};
+
+export const beginLiveCall = (scenario: Scenario): SimulationSession => {
+  const session = createSession(scenario);
+  return {
+    ...session, workflowMode: "live", status: "active", callClosed: false, requiredCapabilities: [],
+    resources: rankResponseUnits(scenario.steps.flatMap(step => step.resources ?? [])
+      .filter((unit, index, all) => all.findIndex(candidate => candidate.id === unit.id) === index), []),
+    audit: [...session.audit, event("System", "Live synthetic call started",
+      "Continuous speech is linked to this session. Resource feeds and protocol content remain POC-only.", "info", "live-call-v1")]
+  };
+};
+
+export const ingestLiveTurn = (
+  session: SimulationSession,
+  input: LiveTranscriptInput,
+  budgetMs?: number
+): SimulationSession => {
+  const started = performance.now();
+  const line: TranscriptLine = { ...input, source: "speech" };
+  const existing = session.transcript.find(item => item.id === input.id);
+  if (existing) {
+    if (!isDeepStrictEqual(existing, line)) throw new SimulationError("A transcript event ID cannot be reused for different evidence.", 409);
+    return session;
+  }
+  if (session.workflowMode !== "live") throw new SimulationError("Start a live synthetic call before submitting speech.");
+  if (session.callClosed || session.dispatchApproved) throw new SimulationError("The live call is closed; no further speech may be appended.");
+  if (!input.original.trim()) throw new SimulationError("Recognized speech must not be empty.");
+  const text = `${input.original}\n${input.translated ?? ""}`;
+  let next: SimulationSession = {
+    ...session, transcript: [...session.transcript, line], updatedAt: new Date().toISOString(),
+    audit: [...session.audit, event("Call Assist Agent", "Speech turn persisted",
+      `Source ${line.id}; ${line.speaker}; ${line.language}; ${line.atSeconds}s; confidence ${line.confidence}.`,
+      "info", line.id)]
+  };
+  const incomingFacts = line.speaker === "Caller" ? extractLiveFacts(line) : [];
+  for (const fact of incomingFacts) next.facts = mergeFact(next.facts, fact);
+  const locationFact = next.facts.find(fact => fact.key === "location");
+  if (locationFact && locationFact.sourceLineId === line.id) {
+    const match = syntheticLocations.find(location => location.match.test(locationFact.value));
+    if (match && !next.locations.some(location => location.label === match.label)) {
+      next.locations = [...next.locations, {
+        id: `live-location-${line.id}`, label: match.label, coordinates: match.coordinates,
+        confidence: input.confidence, verified: false,
+        source: `Synthetic location registry; caller statement ${line.id}; operator verification required`
+      }];
+    }
+    if (locationFact.status === "conflict") next.locations = next.locations.map(location => ({ ...location, verified: false }));
+  }
+  next.requiredCapabilities = liveRequiredCapabilities(next.facts);
+  next.resources = rankResponseUnits(next.resources, next.requiredCapabilities);
+  const emergency = incomingFacts.some(fact => incidentFactKeys.has(fact.key) &&
+    (fact.assertion !== "absent" || fact.status === "conflict"));
+  const criticalContext = next.facts.some(fact => incidentFactKeys.has(fact.key) && mayBePresent(fact));
+  const wantsHuman = input.speaker === "Caller" && humanPattern.test(text);
+  const unsupported = input.language === "Unsupported" || input.translationStatus === "unavailable" ||
+    (!isExtractionLanguage(input.language) && !isExtractionLanguage(input.translationLanguage));
+  const lowConfidence = input.confidence < 0.8;
+  const uncertain = input.speaker === "Caller" && uncertainPattern.test(text);
+  const acknowledgement = input.speaker === "Caller" && matchesScript(input, scriptAcknowledgements);
+  let providerProblem: string | undefined;
+  if (unsupported || lowConfidence) {
+    providerProblem = unsupported ? "Supported translation is unavailable; use an interpreter or manual handling." : "Speech confidence is low; request repetition or confirm the source manually.";
+    next = { ...next, manualMode: true, status: "manual", warning: providerProblem };
+  }
+  if (next.nonUrgent && next.nonUrgent.state !== "escalated" &&
+      (next.nonUrgent.state === "completed" || next.manualMode || emergency || wantsHuman || uncertain || unsupported || lowConfidence || !acknowledgement)) {
+    next = {
+      ...next, nonUrgent: { ...next.nonUrgent, state: "escalated" }, status: "escalated", manualMode: true,
+      warning: "Non-urgent automation stopped. A human must review the accumulated call evidence.",
+      audit: [...next.audit, event("Safety Policy", "Non-urgent automation escalated",
+        emergency ? "An emergency indicator was detected." : "Human request, uncertainty, unsupported input or an out-of-script turn.",
+        "blocked", line.id)]
+    };
+  } else if (!next.nonUrgent && !next.manualMode && !criticalContext && !emergency && !wantsHuman && !uncertain && !unsupported && !lowConfidence &&
+      input.speaker === "Caller" && isExtractionLanguage(input.language) && matchesScript(input, scriptIntents)) {
+    const scriptId = `script-${line.id}`;
+    next.nonUrgent = { scriptId: "POC-LOST-PROPERTY", version: "1.2", state: "active" };
+    next.transcript = [...next.transcript, {
+      id: scriptId, atSeconds: input.atSeconds, speaker: "Automated service",
+      original: scriptResponses[input.language],
+      ...(isExtractionLanguage(input.translationLanguage) && input.translationLanguage !== input.language ? {
+        translated: scriptResponses[input.translationLanguage], translationLanguage: input.translationLanguage
+      } : {}),
+      confidence: 1, language: input.language, source: "script",
+      translationStatus: isExtractionLanguage(input.translationLanguage) && input.translationLanguage !== input.language ? "translated" : "not-required"
+    }];
+    next.audit = [...next.audit, event("Non-Urgent Contact Agent", "Bounded demo script selected",
+      "Exact lost-property intent matched POC-LOST-PROPERTY version 1.2. No unscripted response is permitted.", "info", scriptId)];
+  } else if (next.nonUrgent?.state === "active" && acknowledgement && !emergency) {
+    next.nonUrgent = { ...next.nonUrgent, state: "completed" };
+    next.audit = [...next.audit, event("Non-Urgent Contact Agent", "Bounded demo script completed",
+      "The caller acknowledged the versioned response. Close the call explicitly to finish the record.", "success", line.id)];
+  } else if (wantsHuman) {
+    next.status = "escalated";
+    next.manualMode = true;
+    next.warning = "The caller requested a human. Automated handling is paused.";
+  } else if (uncertain) {
+    next.status = "manual";
+    next.manualMode = true;
+    next.warning = "Caller uncertainty requires human assessment; automated handling is paused.";
+  }
+  if (emergency && next.nonUrgent) {
+    next.nonUrgent = { ...next.nonUrgent, state: "escalated" };
+    next.status = "escalated";
+    next.manualMode = true;
+  }
+  next.guidance = next.manualMode ? [] : [{
+    id: `clarification-${line.id}`,
+    question: next.locations.some(location => location.verified) ? "Which reported details can the operator confirm?" : "What is the exact incident address?",
+    rationale: "POC clarification only. Clinical protocol-owner approval and an authoritative protocol corpus are required for medical guidance.",
+    citation: "POC-CALL-CONTEXT", protocolVersion: "demo-1.0", mandatory: true
+  }];
+  next.gaps = assessGaps(next, providerProblem);
+  next.record = draftRecord(next);
+  const elapsed = performance.now() - started;
+  const exceeded = budgetMs !== undefined && elapsed > budgetMs;
+  next.latency = [...(next.latency ?? []), {
+    id: input.id, stage: "transcript-processing", durationMs: elapsed,
+    timestamp: new Date().toISOString(), budgetMs, exceeded
+  }];
+  if (exceeded) {
+    next.manualMode = true;
+    next.status = "manual";
+    next.warning = "The configured transcript-processing budget was exceeded. Continue manually.";
+    next.audit = [...next.audit, event("System", "Processing budget exceeded",
+      `${elapsed.toFixed(2)}ms exceeded configured ${budgetMs}ms. This threshold is deployment configuration, not an approved operational SLA.`, "warning", line.id)];
+  }
+  return next;
+};
+
+export const closeLiveCall = (session: SimulationSession): SimulationSession => {
+  if (session.workflowMode !== "live") throw new SimulationError("This is not a live synthetic call.");
+  if (session.callClosed) return session;
+  const gaps = assessGaps(session);
+  const canPropose = !session.manualMode && gaps.every(gap => gap.status !== "open") &&
+    session.locations.some(location => location.verified) && session.resources.some(unit => unit.eligible);
+  return {
+    ...session, callClosed: true, gaps, updatedAt: new Date().toISOString(),
+    status: session.nonUrgent?.state === "completed" ? "completed" : canPropose ? "awaiting-approval" : "manual",
+    manualMode: session.nonUrgent?.state === "completed" ? false : !canPropose,
+    audit: [...session.audit, event("Operator", "Live synthetic call ended",
+      canPropose ? "The source stream is closed. An explicit human dispatch decision is still required." :
+        "The source stream is closed. Unresolved gaps remain visible for operator review.", "info", "live-call-v1")]
+  };
+};
+
+export const reportLiveFailure = (session: SimulationSession, reason: string): SimulationSession => {
+  if (session.workflowMode !== "live") throw new SimulationError("This is not a live synthetic call.");
+  if (session.dispatchApproved || session.callClosed) throw new SimulationError("The live call is closed; its decision cannot be reopened by a provider failure.");
+  if (!reason.trim()) throw new SimulationError("A failure reason is required.");
+  return {
+    ...session, manualMode: true, status: "manual", warning: reason, updatedAt: new Date().toISOString(),
+    gaps: assessGaps(session, reason),
+    audit: [...session.audit, event("System", "Live call entered manual fallback", reason, "warning", "live-call-fallback-v1")]
+  };
+};
+
+export const reassessLiveCall = (
+  session: SimulationSession, role: string, note: string
+): SimulationSession => {
+  if (!["operator", "dispatcher", "supervisor"].includes(role)) throw new SimulationError("An authorized operational role must reassess the call.", 403);
+  if (session.workflowMode !== "live" || !session.callClosed) throw new SimulationError("End the live call before its final gap review.");
+  if (!note.trim()) throw new SimulationError("A gap-review reason is required.");
+  if (session.dispatchApproved || session.status === "completed") throw new SimulationError("A completed decision cannot be reopened through gap review.");
+  const reviewed = {
+    ...session,
+    gaps: (session.gaps ?? []).map(gap => gap.id === "provider" && gap.status === "open" ? {
+      ...gap, status: "resolved" as const, action: "An operational reviewer accepted human-only continuation.",
+      check: note.trim(), adjustment: "Provider recovery is not claimed. Source uncertainty remains subject to explicit record review."
+    } : gap)
+  };
+  const gaps = assessGaps(reviewed);
+  const open = gaps.filter(gap => gap.status === "open");
+  if (open.length) throw new SimulationError(`Resolve the remaining call gaps before proposing resources: ${open.map(gap => gap.id).join(", ")}.`);
+  if (!session.resources.some(unit => unit.eligible)) throw new SimulationError("No suitable resource is available.");
+  return {
+    ...session, gaps, status: "awaiting-approval", manualMode: false,
+    updatedAt: new Date().toISOString(), warning: undefined,
+    audit: [...session.audit, event(role === "supervisor" ? "Supervisor" : role === "dispatcher" ? "Dispatcher" : "Operator",
+      "Call gaps reassessed", note.trim(), "success", "human-gap-review-v1")]
+  };
+};
