@@ -15,6 +15,7 @@
     "node": ">=20"
   },
   "dependencies": {
+    "@azure/identity": "^4.14.0",
     "@electric-sql/pglite": "^0.3.14",
     "express": "^5.1.0",
     "microsoft-cognitiveservices-speech-sdk": "^1.52.0",

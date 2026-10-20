@@ -58,7 +58,18 @@ export SPEECH_KEY="<your Azure AI Speech key>"
 npm run dev
 ```
 
-The browser receives only a short-lived Speech authorization token. The subscription key remains on the server.
+The browser receives only a short-lived Speech authorization token. The subscription key remains on the server. Key authentication must be enabled on the resource for this local-development option.
+
+For a resource that disables keys, use Microsoft Entra authentication instead:
+
+```bash
+az login
+export SPEECH_REGION=swedencentral
+export SPEECH_ENDPOINT="https://<your-speech-custom-subdomain>.cognitiveservices.azure.com/"
+npm run dev
+```
+
+Grant the signed-in developer **Cognitive Services Speech User** on that Speech resource. In Azure Container Apps the same flow uses the application's system-assigned managed identity, with its resource-scoped role configured by Bicep. `SPEECH_ENDPOINT` selects Microsoft Entra authentication even if a key is also present; authentication failures never silently fall back to a key.
 
 ### Conversation persistence
 
@@ -180,7 +191,7 @@ The supplied infrastructure deploys the application to Azure Container Apps with
 - an Azure AI Speech S0 account for speech recognition and neural speech synthesis;
 - a PostgreSQL 16 Flexible Server (Burstable B1ms, 32 GiB, seven-day backups) for shared conversation persistence;
 - a TLS-verified database connection URL stored as a Container Apps secret;
-- a Container Apps secret containing the Speech account key;
+- managed-identity Speech authentication with a resource-scoped **Cognitive Services Speech User** role and key authentication disabled;
 - configurable warm replicas; and
 - synthetic-only runtime configuration.
 
@@ -237,9 +248,17 @@ If an earlier deployment failed while provisioning the Container App, rerun `azd
 
 For enterprise use, put authentication in front of the public ingress or configure internal ingress and private networking. The POC deliberately does not claim that the provided public demo topology satisfies production emergency-service accreditation.
 
+If Speech reports a token HTTP 401/403, check the authentication mode before changing the language: token acquisition is language-independent. A resource with `disableLocalAuth: true` rejects the key-based token endpoint. Deploy the managed-identity configuration, verify `SPEECH_ENDPOINT` points to the resource's custom subdomain, and allow time for the Speech role assignment to propagate. Do not enable keys merely to bypass an organizational policy. The public demo token endpoint must be protected by enterprise authentication before use outside a controlled synthetic demonstration.
+
 The database adds ongoing Azure cost. Provisioning requires PostgreSQL Flexible Server quota in the selected region. Supply a real unique password securely (for example through your secret manager/CI), not the placeholder above; do not commit it. The synthetic POC uses the database administrator for schema initialization and permits Azure-service database ingress, with certificate-verified TLS. This is not a production least-privilege/private-network design. The configured seven-day database backup window is not a legal record-retention decision.
 
 The example Bicep parameter file deliberately leaves `databaseAdminPassword` empty and will not deploy unchanged. Supply that secure parameter through your deployment tooling; the `azd` parameter file resolves it from `DATABASE_ADMIN_PASSWORD`.
+
+#### Database password validation during service deployment
+
+If `deploy-web` fails with `databaseAdminPassword.minLength`, check `DATABASE_ADMIN_PASSWORD` in the active `azd` environment. Both provisioning and service deployment resolve this variable because `azd deploy web` reapplies the infrastructure template. A password supplied through another mechanism during initial provisioning does not replace this environment variable.
+
+Select the intended environment and configure its **existing** database administrator password (at least 16 characters) through your approved secret-handling workflow, then rerun `azd deploy web`. Do not print the password, commit the local `.azure` directory, weaken the template constraint, or generate a replacement for an already-provisioned database merely to bypass validation. Changing an existing database credential requires a coordinated rotation of the database password and application connection secret.
 
 ## Architecture
 

@@ -25,11 +25,16 @@ export function SpeechDemo() {
   const [error, setError] = useState<string>();
 
   const getSpeechConfig = async () => {
-    const [{ token, region }, speechSdk] = await Promise.all([
+    const [{ token, region, endpoint, expiresInSeconds }, speechSdk] = await Promise.all([
       api.speechToken(),
       import("microsoft-cognitiveservices-speech-sdk")
     ]);
-    const config = speechSdk.SpeechConfig.fromAuthorizationToken(token, region);
+    const expiresOnTimestamp = Date.now() + expiresInSeconds * 1000;
+    const config = endpoint
+      ? speechSdk.SpeechConfig.fromEndpoint(new URL(endpoint), {
+        getToken: async () => ({ token, expiresOnTimestamp })
+      })
+      : speechSdk.SpeechConfig.fromAuthorizationToken(token, region);
     config.speechRecognitionLanguage = locale;
     return { config, speechSdk };
   };

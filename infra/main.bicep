@@ -84,6 +84,7 @@ resource speech 'Microsoft.CognitiveServices/accounts@2023-05-01' = {
   }
   properties: {
     customSubDomainName: speechName
+    disableLocalAuth: true
     publicNetworkAccess: 'Enabled'
     networkAcls: {
       defaultAction: 'Allow'
@@ -196,10 +197,6 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
           name: 'database-url'
           value: 'postgresql://${databaseAdmin}:${uriComponent(databaseAdminPassword)}@${databaseServer.properties.fullyQualifiedDomainName}:5432/${databaseName}?sslmode=verify-full'
         }
-        {
-          name: 'speech-key'
-          value: speech.listKeys().key1
-        }
       ]
       registries: [
         {
@@ -247,8 +244,8 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
               value: speechLocation
             }
             {
-              name: 'SPEECH_KEY'
-              secretRef: 'speech-key'
+              name: 'SPEECH_ENDPOINT'
+              value: 'https://${speech.properties.customSubDomainName}.cognitiveservices.azure.com/'
             }
           ]
           probes: [
@@ -294,6 +291,19 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
         ]
       }
     }
+  }
+}
+
+resource speechUser 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(speech.id, app.id, 'speech-user')
+  scope: speech
+  properties: {
+    principalId: app.identity.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId(
+      'Microsoft.Authorization/roleDefinitions',
+      'f2dc8367-1007-4938-bd23-fe263f013447'
+    )
   }
 }
 

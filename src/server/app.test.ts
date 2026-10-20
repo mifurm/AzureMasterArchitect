@@ -1,6 +1,7 @@
 // @vitest-environment node
 
 import request from "supertest";
+import { DefaultAzureCredential } from "@azure/identity";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "./app.js";
 import { createSessionStore, type SessionStore } from "./data/session-store.js";
@@ -10,6 +11,9 @@ describe("simulation API", () => {
   let store: SessionStore;
 
   beforeEach(async () => {
+    vi.stubEnv("SPEECH_ENDPOINT", "");
+    vi.stubEnv("SPEECH_KEY", "");
+    vi.stubEnv("SPEECH_REGION", "");
     store = await createSessionStore();
     app = createApp(store);
   });
@@ -53,6 +57,81 @@ describe("simulation API", () => {
         })
       })
     );
+  });
+
+  it("issues an Entra token for the resource endpoint without using a configured key", async () => {
+    vi.stubEnv("SPEECH_REGION", "swedencentral");
+    vi.stubEnv("SPEECH_ENDPOINT", "https://example.cognitiveservices.azure.com/");
+    vi.stubEnv("SPEECH_KEY", "unused-server-only-key");
+    const getToken = vi.spyOn(DefaultAzureCredential.prototype, "getToken").mockResolvedValue({
+      token: "entra-access-token",
+      expiresOnTimestamp: Date.now() + 3_600_000
+    });
+    const fetchMock = vi.spyOn(globalThis, "fetch");
+
+    const response = await request(app).get("/api/speech/token").expect(200);
+
+    expect(response.body).toMatchObject({
+      token: "entra-access-token",
+      region: "swedencentral",
+      endpoint: "https://example.cognitiveservices.azure.com/"
+    });
+    expect(response.body.expiresInSeconds).toBeGreaterThan(3500);
+    expect(response.body.expiresInSeconds).toBeLessThanOrEqual(3570);
+    expect(response.headers["cache-control"]).toBe("no-store");
+    expect(getToken).toHaveBeenCalledWith("https://cognitiveservices.azure.com/.default");
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(JSON.stringify(response.body)).not.toContain("unused-server-only-key");
+  });
+
+  it("reports Entra credential failures without silently falling back to a key", async () => {
+    vi.stubEnv("SPEECH_REGION", "swedencentral");
+    vi.stubEnv("SPEECH_ENDPOINT", "https://example.cognitiveservices.azure.com/");
+    vi.stubEnv("SPEECH_KEY", "unused-server-only-key");
+    const failure = new Error("Identity unavailable");
+    vi.spyOn(DefaultAzureCredential.prototype, "getToken").mockRejectedValue(failure);
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const fetchMock = vi.spyOn(globalThis, "fetch");
+
+    const response = await request(app).get("/api/speech/token").expect(503);
+
+    expect(response.body.error).toContain("Cognitive Services Speech User");
+    expect(response.headers["cache-control"]).toBe("no-store");
+    expect(log).toHaveBeenCalledWith("Azure AI Speech Microsoft Entra authentication failed.", failure);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(JSON.stringify(response.body)).not.toContain("unused-server-only-key");
+  });
+
+  it.each([
+    { token: "", lifetime: 3_600_000 },
+    { token: "expired", lifetime: -1000 }
+  ])("rejects an invalid Entra token: $token", async ({ token, lifetime }) => {
+    vi.stubEnv("SPEECH_REGION", "swedencentral");
+    vi.stubEnv("SPEECH_ENDPOINT", "https://example.cognitiveservices.azure.com/");
+    vi.spyOn(DefaultAzureCredential.prototype, "getToken").mockResolvedValue({
+      token,
+      expiresOnTimestamp: Date.now() + lifetime
+    });
+    const response = await request(app).get("/api/speech/token").expect(502);
+    expect(response.body.error).toContain("empty or expired");
+  });
+
+  it("explains key rejection when Azure disables key authentication", async () => {
+    vi.stubEnv("SPEECH_REGION", "swedencentral");
+    vi.stubEnv("SPEECH_KEY", "rejected-key");
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("Forbidden", { status: 403 }));
+    const response = await request(app).get("/api/speech/token").expect(502);
+    expect(response.body.error).toContain("SPEECH_ENDPOINT");
+    expect(response.body.error).toContain("key authentication is disabled");
+    expect(response.headers["cache-control"]).toBe("no-store");
+    expect(JSON.stringify(response.body)).not.toContain("rejected-key");
+  });
+
+  it("reports missing Speech configuration before contacting Azure", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch");
+    const response = await request(app).get("/api/speech/token").expect(503);
+    expect(response.body.error).toContain("SPEECH_ENDPOINT");
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("runs an emergency scenario and enforces a human dispatch event", async () => {

@@ -1,4 +1,5 @@
 import express from "express";
+import { DefaultAzureCredential } from "@azure/identity";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { z } from "zod";
@@ -61,6 +62,7 @@ const fallbackActionSchema = z.object({
 });
 
 export const createApp = (sessions: SessionStore) => {
+  const speechCredential = new DefaultAzureCredential();
   const app = express();
   app.disable("x-powered-by");
   app.use(express.json({ limit: "256kb" }));
@@ -93,11 +95,44 @@ export const createApp = (sessions: SessionStore) => {
   app.get("/api/speech/token", async (_request, response) => {
     const speechKey = process.env.SPEECH_KEY;
     const speechRegion = process.env.SPEECH_REGION;
-    if (!speechKey || !speechRegion) {
+    const speechEndpoint = process.env.SPEECH_ENDPOINT;
+    response.set("Cache-Control", "no-store");
+    if (!speechRegion) {
       response.status(503).json({
-        error: "Azure AI Speech is not configured. Set SPEECH_KEY and SPEECH_REGION."
+        error: "Azure AI Speech is not configured. Set SPEECH_REGION and either SPEECH_ENDPOINT for Microsoft Entra authentication or SPEECH_KEY for key authentication."
       });
       return;
+    }
+
+    if (speechEndpoint) {
+      const accessToken = await speechCredential.getToken(
+        "https://cognitiveservices.azure.com/.default"
+      ).catch((error: unknown) => {
+        console.error("Azure AI Speech Microsoft Entra authentication failed.", error);
+        throw new SimulationError(
+          "Azure AI Speech Microsoft Entra authentication failed. Check the server identity and its Cognitive Services Speech User role.",
+          503
+        );
+      });
+      const expiresInSeconds = Math.floor((accessToken.expiresOnTimestamp - Date.now()) / 1000) - 30;
+      if (!accessToken.token || expiresInSeconds <= 0) {
+        throw new SimulationError("Azure AI Speech returned an empty or expired Microsoft Entra token.", 502);
+      }
+      const body: SpeechTokenResponse = {
+        token: accessToken.token,
+        region: speechRegion,
+        endpoint: speechEndpoint,
+        expiresInSeconds
+      };
+      response.json(body);
+      return;
+    }
+
+    if (!speechKey) {
+      throw new SimulationError(
+        "Azure AI Speech is not configured. Set SPEECH_ENDPOINT for Microsoft Entra authentication or SPEECH_KEY for key authentication.",
+        503
+      );
     }
 
     const tokenResponse = await fetch(
@@ -113,7 +148,9 @@ export const createApp = (sessions: SessionStore) => {
     );
     if (!tokenResponse.ok) {
       throw new SimulationError(
-        `Azure AI Speech token request failed with status ${tokenResponse.status}.`,
+        tokenResponse.status === 401 || tokenResponse.status === 403
+          ? `Azure AI Speech token request failed with status ${tokenResponse.status}. Verify the key and region, or configure SPEECH_ENDPOINT and Microsoft Entra authentication if key authentication is disabled.`
+          : `Azure AI Speech token request failed with status ${tokenResponse.status}.`,
         502
       );
     }

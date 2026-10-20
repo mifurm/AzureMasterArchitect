@@ -268,6 +268,7 @@ export interface SpeechTokenResponse {
   token: string;
   region: string;
   expiresInSeconds: number;
+  endpoint?: string;
 }
 
 export interface ExecutiveKpi {

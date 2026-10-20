@@ -49,6 +49,7 @@
 | Durable conversations | PostgreSQL session snapshots and separately appended audit events in one transaction |
 | Recovery and export | Saved-call list/resume UI, paginated session API, versioned JSON export, and database-reopen tests |
 | Interface localization | Finnish, Finland-Swedish and English controls on all six views; persisted UI preference; locale-aware presentation; original clinical/audit evidence preserved |
+| Live Speech authentication | Resource-scoped Microsoft Entra tokens via managed identity in Azure; custom endpoint and SDK token credential; key-based local development remains explicit and separate |
 | Manual fallback | Operator toggle and timeout scenario |
 | Transcription recovery | Repeat, interpreter, alternative text, and audited manual-note actions |
 | Evaluation | Automated report API and dashboard |
@@ -60,7 +61,7 @@
 
 ## Evidence limitations
 
-- Speech and translation outputs are deterministic simulation fixtures, not claims about a production model.
+- Scenario speech and translation outputs are deterministic simulation fixtures, not claims about a production model. The separate live Speech panel calls Azure Speech and is not connected to scenario records or dispatch.
 - Metrics demonstrate the evaluation mechanism and value hypothesis, not statistically valid operational outcomes.
 - Arabic and Sámi remain limited-evidence categories.
 - Session state and audit events persist in local embedded PostgreSQL or shared PostgreSQL. Database-reopen tests cover transcripts, facts, records, and approval evidence. Audio recordings and live Speech panel text are not stored or linked.
