@@ -123,6 +123,8 @@ The production server listens on `PORT`, defaulting to `3001`, and serves both t
 
 ## Business review flow
 
+The **Customer context and value hypothesis** panel presents the [supplied case-study assumptions](./scope.md): Finland's bilingual 112 setting, six centres, workload, staffing pressure, affected users and executive/government stakeholders. It maps each agent to proposed workload/service/safety value and explains the illustrative 18-FTE calculation. The 15%/30%/60% headline figures are explicitly unvalidated targets, not measured results; human dispatch approval is a requirement, not an observed percentage.
+
 1. Open **Business demo**.
 2. Select **Run the story**.
 3. Watch the functional Finnish chest-pain scenario progress.

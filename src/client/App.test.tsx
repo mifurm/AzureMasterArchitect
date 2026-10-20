@@ -86,6 +86,30 @@ describe("operator application", () => {
     cleanup();
     vi.restoreAllMocks();
   });
+  it.each(["en", "fi", "sv"] as const)("shows the supplied business case and unvalidated value targets in %s", async language => {
+    localStorage.setItem(languageStorageKey, language);
+    vi.spyOn(globalThis, "fetch").mockImplementation(async input => {
+      const url = String(input);
+      return new Response(JSON.stringify(
+        url.includes("evaluation") ? evaluationResponse : url.includes("reporting") ? executiveResponse :
+          url.startsWith("/api/sessions") ? [] : scenarioResponse
+      ), { headers: { "Content-Type": "application/json" } });
+    });
+    render(<App />);
+    await screen.findByRole("heading", { name: translate(language, "Finnish medical emergency — chest pain") });
+    fireEvent.click(screen.getByRole("button", { name: new RegExp(translate(language, "Business demo")) }));
+    expect(screen.getByText(translate(language, "Customer context and value hypothesis"))).toBeInTheDocument();
+    expect(screen.getByText(translate(language, "Stakeholders: the agency Director-General is the executive sponsor; the Finnish Ministry of the Interior is the government stakeholder. Primary users are call takers and dispatch personnel. Affected callers include multilingual people and alternative-channel users."))).toBeInTheDocument();
+    expect(screen.getByText(translate(language, "The 18-operator illustration assumes 2.7 million annual calls, 320 seconds per call, 15% lower handling time and 2,000 productive hours per FTE. It is not observed staffing capacity, measured savings or a hiring commitment."))).toBeInTheDocument();
+    expect(screen.getByText(translate(language, "Available reproducible safety scenarios: {count}", { count: "1" }))).toBeInTheDocument();
+    const ribbon = document.querySelector(".demo-value-ribbon");
+    expect(ribbon).toHaveTextContent(translate(language, "handling-time target — unvalidated"));
+    expect(ribbon).toHaveTextContent(translate(language, "safe non-urgent deflection target — unvalidated"));
+    expect(ribbon).toHaveTextContent(translate(language, "reporting-effort target — unvalidated"));
+    expect(ribbon).toHaveTextContent(translate(language, "dispatch approval required"));
+    expect(ribbon).not.toHaveTextContent("100%");
+    expect(ribbon).not.toHaveTextContent("14");
+  });
   it("requires assertion review and reloads a stale fact draft before confirming the latest source", async () => {
     const saved = createSession(scenarios[0]);
     saved.facts = [{

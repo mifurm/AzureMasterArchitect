@@ -1227,6 +1227,24 @@ function BusinessDemo({ scenarios, onSessionChange }: {
           {run ? t("Replay the story") : t("Run the story")}
         </button>
       </header>
+      <details className="panel business-context">
+        <summary>{t("Customer context and value hypothesis")}</summary>
+        <div className="panel-content">
+          <p>{t("Case-study context: Finland's bilingual national 112 service handles about 2.7 million annual calls across six centres, with operator shortages and multilingual and alternative-channel challenges.")}</p>
+          <p>{t("Why now: staffing pressure, changing emergency communications and high-risk AI conformity require early, human-led evaluation. These are supplied case-study assumptions, not independently verified agency findings.")}</p>
+          <p>{t("Stakeholders: the agency Director-General is the executive sponsor; the Finnish Ministry of the Interior is the government stakeholder. Primary users are call takers and dispatch personnel. Affected callers include multilingual people and alternative-channel users.")}</p>
+          <ul>
+            <li>{t("Call Assist aims to reduce repeated entry through transcription, translation and sourced facts; critical meaning still requires human validation.")}</li>
+            <li>{t("Triage Guidance aims to reduce protocol lookup effort with cited questions; clinical responsibility stays with the operator.")}</li>
+            <li>{t("Non-Urgent Contact targets safe scripted deflection; uncertainty returns the accumulated context to a human.")}</li>
+            <li>{t("Dispatch Proposal explains eligibility and alternatives for human resource selection, never autonomous dispatch.")}</li>
+            <li>{t("Incident Record drafts documentation; reporting value depends on measured correction effort, factual accuracy and independent acceptance.")}</li>
+          </ul>
+          <p>{t("The 18-operator illustration assumes 2.7 million annual calls, 320 seconds per call, 15% lower handling time and 2,000 productive hours per FTE. It is not observed staffing capacity, measured savings or a hiring commitment.")}</p>
+          <p>{t("All value targets remain unvalidated. Measure comparable time, safe-completion denominators, quality, exclusions and operator correction burden before claiming improvement.")}</p>
+          <p>{t("Available reproducible safety scenarios: {count}", { count: new Intl.NumberFormat(locale).format(scenarios.length) })}</p>
+        </div>
+      </details>
       <section className="demo-stage-strip">
         {stages.map(([name, detail], index) => (
           <div className={`${index === activeStage ? "active" : ""} ${index < activeStage ? "complete" : ""}`} key={name}>
@@ -1256,10 +1274,10 @@ function BusinessDemo({ scenarios, onSessionChange }: {
         )}
       </section>
       <section className="demo-value-ribbon">
-        <div><strong>15%+</strong><span>{t("handling-time opportunity")}</span></div>
-        <div><strong>60%+</strong><span>{t("reporting-effort opportunity")}</span></div>
-        <div><strong>100%</strong><span>{t("human dispatch decisions")}</span></div>
-        <div><strong>14</strong><span>{t("reproducible safety scenarios")}</span></div>
+        <div><strong>15%</strong><span>{t("handling-time target — unvalidated")}</span></div>
+        <div><strong>30%</strong><span>{t("safe non-urgent deflection target — unvalidated")}</span></div>
+        <div><strong>60%</strong><span>{t("reporting-effort target — unvalidated")}</span></div>
+        <div><strong>{t("Human")}</strong><span>{t("dispatch approval required")}</span></div>
       </section>
     </main>
   );

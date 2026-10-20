@@ -80,6 +80,7 @@ Do not add hospital-only functions outside [the agreed scope](../scope.md) simpl
 - Initial localization browser checks covered all six views in all three languages at desktop, tablet and mobile widths (54 layout combinations). No page-level horizontal overflow was observed at that baseline.
 - Browser checks verify that changing the interface language leaves the saved call state unchanged and that the chosen language survives a reload.
 - Implementation-loop browser regression repeated all 54 view/language/width combinations and added nine populated record-review layouts without horizontal overflow. Keyboard-driven approve/edit/uncertainty-review/acceptance and failed-provider call closure were exercised. Internal tabs retain the capture component; global workspace/role switching is blocked until the live call closes.
+- The supplied business-case/stakeholder narrative and unvalidated value targets are localized in EN/FI/SV. Eighteen additional browser layout checks covered its collapsed/expanded state at 390/768/1440-pixel viewport widths without page-level overflow. These were programmatically navigated layout checks, not new operator-usability or keyboard-journey evidence.
 - These checks establish interface behavior, not clinical translation quality, complete accessibility compliance or operational usability.
 
 ## Sources

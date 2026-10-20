@@ -3008,3 +3008,20 @@ td small {
   width: 100%;
   min-width: 0;
 }
+.business-context {
+  margin-block: 24px;
+}
+
+.business-context summary {
+  cursor: pointer;
+  font-weight: 700;
+  padding: 20px 24px;
+}
+
+.business-context .panel-content {
+  padding: 0 24px 24px;
+}
+
+.business-context li {
+  margin-block: 8px;
+}
