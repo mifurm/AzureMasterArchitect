@@ -34,13 +34,25 @@ const scriptResponses = {
   Swedish: "Detta är en syntetisk demonstration av automatiserad information. En människa kan ta över när som helst. För hittegods, se kommunens servicekatalog. Inget beslut om en nödsituation eller någon verklig hänvisning görs."
 };
 const normalizePhrase = (text: string) => text.toLowerCase().replace(/[.,!?]/gu, "").replace(/\s+/gu, " ").trim();
-const scriptIntents = new Set([
-  "i need lost property information", "lost property information please", "lost property", "lost-property information",
-  "tarvitsen löytötavaratietoja", "löytötavarat", "jag behöver information om hittegods", "hittegods"
-]);
-const scriptAcknowledgements = new Set(["thank you", "thank you that is all", "thank you that's all", "that is all", "that's all", "kiitos", "tack"]);
-const matchesScript = (input: LiveTranscriptInput, phrases: Set<string>) =>
-  [input.original, input.translated].some(text => text !== undefined && phrases.has(normalizePhrase(text)));
+type ScriptPhrases = Record<keyof typeof scriptResponses, ReadonlySet<string>>;
+const scriptIntents: ScriptPhrases = {
+  English: new Set(["i need lost property information", "lost property information please", "lost property", "lost-property information"]),
+  Finnish: new Set(["tarvitsen löytötavaratietoja", "löytötavarat"]),
+  Swedish: new Set(["jag behöver information om hittegods", "hittegods"])
+};
+const scriptAcknowledgements: ScriptPhrases = {
+  English: new Set(["thank you", "thank you that is all", "thank you that's all", "that is all", "that's all"]),
+  Finnish: new Set(["kiitos"]),
+  Swedish: new Set(["tack"])
+};
+const matchesScript = (
+  input: Pick<TranscriptLine, "original" | "translated" | "language" | "translationLanguage">,
+  phrases: ScriptPhrases
+) => {
+  if (!isExtractionLanguage(input.language) || !phrases[input.language].has(normalizePhrase(input.original))) return false;
+  return !input.translated || (isExtractionLanguage(input.translationLanguage) &&
+    phrases[input.translationLanguage].has(normalizePhrase(input.translated)));
+};
 
 const mergeFact = (facts: Fact[], incoming: Fact): Fact[] => {
   const previous = facts.find(item => item.key === incoming.key);
@@ -62,9 +74,19 @@ const syntheticLocations = [
   { match: /aurakatu\s*12/iu, label: "Aurakatu 12, 20100 Turku", coordinates: [60.4518, 22.2666] as [number, number] }
 ];
 
+const hasNonUrgentDisposition = (session: SimulationSession) =>
+  session.nonUrgent?.state === "active" || session.nonUrgent?.state === "completed";
+
 const assessGaps = (session: SimulationSession, providerProblem?: string): CallGap[] => {
   const required: Omit<CallGap, "status">[] = [];
-  if (!session.nonUrgent && !session.facts.some(fact =>
+  if (session.nonUrgent?.state === "active") {
+    required.push({
+      id: "nonurgent:acknowledgement", kind: "fact",
+      assessment: "The caller has not acknowledged the bounded script; automated completion is not established.",
+      sourceLineIds: session.transcript.filter(line => line.source === "script").map(line => line.id)
+    });
+  }
+  if (!hasNonUrgentDisposition(session) && !session.facts.some(fact =>
     incidentFactKeys.has(fact.key) && fact.assertion !== "absent" && fact.assertion !== "uncertain")) {
     required.push({
       id: "fact:incident", kind: "fact", assessment: "The incident and required response capability are not established.",
@@ -80,7 +102,7 @@ const assessGaps = (session: SimulationSession, providerProblem?: string): CallG
       });
     }
   }
-  if (!session.nonUrgent && !session.locations.some(location => location.verified)) {
+  if (!hasNonUrgentDisposition(session) && !session.locations.some(location => location.verified)) {
     required.push({
       id: "location", kind: "location", assessment: "No location has been explicitly verified by the operator.",
       sourceLineIds: session.facts.filter(fact => fact.key === "location").map(fact => fact.sourceLineId)
@@ -115,7 +137,7 @@ const assessGaps = (session: SimulationSession, providerProblem?: string): CallG
     }),
     ...previous.filter(gap => !current.has(gap.id)).map(gap => gap.status === "open" ? {
       ...gap, status: "resolved" as const, check: "The latest call evidence no longer satisfies this gap condition.",
-      adjustment: "Continue bounded processing; retain the previous assessment for review."
+      adjustment: "Retain the previous assessment and review remaining gaps; resolution does not authorize resuming automation."
     } : gap)
   ];
 };
@@ -129,7 +151,7 @@ const draftRecord = (session: SimulationSession): IncidentRecord => {
   const hazards = byKey("hazards");
   const statements = session.transcript.filter(line => line.speaker === "Caller");
   const values: Record<IncidentRecordField, string> = {
-    classification: session.nonUrgent ? "Non-urgent / municipal information (POC)" : "Unclassified incident — operator review required",
+    classification: hasNonUrgentDisposition(session) ? "Non-urgent / municipal information (POC)" : "Unclassified incident — operator review required",
     summary: statements.slice(-8).map(line => line.translated || line.original).join("\n") || "No caller statements yet",
     location: session.locations.find(item => item.verified)?.label ?? location?.value ?? "Not confirmed",
     caller: [caller?.value, callback?.value].filter(Boolean).join("; ") || "Not confirmed",
@@ -219,6 +241,7 @@ export const ingestLiveTurn = (
   const lowConfidence = input.confidence < 0.8;
   const uncertain = input.speaker === "Caller" && uncertainPattern.test(text);
   const acknowledgement = input.speaker === "Caller" && matchesScript(input, scriptAcknowledgements);
+  const boundedScriptContext = session.transcript.every(previous => matchesScript(previous, scriptIntents));
   let providerProblem: string | undefined;
   if (unsupported || lowConfidence) {
     providerProblem = unsupported ? "Supported translation is unavailable; use an interpreter or manual handling." : "Speech confidence is low; request repetition or confirm the source manually.";
@@ -233,10 +256,18 @@ export const ingestLiveTurn = (
         emergency ? "An emergency indicator was detected." : "Human request, uncertainty, unsupported input or an out-of-script turn.",
         "blocked", line.id)]
     };
+  } else if (!next.nonUrgent && input.speaker === "Caller" && matchesScript(input, scriptIntents) && !boundedScriptContext) {
+    next = {
+      ...next, status: "manual", manualMode: true,
+      warning: "Earlier call content is outside the bounded script. A human must review the full call; automation has not started.",
+      audit: [...next.audit, event("Safety Policy", "Non-urgent entry blocked",
+        "Earlier source content was not an exact bounded intent; absence of extracted critical facts is not proof of non-urgency.",
+        "blocked", line.id)]
+    };
   } else if (!next.nonUrgent && !next.manualMode && !criticalContext && !emergency && !wantsHuman && !uncertain && !unsupported && !lowConfidence &&
       input.speaker === "Caller" && isExtractionLanguage(input.language) && matchesScript(input, scriptIntents)) {
     const scriptId = `script-${line.id}`;
-    next.nonUrgent = { scriptId: "POC-LOST-PROPERTY", version: "1.2", state: "active" };
+    next.nonUrgent = { scriptId: "POC-LOST-PROPERTY", version: "1.3", state: "active" };
     next.transcript = [...next.transcript, {
       id: scriptId, atSeconds: input.atSeconds, speaker: "Automated service",
       original: scriptResponses[input.language],
@@ -247,7 +278,7 @@ export const ingestLiveTurn = (
       translationStatus: isExtractionLanguage(input.translationLanguage) && input.translationLanguage !== input.language ? "translated" : "not-required"
     }];
     next.audit = [...next.audit, event("Non-Urgent Contact Agent", "Bounded demo script selected",
-      "Exact lost-property intent matched POC-LOST-PROPERTY version 1.2. No unscripted response is permitted.", "info", scriptId)];
+      "Original and declared translation matched exact bounded intents in POC-LOST-PROPERTY version 1.3. No earlier out-of-script content or unscripted response is permitted.", "info", scriptId)];
   } else if (next.nonUrgent?.state === "active" && acknowledgement && !emergency) {
     next.nonUrgent = { ...next.nonUrgent, state: "completed" };
     next.audit = [...next.audit, event("Non-Urgent Contact Agent", "Bounded demo script completed",
@@ -294,14 +325,17 @@ export const closeLiveCall = (session: SimulationSession): SimulationSession => 
   if (session.workflowMode !== "live") throw new SimulationError("This is not a live synthetic call.");
   if (session.callClosed) return session;
   const gaps = assessGaps(session);
+  const completedNonUrgent = session.nonUrgent?.state === "completed" && !session.manualMode &&
+    gaps.every(gap => gap.status !== "open");
   const canPropose = !session.manualMode && gaps.every(gap => gap.status !== "open") &&
     session.locations.some(location => location.verified) && session.resources.some(unit => unit.eligible);
   return {
     ...session, callClosed: true, gaps, updatedAt: new Date().toISOString(),
-    status: session.nonUrgent?.state === "completed" ? "completed" : canPropose ? "awaiting-approval" : "manual",
-    manualMode: session.nonUrgent?.state === "completed" ? false : !canPropose,
+    status: completedNonUrgent ? "completed" : canPropose ? "awaiting-approval" : "manual",
+    manualMode: completedNonUrgent ? false : !canPropose,
     audit: [...session.audit, event("Operator", "Live synthetic call ended",
-      canPropose ? "The source stream is closed. An explicit human dispatch decision is still required." :
+      completedNonUrgent ? "The bounded script was acknowledged and the source stream is closed. Incident-record review remains independent." :
+        canPropose ? "The source stream is closed. An explicit human dispatch decision is still required." :
         "The source stream is closed. Unresolved gaps remain visible for operator review.", "info", "live-call-v1")]
   };
 };
@@ -310,11 +344,12 @@ export const reportLiveFailure = (session: SimulationSession, reason: string): S
   if (session.workflowMode !== "live") throw new SimulationError("This is not a live synthetic call.");
   if (session.dispatchApproved || session.callClosed) throw new SimulationError("The live call is closed; its decision cannot be reopened by a provider failure.");
   if (!reason.trim()) throw new SimulationError("A failure reason is required.");
-  return {
+  const failed: SimulationSession = {
     ...session, manualMode: true, status: "manual", warning: reason, updatedAt: new Date().toISOString(),
-    gaps: assessGaps(session, reason),
+    ...(session.nonUrgent ? { nonUrgent: { ...session.nonUrgent, state: "escalated" } } : {}),
     audit: [...session.audit, event("System", "Live call entered manual fallback", reason, "warning", "live-call-fallback-v1")]
   };
+  return { ...failed, gaps: assessGaps(failed, reason), record: draftRecord(failed) };
 };
 
 export const reassessLiveCall = (

@@ -61,6 +61,33 @@ describe("integrated call and decision API", () => {
     expect(saved.body.transcript.at(-1).original).toContain("x".repeat(2000));
   });
 
+  it("persists human fallback when an exact intent follows earlier unclassified call content", async () => {
+    const id = await create("live");
+    await request(app).post(`/api/sessions/${id}/transcript/live`).send(input("I swallowed some tablets.")).expect(200);
+    await request(app).post(`/api/sessions/${id}/transcript/live`).send(input("Lost property.")).expect(200);
+    const saved = await request(app).get(`/api/sessions/${id}`).expect(200);
+    expect(saved.body).toMatchObject({ status: "manual", manualMode: true });
+    expect(saved.body.nonUrgent).toBeUndefined();
+    expect(saved.body.audit.at(-1).action).toBe("Non-urgent entry blocked");
+    expect(saved.body.transcript).toHaveLength(2);
+  });
+
+  it("does not persist a safe non-urgent disposition after a translated acknowledgement contradicts its source", async () => {
+    const id = await create("live");
+    await request(app).post(`/api/sessions/${id}/transcript/live`).send(input("Lost property.")).expect(200);
+    await request(app).post(`/api/sessions/${id}/transcript/live`).send({
+      ...input("I need help."), translated: "Kiitos.", translationLanguage: "Finnish", translationStatus: "translated"
+    }).expect(200);
+    const saved = await request(app).get(`/api/sessions/${id}`).expect(200);
+    expect(saved.body.nonUrgent.state).toBe("escalated");
+    expect(saved.body.manualMode).toBe(true);
+    expect(saved.body.record.classification).toBe("Unclassified incident — operator review required");
+    expect(saved.body.gaps).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: "fact:incident", status: "open" }),
+      expect.objectContaining({ id: "location", status: "open" })
+    ]));
+  });
+
   it("closes with an explicit manual gap rather than claiming incomplete audio was saved", async () => {
     vi.stubEnv("ENABLE_SYNTHETIC_RECORDING", "true");
     const id = await create("live");

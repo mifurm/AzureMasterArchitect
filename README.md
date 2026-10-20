@@ -147,7 +147,7 @@ For the integrated workflow:
 7. Resolve missing/conflicting facts and location, then use **Reassess resolved gaps** with an operational review reason. This is a human continuation decision, not a claim that a failed provider recovered.
 8. Review eligible resources. Ineligible units cannot be approved; alternatives require a reason. Approve/reject as an operational simulated role, then independently correct and approve the final record.
 
-Non-urgent demo automation accepts only exact bounded lost-property phrases, for example **“I need lost property information.”** or **“Lost property information, please.”** A defined acknowledgement such as **“Thank you.”** completes the script; other content, uncertainty, human intervention, or emergency indicators escalate. The script is a synthetic demo, not an approved municipal disposition.
+Non-urgent demo automation accepts only exact bounded lost-property phrases, for example **“I need lost property information.”** or **“Lost property information, please.”** Script version 1.3 requires the original and any explicitly declared translation to independently match their language's bounded phrases. Earlier unclassified call content prevents entry, even when no critical fact was extracted. A defined acknowledgement such as **“Thank you.”** completes the script only when its source and translation agree; other content, uncertainty, human intervention, or emergency indicators escalate. Missing acknowledgement remains an open gap. Escalation/provider failure removes the automatic non-urgent classification and restores incident/location review requirements. The script is a synthetic demo, not an approved municipal disposition.
 
 The standalone laboratory panel remains available separately:
 

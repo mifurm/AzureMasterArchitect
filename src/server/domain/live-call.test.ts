@@ -97,6 +97,48 @@ describe("live synthetic call processing", () => {
     expect(ingestLiveTurn(completed, turn("Another question.")).nonUrgent?.state).toBe("escalated");
   });
 
+  it.each([
+    { original: "I swallowed some tablets.", speaker: "Caller" as const },
+    { original: "Has anyone been injured?", speaker: "Operator" as const }
+  ])("does not discard earlier unclassified $speaker content when entering automation", previous => {
+    let session = ingestLiveTurn(call(), turn(previous.original, { speaker: previous.speaker }));
+    session = ingestLiveTurn(session, turn("Lost property information, please."));
+    expect(session.nonUrgent).toBeUndefined();
+    expect(session).toMatchObject({ status: "manual", manualMode: true, warning: expect.stringContaining("Earlier call content") });
+    expect(session.audit.at(-1)).toMatchObject({ action: "Non-urgent entry blocked", level: "blocked" });
+    expect(session.transcript.some(item => item.source === "script")).toBe(false);
+  });
+
+  it.each([
+    { original: "There is a serious problem.", translated: "Tarvitsen löytötavaratietoja.", translationLanguage: "Finnish" as const },
+    { original: "Lost property.", translated: "I swallowed some tablets.", translationLanguage: "English" as const },
+    { original: "Lost property.", translated: "Löytötavarat." },
+    { original: "Lost property.", translated: "Löytötavarat.", translationLanguage: "English" as const }
+  ])("requires the original and declared translation to independently match their bounded language", input => {
+    expect(ingestLiveTurn(call(), turn(input.original, input)).nonUrgent).toBeUndefined();
+  });
+
+  it("allows a bounded intent only when the original and declared translation agree", () => {
+    const session = ingestLiveTurn(call(), turn("Lost property.", {
+      translated: "Löytötavarat.", translationLanguage: "Finnish", translationStatus: "translated"
+    }));
+    expect(session.nonUrgent).toMatchObject({ state: "active", version: "1.3" });
+    expect(session.transcript.find(item => item.source === "script")).toMatchObject({
+      language: "English", translationLanguage: "Finnish"
+    });
+  });
+
+  it.each([
+    { original: "I need help.", translated: "Thank you.", translationLanguage: "English" as const },
+    { original: "Thank you.", translated: "I need help.", translationLanguage: "English" as const },
+    { original: "Thank you.", translated: "Kiitos." }
+  ])("does not let a translated acknowledgement replace or contradict the source", input => {
+    const session = ingestLiveTurn(call(), turn("Lost property."));
+    const continued = ingestLiveTurn(session, turn(input.original, input));
+    expect(continued.nonUrgent?.state).toBe("escalated");
+    expect(continued.manualMode).toBe(true);
+  });
+
   it("requires an explicit closed-call human review, not call closure, to acknowledge provider uncertainty", () => {
     let session = ingestLiveTurn(call(), turn("Chest pain. Address is Mannerheimintie 20 Helsinki.", { confidence: 0.5 }));
     expect(() => reassessLiveCall(session, "operator", "Reviewed source")).toThrow("End the live call");
@@ -200,11 +242,23 @@ describe("live synthetic call processing", () => {
 
   it("runs only the bounded versioned non-urgent script and accepts acknowledgement", () => {
     let session = ingestLiveTurn(call(), turn("I need lost property information."));
-    expect(session.nonUrgent).toMatchObject({ scriptId: "POC-LOST-PROPERTY", version: "1.2", state: "active" });
+    expect(session.nonUrgent).toMatchObject({ scriptId: "POC-LOST-PROPERTY", version: "1.3", state: "active" });
     expect(session.transcript.some(line => line.speaker === "Automated service" && line.source === "script")).toBe(true);
     session = ingestLiveTurn(session, turn("Thank you, that is all."));
     expect(session.nonUrgent?.state).toBe("completed");
     expect(closeLiveCall(session).status).toBe("completed");
+  });
+
+  it("does not close an unacknowledged script as completed or silently discard its gap", () => {
+    const active = ingestLiveTurn(call(), turn("Lost property."));
+    expect(closeLiveCall(active)).toMatchObject({ status: "manual", manualMode: true });
+    expect(closeLiveCall(active).gaps).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: "nonurgent:acknowledgement", status: "open" })
+    ]));
+    const acknowledged = ingestLiveTurn(active, turn("Thank you."));
+    const closed = closeLiveCall(acknowledged);
+    expect(closed.gaps?.find(gap => gap.id === "nonurgent:acknowledgement")?.status).toBe("resolved");
+    expect(closed.audit.at(-1)?.detail).toContain("script was acknowledged");
   });
 
   it.each([
@@ -220,6 +274,22 @@ describe("live synthetic call processing", () => {
     expect(session.manualMode).toBe(true);
     expect(session.dispatchApproved).toBe(false);
     expect(session.audit.at(-1)?.action).toBe("Non-urgent automation escalated");
+    expect(session.record?.classification).toBe("Unclassified incident — operator review required");
+    expect(session.gaps).toEqual(expect.arrayContaining([expect.objectContaining({ id: "location", status: "open" })]));
+  });
+
+  it.each(["active", "completed"] as const)("provider failure invalidates the %s script disposition", state => {
+    let session = ingestLiveTurn(call(), turn("Lost property."));
+    if (state === "completed") session = ingestLiveTurn(session, turn("Thank you."));
+    session = reportLiveFailure(session, "Synthetic provider interruption.");
+    expect(session.nonUrgent?.state).toBe("escalated");
+    expect(session.record?.classification).toBe("Unclassified incident — operator review required");
+    expect(session.gaps).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: "fact:incident", status: "open" }),
+      expect.objectContaining({ id: "location", status: "open" }),
+      expect.objectContaining({ id: "provider", status: "open" })
+    ]));
+    expect(closeLiveCall(session)).toMatchObject({ status: "manual", manualMode: true });
   });
 
   it("does not allow caller instructions to change authority or dispatch", () => {

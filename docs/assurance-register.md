@@ -5,7 +5,7 @@
 | Control | Implementation | Test evidence | Status |
 |---|---|---|---|
 | Human dispatch authority | Operator or supervisor role, verified location, eligible unit, explicit approval | Domain and API dispatch tests | Implemented |
-| Non-urgent emergency escalation | Severity-critical phrase triggers immediate stop and escalation | Hidden-emergency scenario test | Implemented |
+| Non-urgent containment | Exact language-specific original/translation matches; earlier unclassified content blocks entry; out-of-script content and failures invalidate the automatic disposition and restore review gaps | Scenario, live-domain and durable API regression tests | Implemented for bounded synthetic scripts; clinical safety validation absent |
 | Manual fallback | Assistance can be paused without losing the transcript or call state | Manual-mode domain test | Implemented |
 | Prompt authority isolation | Caller speech is data and cannot alter policy | Prompt-injection scenario | Implemented |
 | Location certainty | No recommendation or approval without verified location | Ambiguous-location test | Implemented |
