@@ -129,6 +129,21 @@ describe("live synthetic call processing", () => {
   });
 
   it.each([
+    { original: "У меня боль в груди.", language: "Russian" as const,
+      translated: "I have chest pain.", translationLanguage: "English" as const },
+    { original: "Chest pain.", translated: "لدي ألم في الصدر.", translationLanguage: "Arabic" as const },
+    { original: "Chest pain.", translated: "Rintakipua." }
+  ])("retains evidence but requires human handling when either language cannot be verified by the bounded extractor", input => {
+    const session = ingestLiveTurn(call(), turn(input.original, input));
+    expect(session).toMatchObject({ manualMode: true, status: "manual" });
+    expect(session.gaps).toEqual(expect.arrayContaining([expect.objectContaining({ id: "provider", status: "open" })]));
+    expect(session.transcript[0].original).toBe(input.original);
+    expect(session.transcript[0].translated).toBe(input.translated);
+    expect(session.facts.find(fact => fact.key === "symptoms")?.assertion).toBe("present");
+    expect(session.guidance).toEqual([]);
+  });
+
+  it.each([
     { original: "I need help.", translated: "Thank you.", translationLanguage: "English" as const },
     { original: "Thank you.", translated: "I need help.", translationLanguage: "English" as const },
     { original: "Thank you.", translated: "Kiitos." }

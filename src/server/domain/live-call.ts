@@ -236,8 +236,8 @@ export const ingestLiveTurn = (
     (fact.assertion !== "absent" || fact.status === "conflict"));
   const criticalContext = next.facts.some(fact => incidentFactKeys.has(fact.key) && mayBePresent(fact));
   const wantsHuman = input.speaker === "Caller" && humanPattern.test(text);
-  const unsupported = input.language === "Unsupported" || input.translationStatus === "unavailable" ||
-    (!isExtractionLanguage(input.language) && !isExtractionLanguage(input.translationLanguage));
+  const unsupported = !isExtractionLanguage(input.language) || input.translationStatus === "unavailable" ||
+    (input.translated !== undefined && !isExtractionLanguage(input.translationLanguage));
   const lowConfidence = input.confidence < 0.8;
   const uncertain = input.speaker === "Caller" && uncertainPattern.test(text);
   const acknowledgement = input.speaker === "Caller" && matchesScript(input, scriptAcknowledgements);
