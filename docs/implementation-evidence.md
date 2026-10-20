@@ -48,6 +48,7 @@
 | Auditability | Timestamped actor, action, detail, level, and evidence events |
 | Durable conversations | PostgreSQL session snapshots and separately appended audit events in one transaction |
 | Recovery and export | Saved-call list/resume UI, paginated session API, versioned JSON export, and database-reopen tests |
+| Interface localization | Finnish, Finland-Swedish and English controls on all six views; persisted UI preference; locale-aware presentation; original clinical/audit evidence preserved |
 | Manual fallback | Operator toggle and timeout scenario |
 | Transcription recovery | Repeat, interpreter, alternative text, and audited manual-note actions |
 | Evaluation | Automated report API and dashboard |
@@ -66,3 +67,4 @@
 - Application-level audit append checks are not WORM storage or non-repudiation. Synthetic sessions can be explicitly deleted; no statutory retention schedule or production backup/recovery validation is claimed.
 - Authentication is represented by explicit API role validation; enterprise identity integration is a pilot requirement.
 - Logs demonstrate traceability but are not yet configured as legally admissible evidence records.
+- Interface translations are demonstration terminology, not qualified clinical translations. UI language does not establish speech/translation quality or language fairness. See the [UI realism assessment](./ui-realism-assessment.md) for public-source comparisons and remaining operational-workspace gaps.

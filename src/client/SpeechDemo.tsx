@@ -4,6 +4,7 @@ import type {
   SpeechSynthesisResult
 } from "microsoft-cognitiveservices-speech-sdk";
 import { api } from "./api";
+import { useI18n } from "./i18n";
 
 const speechLocales = [
   { locale: "fi-FI", label: "Finnish", voice: "fi-FI-NooraNeural" },
@@ -14,10 +15,11 @@ const speechLocales = [
 type SpeechState = "idle" | "listening" | "speaking";
 
 export function SpeechDemo() {
+  const { t, tr } = useI18n();
   const [locale, setLocale] = useState<(typeof speechLocales)[number]["locale"]>("fi-FI");
   const [transcript, setTranscript] = useState("");
-  const [synthesisText, setSynthesisText] = useState(
-    "Emergency Response Centre. What has happened?"
+  const [synthesisText, setSynthesisText] = useState(() =>
+    t("Emergency Response Centre. What has happened?")
   );
   const [speechState, setSpeechState] = useState<SpeechState>("idle");
   const [error, setError] = useState<string>();
@@ -46,8 +48,8 @@ export function SpeechDemo() {
         if (result.reason !== speechSdk.ResultReason.RecognizedSpeech) {
           throw new Error(
             result.reason === speechSdk.ResultReason.NoMatch
-              ? "No speech was recognized. Check the microphone and try again."
-              : result.errorDetails || "Speech recognition was canceled."
+              ? t("No speech was recognized. Check the microphone and try again.")
+              : result.errorDetails || t("Speech recognition was canceled.")
           );
         }
         setTranscript(result.text);
@@ -56,7 +58,7 @@ export function SpeechDemo() {
         audio.close();
       }
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Speech recognition failed.");
+      setError(caught instanceof Error ? caught.message : t("Speech recognition failed."));
     } finally {
       setSpeechState("idle");
     }
@@ -82,27 +84,27 @@ export function SpeechDemo() {
           )
         );
         if (result.reason !== speechSdk.ResultReason.SynthesizingAudioCompleted) {
-          throw new Error(result.errorDetails || "Speech synthesis was canceled.");
+          throw new Error(result.errorDetails || t("Speech synthesis was canceled."));
         }
       } finally {
         synthesizer.close();
       }
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Speech synthesis failed.");
+      setError(caught instanceof Error ? caught.message : t("Speech synthesis failed."));
     } finally {
       setSpeechState("idle");
     }
   };
 
   return (
-    <section className="panel speech-demo" aria-label="Azure AI Speech demo">
+    <section className="panel speech-demo" aria-label={t("Azure AI Speech demo")}>
       <div className="panel-heading">
-        <div><span className="live-dot" /><h3>Azure AI Speech demo</h3></div>
-        <span>LIVE SERVICE · MICROPHONE REQUIRED</span>
+        <div><span className="live-dot" /><h3>{t("Azure AI Speech demo")}</h3></div>
+        <span>{t("LIVE SERVICE · MICROPHONE REQUIRED")}</span>
       </div>
       <div className="speech-demo-body">
         <label>
-          <span>Speech language</span>
+          <span>{t("Speech language")}</span>
           <select
             disabled={speechState !== "idle"}
             onChange={(event) => setLocale(event.target.value as typeof locale)}
@@ -110,29 +112,29 @@ export function SpeechDemo() {
           >
             {speechLocales.map((option) => (
               <option key={option.locale} value={option.locale}>
-                {option.label} ({option.locale})
+                {tr(option.label)} ({option.locale})
               </option>
             ))}
           </select>
         </label>
         <div className="speech-demo-column">
-          <span className="eyebrow">Speech to text</span>
-          <p>Allow microphone access, speak one phrase, and inspect the Azure transcript.</p>
+          <span className="eyebrow">{t("Speech to text")}</span>
+          <p>{t("Allow microphone access, speak one phrase, and inspect the Azure transcript.")}</p>
           <button
             className="secondary-button"
             disabled={speechState !== "idle"}
             onClick={() => void recognizeSpeech()}
             type="button"
           >
-            {speechState === "listening" ? "Listening…" : "Start microphone transcription"}
+            {speechState === "listening" ? t("Listening…") : t("Start microphone transcription")}
           </button>
           <output aria-live="polite">
-            {transcript || "Recognized speech will appear here."}
+            {transcript || t("Recognized speech will appear here.")}
           </output>
         </div>
         <div className="speech-demo-column">
-          <span className="eyebrow">Text to speech</span>
-          <p>Enter a safe operator prompt and synthesize it with an Azure neural voice.</p>
+          <span className="eyebrow">{t("Text to speech")}</span>
+          <p>{t("Enter a safe operator prompt and synthesize it with an Azure neural voice.")}</p>
           <textarea
             disabled={speechState !== "idle"}
             maxLength={500}
@@ -146,11 +148,11 @@ export function SpeechDemo() {
             onClick={() => void synthesizeSpeech()}
             type="button"
           >
-            {speechState === "speaking" ? "Speaking…" : "Play synthesized speech"}
+            {speechState === "speaking" ? t("Speaking…") : t("Play synthesized speech")}
           </button>
         </div>
       </div>
-      {error && <div className="speech-error" role="alert">{error}</div>}
+      {error && <div className="speech-error" role="alert">{tr(error)}</div>}
     </section>
   );
 }

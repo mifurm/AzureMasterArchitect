@@ -1,8 +1,9 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { createSession } from "../server/domain/simulation";
 import { scenarios } from "../server/data/scenarios";
+import { languageStorageKey, translate } from "./i18n";
 
 const scenarioResponse = [
   {
@@ -79,7 +80,11 @@ const executiveResponse = {
 };
 
 describe("operator application", () => {
-  afterEach(() => vi.restoreAllMocks());
+  beforeEach(() => localStorage.clear());
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
 
   it("loads the scenario workspace and exposes business and assurance views", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
@@ -158,6 +163,14 @@ describe("operator application", () => {
     fireEvent.click(screen.getByRole("button", { name: /Audit trail/ }));
     expect(screen.getByText("Simulation session created")).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith(`/api/sessions/${saved.id}`, expect.any(Object));
+    fireEvent.change(screen.getByLabelText("Interface language"), { target: { value: "fi" } });
+    expect(await screen.findByRole("heading", { name: "Tallennettu päätöshistoria" })).toBeInTheDocument();
+    expect(screen.getByText("Simulation session created")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Reaaliaikainen tuki" }));
+    expect(screen.getByText("Recovered synthetic conversation")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Vie tallennettu puhelu" }))
+      .toHaveAttribute("href", `/api/sessions/${saved.id}/export`);
+    expect(fetchMock.mock.calls.filter(([, options]) => options?.method === "POST")).toHaveLength(0);
   });
 
   it("surfaces saved-call loading failures instead of showing successful empty history", async () => {
@@ -173,5 +186,69 @@ describe("operator application", () => {
     });
     render(<App />);
     expect(await screen.findByText("Database unavailable")).toBeInTheDocument();
+  });
+
+  it.each(["fi", "sv"] as const)("localizes all views in %s and restores the saved language", async (language) => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      return new Response(JSON.stringify(
+        url.includes("evaluation") ? evaluationResponse
+          : url.includes("reporting") ? executiveResponse
+            : url.includes("/api/sessions") ? [] : scenarioResponse
+      ));
+    });
+    const mounted = render(<App />);
+    await screen.findByText("Finnish medical emergency — chest pain");
+    fireEvent.change(screen.getByLabelText("Interface language"), {
+      target: { value: language }
+    });
+    const text = (key: Parameters<typeof translate>[1]) => translate(language, key);
+    expect(screen.getByRole("heading", { name: text("Finnish medical emergency — chest pain") }))
+      .toBeInTheDocument();
+    expect(screen.getByRole("button", { name: new RegExp(text("Start simulation")) }))
+      .toBeInTheDocument();
+    expect(screen.getByRole("region", { name: text("Azure AI Speech demo") }))
+      .toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: text("Simulated role") }))
+      .toHaveDisplayValue(text("112 call taker"));
+    for (const [navigation, heading] of [
+      ["Executive", "Operational value at a glance"],
+      ["Evaluation", "POC evaluation report"],
+      ["Assurance", "Architecture & assurance"],
+      ["Roles", "Actors & role simulator"],
+      ["Business demo", "Every second back."]
+    ] as const) {
+      fireEvent.click(screen.getByRole("button", { name: new RegExp(text(navigation)) }));
+      expect(screen.getByRole("heading", { name: new RegExp(text(heading)) }))
+        .toBeInTheDocument();
+    }
+    await waitFor(() => {
+      expect(document.documentElement.lang).toBe(language);
+      expect(document.title).toBe(`Northstar 112 | ${text("AI OPERATIONS POC")}`);
+      expect(localStorage.getItem(languageStorageKey)).toBe(language);
+    });
+    mounted.unmount();
+    render(<App />);
+    expect(await screen.findByLabelText(text("Interface language"))).toHaveValue(language);
+    await screen.findByRole("button", { name: new RegExp(text("Start simulation")) });
+  });
+
+  it("shows a warning when the language preference cannot be persisted", async () => {
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("Browser storage is disabled");
+    });
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      return new Response(JSON.stringify(
+        url.includes("evaluation") ? evaluationResponse
+          : url.includes("reporting") ? executiveResponse
+            : url.includes("/api/sessions") ? [] : scenarioResponse
+      ));
+    });
+    render(<App />);
+    expect(await screen.findByText("Language preference could not be saved in this browser."))
+      .toHaveAttribute("role", "status");
+    expect(console.warn).toHaveBeenCalled();
   });
 });

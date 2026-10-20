@@ -61,10 +61,11 @@ textarea:focus-visible {
   top: 0;
   z-index: 30;
   min-height: 70px;
-  padding: 0 24px;
+  padding: 12px 24px;
   display: flex;
   align-items: center;
-  gap: 24px;
+  gap: 12px;
+  flex-wrap: wrap;
   background: rgba(6, 19, 23, 0.94);
   border-bottom: 1px solid var(--line);
   backdrop-filter: blur(18px);
@@ -114,6 +115,10 @@ textarea:focus-visible {
 .topbar nav {
   display: flex;
   align-self: stretch;
+  order: 3;
+  flex: 1 0 100%;
+  min-height: 42px;
+  overflow-x: auto;
 }
 
 .topbar nav button {
@@ -128,6 +133,45 @@ textarea:focus-visible {
   cursor: pointer;
   font-size: 13px;
   font-weight: 650;
+  white-space: nowrap;
+}
+
+.language-switcher {
+  display: grid;
+  gap: 4px;
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.language-switcher select {
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+}
+
+select:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+
+.locale-notice {
+  margin: 0;
+  padding: 8px 24px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.page-header h1,
+.console-header h2 {
+  overflow-wrap: anywhere;
+  hyphens: auto;
 }
 
 .topbar nav button::after {
@@ -2725,7 +2769,7 @@ td small {
 
 @media (max-width: 760px) {
   .topbar {
-    padding: 0 12px;
+    padding: 10px 12px;
   }
 
   .brand {

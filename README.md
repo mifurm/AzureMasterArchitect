@@ -30,6 +30,14 @@ An Azure-ready, fully interactive proof of concept for safe AI assistance in a s
 
 ## Local operation
 
+### Interface languages and UI assessment
+
+Use **Interface language** in the header to select **Suomi**, **Svenska**, or **English**. English is the default; the choice is saved in this browser. All six views and speech-demo controls use the selected interface language, with Finnish/Finland-Swedish date and number conventions where appropriate.
+
+This changes interface text, not the recorded language of caller statements, clinical/protocol content, incident records, or audit evidence. Speech-recognition language is a separate control. The translations are demo terminology and require qualified Finnish/Swedish domain review before operational use; they are not evidence of clinical or language-fairness validation.
+
+The [UI realism assessment](./docs/ui-realism-assessment.md) compares the demo with public OpenMRS, Oracle Health, OnCall Dispatch, OpenEMR and NHS design documentation. The demo is a plausible AI-assistance workspace, **not** a complete EHR or operational CAD replacement.
+
 Requirements:
 
 - Node.js 20 or newer
