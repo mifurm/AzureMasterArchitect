@@ -6,7 +6,7 @@ An Azure-ready, fully interactive proof of concept for safe AI assistance in a s
 
 ## What is implemented
 
-- 14 reproducible Finnish, Swedish, English, Russian, Arabic, Sámi, and unsupported-language scenarios
+- 1,014 reproducible Finnish, Swedish, English, Russian, Arabic, Sámi, and unsupported-language examples; the original 14 remain the scored evaluation suite, while 1,000 multi-issue cases across six languages are exploratory fixtures with unvalidated translations
 - streaming-style transcript and translation
 - source-linked fact extraction
 - versioned, cited protocol guidance
@@ -20,6 +20,7 @@ An Azure-ready, fully interactive proof of concept for safe AI assistance in a s
 - transactional, persistent session and audit evidence
 - saved-call history, resume, and JSON evidence export
 - value, safety, quality, fairness, and cost evaluation dashboard
+- searchable synthetic example library with longer multi-turn cases that retain uncertainty and end in human review
 - 30-day synthetic executive reporting for hospital and emergency-network leadership
 - gathered-session activity analytics, read-only Fabric ingestion views, Lakehouse/Power BI deployment assets and optional authenticated report embedding
 - centre, clinical-pathway, language, safety, workforce-capacity, and financial KPIs
@@ -27,10 +28,12 @@ An Azure-ready, fully interactive proof of concept for safe AI assistance in a s
 - role simulation for every human stakeholder and bounded AI actor
 - guided animated business demonstration using the functional API
 - continuous Azure AI Speech transcription and FI/SV/EN translation connected to saved synthetic calls
+- early human-approved **simulated** response decisions while synthetic capture continues, with explicit review of subsequent evidence
+- isolated synthetic shadow capture and append-only, reference-linked evaluator reviews
 - optional, separately consented synthetic recording with source-linked segments and durable database chunks
 - bounded browser transcript outbox, retained operator-note drafts, measured processing latency, and an explicit human gap-resolution loop
 - live Azure neural-voice playback (text to speech)
-- production container and Azure Container Apps infrastructure
+- demo container and Azure Container Apps infrastructure
 
 ## Local operation
 
@@ -52,7 +55,9 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:5173`. The API is available at `http://localhost:3001/api/health`.
+Open `http://localhost:5173`. The API is available at `http://127.0.0.1:3001/api/health`.
+The server binds to loopback by default. Set `HOST` explicitly only if another
+interface is required; the application does not authenticate clients.
 
 ### National fleet map and crew contact
 
@@ -80,8 +85,8 @@ records. The 112 centres coordinate responses; they do not own these demo vehicl
 Without Azure credentials, the map is an offline schematic. Its dashed incident
 line is **not a road route, distance or ETA**. Exactly one verified incident location
 and an available vehicle are required for any route preview. Map selection never
-approves dispatch or automatically sends police to a medical call; the existing
-human-approval workflow remains authoritative.
+approves dispatch or automatically sends police to a medical call; the
+human-approval workflow governs only the simulated outcome.
 
 ### Fabric analytics and Power BI
 
@@ -146,7 +151,7 @@ This POC has no application authentication: its token/configuration endpoints ar
 for an access-restricted synthetic demonstration only. Before exposing this feature
 operationally, add authenticated, authorized access, token endpoint protection,
 rate limits, approved fleet telemetry and a governed crew directory. Do not enter
-real emergency locations or crew details in this public demo.
+real emergency locations or crew details in this demo.
 
 The synthetic workflows run without Azure credentials. To use the live speech-to-text and text-to-speech panel locally, set:
 
@@ -190,7 +195,7 @@ In **Operations**, use **Saved synthetic calls** to reopen a call after refreshi
 
 Critical-fact suggestions retain source text and present/absent/uncertain assertions. Only explicitly declared FI/SV/EN source and translation languages are extracted; missing translation-language metadata is not guessed. Unsupported source/target languages or missing translation provenance require manual handling even when the other language is extractable; original and translated evidence are retained. Bounded negation/question rules and original-versus-translation conflicts require human review, not clinical confidence claims. Uncertain findings require corrected text and an explicit assertion; confirmation rejects a changed source. Earlier critical findings prevent a later lost-property request from silently entering non-urgent automation.
 
-Pending transcript turns and unsaved operator-note drafts are retained in **plaintext browser localStorage** for this synthetic demo. Storage/queue failures are visible; retries use stable transcript IDs and do not fabricate acknowledgements. Pending audio is **memory-only**: a reload can lose it. Recording capture is bounded at 20 MiB / 1,000 chunks, and unsaved excess is explicitly reported. This is not encrypted offline handling, an operational recording system, or a centre-local continuity guarantee.
+For demonstration-mode calls, pending transcript turns and unsaved operator-note drafts are retained in **plaintext browser localStorage**. In synthetic shadow mode, pending transcript turns are held only in page memory and are lost on reload; saved turns and reviews remain on the server. Storage/queue failures are visible; retries use stable transcript IDs and do not fabricate acknowledgements. Pending audio is also **memory-only**: a reload can lose it. Recording capture is bounded at 20 MiB / 1,000 chunks, and unsaved excess is explicitly reported. This is not encrypted offline handling, an operational recording system, or a centre-local continuity guarantee.
 
 Sessions and browser drafts have no automatic expiry. `DELETE /api/sessions/:id` explicitly removes the server session, events, revisions, and attached recording chunks; it does not remotely erase browser storage. This is demo cleanup, not an approved retention/deletion policy.
 
@@ -215,7 +220,9 @@ npm run build
 npm start
 ```
 
-The production server listens on `PORT`, defaulting to `3001`, and serves both the API and compiled web application.
+The server serves both the API and compiled web application. `HOST` defaults to
+`127.0.0.1` and `PORT` to `3001`; the container explicitly binds `0.0.0.0` inside
+its network namespace.
 
 ## Business review flow
 
@@ -240,10 +247,35 @@ For the integrated workflow:
 2. Confirm synthetic-only content. Select FI/SV/EN source and operator working language. Speaker attribution is an explicit **Caller/Operator** selector, not automatic diarization.
 3. Select **Start continuous microphone**, allow the microphone, and speak synthetic statements. Interim text is provisional; final original/translated turns enter the same saved session and source-linked draft. Missing provider confidence becomes zero/manual verification, never a fabricated score.
 4. Confirm critical facts and explicitly verify a location. Only Mannerheimintie 20 and Aurakatu 12 are in the synthetic location registry; other addresses remain unresolved, without invented coordinates.
-5. If network submission fails, inspect pending evidence, retain operator notes, and explicitly retry. Operator-note drafts can be prepared locally, but saving them as audited manual evidence requires explicitly enabling **Manual mode**. Do not reload with pending audio. Recognition offsets on reopened segments are concatenated from the last saved segment end, not wall-clock call timing.
-6. Select **End live call**. Pending evidence must save before normal closure. Inspect **Audit trail** for gaps, actual timing samples, and optional recording playback. An incomplete recording is explicitly marked as a manual gap.
-7. Resolve missing/conflicting facts and location, then use **Reassess resolved gaps** with an operational review reason. This is a human continuation decision, not a claim that a failed provider recovered.
-8. Review eligible resources. Ineligible units cannot be approved; alternatives require a reason. Approve/reject as an operational simulated role, then independently correct and approve the final record.
+5. Once POC evidence gaps are resolved and a suitable synthetic resource is available, a simulated operator, dispatcher or supervisor can approve or reject a proposal **before ending capture**. Open-call decision requests include the latest observed audit-event ID; if evidence changes before the server decides, the request is rejected. Select **Refresh latest call evidence**, review the changes and decide again. No real unit is alerted. New speech, fact/location changes, manual notes or record edits after approval open an explicit response-review gap; review the latest evidence in **Audit trail**. A stale acknowledgement is rejected; an identical retry of a saved review is safe. The original decision is retained, not automatically changed.
+6. If network submission fails, inspect pending evidence, retain operator notes, and explicitly retry. Operator-note drafts can be prepared locally, but saving them as audited manual evidence requires explicitly enabling **Manual mode**. Do not reload with pending audio. Recognition offsets on reopened segments are concatenated from the last saved segment end, not wall-clock call timing.
+7. Select **End live call**. Pending evidence must save before normal closure. Inspect **Audit trail** for gaps, actual timing samples, and optional recording playback. An incomplete recording is explicitly marked as a manual gap. Capture closure is a POC state transition and does not control actual telephony.
+8. If no response was approved and gaps remain, resolve them and use **Reassess resolved gaps** with a review reason. This is a human continuation decision, not a claim that a failed provider recovered. Review eligible resources, then independently correct and approve the final record. An open live record cannot be finally approved.
+
+### Synthetic shadow evaluation
+
+Select **Synthetic shadow evaluation** as the capture mode before starting a new
+continuous synthetic call. This immutable mode retains speech, extracted facts,
+and an evaluation-only draft, while suppressing caller automation, protocol
+guidance, location verification, resource proposals, simulated dispatch, and
+record decisions. The server rejects those decision/edit endpoints in shadow
+mode. Outputs remain visible in this POC workspace; this is **not** a blinded
+operational shadow deployment or an ERICA interface.
+
+After ending capture, open **Audit trail → Synthetic shadow review**. Against an
+independently prepared **synthetic** reference, record the reference ID and
+language, output area, finding, outcome and explanation. A recognized turn is
+optional so a completely missed turn can be marked omitted. Corrections explicitly
+supersede the latest review, preserving the earlier assessment and audit history.
+Stable review IDs make an identical retry idempotent.
+
+The displayed counts cover only selected reviewed findings, grouped by the
+reviewer-supplied language. They do **not** establish completeness, recall,
+accuracy, fairness, reviewer identity, agreement, or operational readiness.
+An authorized evaluation program must define and independently verify the
+reference set, denominators, representativeness, thresholds and reviewer process.
+Unsaved shadow transcript turns disappear on page reload; server-saved synthetic
+sessions/reviews still persist and have no automatic expiry.
 
 Non-urgent demo automation accepts only exact bounded lost-property phrases, for example **“I need lost property information.”** or **“Lost property information, please.”** Script version 1.3 requires the original and any explicitly declared translation to independently match their language's bounded phrases. Earlier unclassified call content prevents entry, even when no critical fact was extracted. A defined acknowledgement such as **“Thank you.”** completes the script only when its source and translation agree; other content, uncertainty, human intervention, or emergency indicators escalate. Missing acknowledgement remains an open gap. Escalation/provider failure removes the automatic non-urgent classification and restores incident/location review requirements. The script is a synthetic demo, not an approved municipal disposition.
 
@@ -300,7 +332,7 @@ Open **Roles** or use the **Simulated role** selector in the header. The POC inc
 - language and accessibility specialist; and
 - employee representative.
 
-The selected role changes the default dashboard and available authority. Only the call taker, dispatcher, and supervisor can approve a simulated dispatch, and the server independently enforces this rule.
+The selected role changes the default dashboard and available actions. Only the call taker, dispatcher, and supervisor role values can approve a simulated dispatch, and the server checks that value. Roles are supplied by the client and are **not authenticated identities**.
 
 The actor lab also documents and exposes all seven automated actors: Call Assist, Triage Guidance, Location Verification, Dispatch Proposal, Incident Record, Non-Urgent Contact, and Safety Policy.
 
@@ -308,13 +340,13 @@ The actor lab also documents and exposes all seven automated actors: Call Assist
 
 ```bash
 docker build -t northstar-112-poc:0.1.0 .
-docker run --rm -p 3001:3001 northstar-112-poc:0.1.0
+docker run --rm -p 127.0.0.1:3001:3001 northstar-112-poc:0.1.0
 ```
 
 That command uses disposable container-local storage. To retain synthetic sessions across container replacement, use a named volume:
 
 ```bash
-docker run --rm -p 3001:3001 \
+docker run --rm -p 127.0.0.1:3001:3001 \
   --mount source=northstar-112-data,target=/app/data \
   northstar-112-poc:0.1.0
 ```
@@ -324,14 +356,14 @@ Use `DATABASE_URL` instead for multiple containers/replicas; never mount a share
 Verify:
 
 ```bash
-curl http://localhost:3001/api/health
+curl http://127.0.0.1:3001/api/health
 ```
 
 ## Azure deployment
 
 The supplied infrastructure deploys the application to Azure Container Apps with:
 
-- HTTPS-only external ingress;
+- HTTPS-only application ingress, internal to the Container Apps environment by default;
 - system-assigned managed identity;
 - liveness and readiness probes;
 - Log Analytics;
@@ -356,6 +388,7 @@ Sign in and deploy the infrastructure and application:
 azd auth login
 azd env new northstar-demo
 azd env set AZURE_AI_SERVICES_LOCATION "swedencentral"
+azd env set PUBLIC_DEMO_INGRESS "false"
 azd env set DATABASE_ADMIN_PASSWORD "<unique-strong-password-at-least-16-characters>"
 azd up
 ```
@@ -366,7 +399,8 @@ azd up
 2. uploads the source and builds the application in Azure Container Registry with the root `Dockerfile`;
 3. pushes the image to the provisioned Azure Container Registry;
 4. deploys the image to the `web` Container App; and
-5. prints the application endpoint.
+5. prints the application endpoint, which is not directly reachable from outside
+   the Container Apps environment with the default internal app ingress.
 
 For a non-interactive environment, configure the environment first:
 
@@ -375,6 +409,7 @@ azd env new northstar-demo
 azd env set AZURE_SUBSCRIPTION_ID "<subscription-id>"
 azd env set AZURE_LOCATION "northeurope"
 azd env set AZURE_AI_SERVICES_LOCATION "swedencentral"
+azd env set PUBLIC_DEMO_INGRESS "false"
 azd env set DATABASE_ADMIN_PASSWORD "<unique-strong-password-at-least-16-characters>"
 azd up --no-prompt
 ```
@@ -394,7 +429,20 @@ The Bicep template uses a public Microsoft bootstrap image only while the Contai
 
 If an earlier deployment failed while provisioning the Container App, rerun `azd up` in the same environment after applying these changes. Existing infrastructure is reused; deleting the resource group is not required.
 
-For enterprise use, put authentication in front of the public ingress or configure internal ingress and private networking. The POC deliberately does not claim that the provided public demo topology satisfies production emergency-service accreditation.
+The optional `PUBLIC_DEMO_INGRESS` value is `false` or empty by default. To
+make the unauthenticated synthetic demo reachable through the environment's
+public ingress, explicitly set `azd env set PUBLIC_DEMO_INGRESS "true"` and
+redeploy. Do this only for an access-controlled synthetic demonstration; anyone
+who can reach the app can call its APIs and obtain the available provider tokens.
+Changing this setting on an existing deployment changes endpoint reachability.
+Internal app ingress is directly reachable only by other apps in the same
+Container Apps environment; environment-level HTTP routes can expose an internal
+app if separately configured. The template creates no such route. See
+[Azure Container Apps ingress](https://learn.microsoft.com/azure/container-apps/ingress-overview).
+Internal app ingress alone is not an authenticated private-network architecture,
+and the supplied Speech, registry and database resources retain public network
+settings. Approved identity, private networking, data controls and resilience are
+still required before any operational use.
 
 If Speech reports a token HTTP 401/403, check the authentication mode before changing the language: token acquisition is language-independent. A resource with `disableLocalAuth: true` rejects the key-based token endpoint. Deploy the managed-identity configuration, verify `SPEECH_ENDPOINT` points to the resource's custom subdomain, and allow time for the Speech role assignment to propagate. Do not enable keys merely to bypass an organizational policy. The public demo token endpoint must be protected by enterprise authentication before use outside a controlled synthetic demonstration.
 
@@ -432,7 +480,23 @@ Server-side safety policy
 Human operator approval -----> Simulated outcome only
 ```
 
-All authority checks run on the server. The browser cannot bypass the operator/supervisor role, verified-location, available-unit, and explicit-approval gates.
+The server enforces the simulated role-value, verified-location, available-unit,
+and explicit-approval gates. Since role values are client supplied and there is
+no application authentication, these gates do not establish real operator identity
+or prevent a caller of the API from impersonating a role.
+
+The proposed integration path is a **separate, non-blocking sidecar** fed by an
+authority-approved interface, with ERICA and existing telephony/dispatch remaining
+authoritative. The POC has no ERICA adapter or telephony integration, and its own
+synthetic capture closure waits for queued evidence; it does not demonstrate
+independent production failover. A future sidecar must not delay or control call
+answering, routing, alerting, or closure, and needs isolation, backpressure,
+monitoring and tested centre-local fallback.
+
+[Finnish ERC guidance](https://112.fi/en/handling-emergency-calls) states that
+authorities can be alerted during the call; the [Ministry of the Interior](https://intermin.fi/en/emergency-response/emergency-response-centres)
+describes the shared ERICA system. See the [implementation report](./docs/implementation-evidence.md#finnish-112-alignment-report)
+for the research, changes and remaining release gates.
 
 ## Project structure
 

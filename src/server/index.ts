@@ -2,6 +2,7 @@ import { createApp } from "./app.js";
 import { createSessionStore } from "./data/session-store.js";
 
 const port = Number(process.env.PORT ?? 3001);
+const host = process.env.HOST ?? "127.0.0.1";
 
 try {
   const sessions = await createSessionStore({
@@ -9,8 +10,8 @@ try {
     dataDir: process.env.SESSION_DATA_DIR ?? "./data/sessions"
   });
   const app = createApp(sessions);
-  const server = app.listen(port, "0.0.0.0", () => {
-    console.log(`Northstar 112 POC listening on http://0.0.0.0:${port}`);
+  const server = app.listen(port, host, () => {
+    console.log(`Northstar 112 POC listening on http://${host}:${port}`);
   });
   const shutdown = () => {
     server.close((error) => {

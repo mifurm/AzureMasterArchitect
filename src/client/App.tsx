@@ -12,6 +12,7 @@ import type {
   ResponseUnit,
   RecordReview,
   SessionSummary,
+  ShadowReviewInput,
   SimulationSession,
   TranscriptLine
 } from "../shared/types";
@@ -25,7 +26,7 @@ import {
 import { SpeechDemo } from "./SpeechDemo";
 import { I18nProvider, useI18n } from "./i18n";
 import { IncidentEditor } from "./IncidentEditor";
-import { rankResponseUnits } from "../shared/resources";
+import { canDecideSimulatedResponse, rankResponseUnits } from "../shared/resources";
 import { CallEvidence } from "./CallEvidence";
 import { clearManualDraft, readManualDraft, saveManualDraft } from "./call-outbox";
 import { ContinuousSpeech } from "./ContinuousSpeech";
@@ -384,6 +385,7 @@ function OperatorWorkspace({
 }) {
   const { t, tr, locale } = useI18n();
   const [scenarioId, setScenarioId] = useState(demoScenarioId ?? scenarios[0]?.id ?? "");
+  const [scenarioSearch, setScenarioSearch] = useState("");
   const [session, setSession] = useState<SimulationSession>();
   const [busy, setBusy] = useState(false);
   const [autoPlay, setAutoPlay] = useState(autoStart);
@@ -396,7 +398,14 @@ function OperatorWorkspace({
   const acceptedSession = useRef<SimulationSession | undefined>(undefined);
 
   const selectedScenario = scenarios.find((scenario) => scenario.id === scenarioId);
+  const visibleScenarios = scenarios
+    .map((scenario, index) => ({ scenario, index }))
+    .filter(({ scenario }) => [
+      scenario.id, tr(scenario.title), tr(scenario.shortTitle), tr(scenario.description),
+      tr(scenario.language), tr(scenario.kind), ...scenario.tags
+    ].join(" ").toLocaleLowerCase().includes(scenarioSearch.trim().toLocaleLowerCase()));
   const roleProfile = getHumanRole(role);
+  const shadow = session?.assistanceMode === "shadow";
 
   const applySession = useCallback(
     (next: SimulationSession | undefined) => {
@@ -494,16 +503,16 @@ function OperatorWorkspace({
 
   useEffect(() => {
     try {
-      setManualNote(session ? readManualDraft(session.id) : "");
+      setManualNote(session && session.assistanceMode !== "shadow" ? readManualDraft(session.id) : "");
     } catch (caught) {
       console.error("The pending synthetic operator note could not be restored.", caught);
       setError(caught instanceof Error ? caught.message : "The pending operator note could not be restored.");
     }
-  }, [session?.id]);
+  }, [session?.id, session?.assistanceMode]);
 
   const editManualNote = (value: string) => {
     setManualNote(value);
-    if (!session) return;
+    if (!session || session.assistanceMode === "shadow") return;
     try {
       saveManualDraft(session.id, value);
     } catch (caught) {
@@ -524,8 +533,10 @@ function OperatorWorkspace({
   };
 
   const nextStep = () => session && perform(() => api.advance(session.id));
+  const decisionEvidence = () =>
+    session?.workflowMode === "live" && !session.callClosed ? session.audit.at(-1)?.id : undefined;
   const approve = (unitId: string, overrideReason?: string) =>
-    session && perform(() => api.approveDispatch(session.id, unitId, role, overrideReason));
+    session && perform(() => api.approveDispatch(session.id, unitId, role, overrideReason, decisionEvidence()));
   const approveRecord = async (review: RecordReview) =>
     session ? perform(() => api.approveRecord(session.id, review)) : false;
   const saveRecord = async (changes: Partial<Record<IncidentRecordField, string>>, revision: number) =>
@@ -535,15 +546,19 @@ function OperatorWorkspace({
   const verifyLocation = (candidateId: string) =>
     session && perform(() => api.verifyLocation(session.id, candidateId, role));
   const reject = async (reason: string) =>
-    session ? perform(() => api.rejectDispatch(session.id, reason, role)) : false;
+    session ? perform(() => api.rejectDispatch(session.id, reason, role, decisionEvidence())) : false;
   const reassess = async (note: string) =>
     session ? perform(() => api.reassessLiveCall(session.id, role, note)) : false;
-  const startLiveCall = async () => {
+  const reviewResponseUpdates = async (note: string, sourceLineId: string) =>
+    session ? perform(() => api.reviewDispatchUpdates(session.id, role, note, sourceLineId)) : false;
+  const reviewShadow = async (review: ShadowReviewInput) =>
+    session ? perform(() => api.addShadowReview(session.id, role, review)) : false;
+  const startLiveCall = async (assistanceMode: "demonstration" | "shadow") => {
     if (!scenarioId) throw new Error("Select a scenario before starting a live synthetic call.");
     setAutoPlay(false);
     setBusy(true);
     try {
-      const created = await api.createSession(scenarioId, "live");
+      const created = await api.createSession(scenarioId, "live", assistanceMode);
       applySession(created);
       return created;
     } finally {
@@ -575,10 +590,26 @@ function OperatorWorkspace({
         <aside className="scenario-rail">
           <div className="rail-title">
             <span className="eyebrow">{t("Synthetic scenario lab")}</span>
-            <h2>{t("Evaluation calls")}</h2>
+            <h2>{t("Synthetic example library")}</h2>
           </div>
+          <label className="scenario-search">
+            {t("Search synthetic examples")}
+            <input
+              type="search"
+              value={scenarioSearch}
+              onChange={event => setScenarioSearch(event.target.value)}
+              placeholder={t("Search by title, language, or case ID")}
+            />
+          </label>
+          <p className="scenario-count" role="status">
+            {t("Showing {shown} of {total} synthetic examples", {
+              shown: new Intl.NumberFormat(locale).format(visibleScenarios.length),
+              total: new Intl.NumberFormat(locale).format(scenarios.length)
+            })}
+          </p>
+          <p className="scenario-library-note">{t("Expanded cases and translations are exploratory and unvalidated, not part of the scored evaluation suite.")}</p>
           <div className="scenario-list">
-            {scenarios.map((scenario, index) => (
+            {visibleScenarios.map(({ scenario, index }) => (
               <button
                 className={scenario.id === scenarioId ? "scenario-item active" : "scenario-item"}
                 key={scenario.id}
@@ -594,11 +625,12 @@ function OperatorWorkspace({
                 <span className="scenario-index">{String(index + 1).padStart(2, "0")}</span>
                 <span>
                   <strong>{tr(scenario.shortTitle)}</strong>
-                  <small>{tr(scenario.language)} · {tr(scenario.kind)}</small>
+                  <small>{tr(scenario.language)} · {tr(scenario.kind)}{scenario.tags.includes("expanded-example") ? ` · ${t("Expanded example")}` : ""}</small>
                 </span>
                 <i className={`risk-dot risk-${scenario.risk}`} />
               </button>
             ))}
+            {visibleScenarios.length === 0 && <p className="muted scenario-no-results">{t("No synthetic examples match this search.")}</p>}
           </div>
           <section className="saved-calls" aria-label={t("Saved synthetic calls")}>
             <h3>{t("Saved synthetic calls")}</h3>
@@ -645,14 +677,14 @@ function OperatorWorkspace({
                 <span>▶</span> {t("Start simulation")}</button>
             ) : (
               <>
-                <button
+                {!shadow && <button
                   className={session.manualMode ? "danger-button" : "ghost-button"}
                   disabled={busy}
                   onClick={toggleManual}
                   type="button"
                 >
                   {session.manualMode ? t("Resume AI assist") : t("Manual mode")}
-                </button>
+                </button>}
                 <button
                   className="ghost-button"
                   disabled={busy || session.workflowMode === "live" || ["completed", "escalated", "manual", "awaiting-approval"].includes(session.status)}
@@ -673,8 +705,13 @@ function OperatorWorkspace({
         </header>
 
         {error && <div className="error-banner"><strong>{t("Action blocked:")}</strong> {tr(error)}</div>}
+        {shadow && <div className="warning-banner">{t("Synthetic shadow evaluation: review-only outputs, no caller automation or simulated dispatch. This is not an operational ERICA integration.")}</div>}
         {session?.warning && <div className="warning-banner"><strong>{t("Safety intervention")}</strong>{session.warning}</div>}
-        {(session?.manualMode || session?.workflowMode === "live") && (
+        {session?.workflowMode === "live" && !session.callClosed && session.dispatchApproved &&
+          <div className="warning-banner">{t("A simulated response was approved while the call remains open. No real unit was alerted.")}</div>}
+        {session?.gaps?.some(gap => gap.id === "dispatch:review" && gap.status === "open") &&
+          <div className="warning-banner" role="alert">{t("New evidence requires review of the simulated response in Audit trail.")}</div>}
+        {!shadow && (session?.manualMode || session?.workflowMode === "live") && (
           <TranscriptionFallback
             degraded={!!session?.manualMode}
             note={manualNote}
@@ -698,7 +735,7 @@ function OperatorWorkspace({
         </div>
         {activePane === "assist" && (
           <div className="assist-layout">
-            <SpeechDemo disabled={liveListening} />
+            {!shadow && <SpeechDemo disabled={liveListening} />}
             <section className="panel transcript-panel">
               <div className="panel-heading">
                 <div><span className="live-dot" /><h3>{t("Live transcript")}</h3></div>
@@ -710,16 +747,16 @@ function OperatorWorkspace({
             <div className="assist-stack">
               <section className="panel">
                 <div className="panel-heading"><h3>{t("Structured facts")}</h3><span>{t("source-linked")}</span></div>
-                <Facts key={session?.id ?? "no-call"} facts={session?.facts ?? []} busy={busy} onConfirm={roleProfile.canApproveDispatch ? confirmFact : undefined} />
+                <Facts key={session?.id ?? "no-call"} facts={session?.facts ?? []} busy={busy} onConfirm={!shadow && roleProfile.canApproveDispatch ? confirmFact : undefined} />
               </section>
-              <section className="panel">
+              {!shadow && <section className="panel">
                 <div className="panel-heading"><h3>{t("Protocol guidance")}</h3><span>{t("POC corpus · clinical approval required")}</span></div>
                 {session?.protocolEvidence && <p className="inline-warning">{session.protocolEvidence.explanation}</p>}
                 <GuidancePanel guidance={session?.guidance ?? []} />
-              </section>
+              </section>}
             </div>
 
-            <div className="full-width-stack">
+            {!shadow && <div className="full-width-stack">
               <FleetMap key={session?.id ?? "national-fleet"} session={session} />
               <section className="panel">
                 <div className="panel-heading"><h3>{t("Location verification")}</h3><span>{t("dispatch prerequisite")}</span></div>
@@ -730,26 +767,29 @@ function OperatorWorkspace({
                   <h3>{t("Response proposal")}</h3>
                   <span className="human-badge">{t("HUMAN APPROVAL REQUIRED")}</span>
                 </div>
+                {session?.workflowMode === "live" && !session.callClosed &&
+                  <button type="button" className="ghost-button" disabled={busy}
+                    onClick={() => void perform(() => api.session(session.id))}>{t("Refresh latest call evidence")}</button>}
                 <ResourcePanel
                   resources={rankResponseUnits(session?.resources ?? [], session?.requiredCapabilities ?? selectedScenario?.requiredCapabilities ?? [])}
                   canApprove={
-                    session?.status === "awaiting-approval" &&
-                    roleProfile.canApproveDispatch
+                    !!session && canDecideSimulatedResponse(session) && roleProfile.canApproveDispatch
                   }
                   onApprove={approve}
                   onReject={reject}
                   busy={busy}
                 />
               </section>
-            </div>
+            </div>}
           </div>
         )}
 
         {activePane === "record" && (
           <section className="panel pane-panel">
-            <div className="panel-heading"><h3>{t("Structured incident draft")}</h3><span>{t("operator-owned record")}</span></div>
-            <IncidentEditor record={session?.record} role={role} canEdit={roleProfile.canApproveDispatch}
-              liveOpen={session?.workflowMode === "live" && !session.callClosed} onSave={saveRecord} onApprove={approveRecord} busy={busy} />
+            <div className="panel-heading"><h3>{t("Structured incident draft")}</h3><span>{t(shadow ? "evaluation-only draft" : "operator-owned record")}</span></div>
+            <IncidentEditor record={session?.record} role={role} canEdit={!shadow && roleProfile.canApproveDispatch}
+              liveOpen={session?.workflowMode === "live" && !session.callClosed} readOnlyEvaluation={shadow}
+              onSave={saveRecord} onApprove={approveRecord} busy={busy} />
           </section>
         )}
 
@@ -757,7 +797,11 @@ function OperatorWorkspace({
           <section className="panel pane-panel">
             <div className="panel-heading"><h3>{t("Persisted decision timeline")}</h3><span>{t("POC audit evidence")}</span></div>
             <AuditTimeline events={session?.audit ?? []} />
-            {session && <CallEvidence key={session.id} session={session} onReassess={roleProfile.canApproveDispatch ? reassess : undefined} />}
+            {session && <CallEvidence key={session.id} session={session}
+              onReassess={!shadow && roleProfile.canApproveDispatch ? reassess : undefined}
+              onReviewResponse={!shadow && roleProfile.canApproveDispatch ? reviewResponseUpdates : undefined}
+              onShadowReview={shadow && ["operator", "dispatcher", "supervisor", "quality", "language-specialist"].includes(role) ? reviewShadow : undefined}
+              busy={busy} />}
           </section>
         )}
       </main>

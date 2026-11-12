@@ -1,5 +1,66 @@
 # Implementation Evidence
 
+## Finnish 112 alignment report
+
+### Research and design basis
+
+- The [Emergency Response Centre Agency's call-handling guidance](https://112.fi/en/handling-emergency-calls)
+  says that authorities can be alerted during the call, based on the initial
+  information and relevant authorities' instructions. The POC's former
+  close-before-decision sequence was therefore not a faithful general model.
+- The [Ministry of the Interior](https://intermin.fi/en/emergency-response/emergency-response-centres)
+  describes the six mainland centres' shared ERICA system. This repository has
+  no approved ERICA interface or implementation contract.
+- The [Agency's privacy information](https://112.fi/en/personal-data-and-gdpr)
+  describes restricted emergency-system data and statutory handling. It does not
+  authorize this POC to receive, retain or process real emergency data.
+- [EENA's AI project](https://eena.org/press-releases/eenas-ai-special-project-report-ai-for-enhanced-public-safety-answering-point-services/)
+  highlights data security and close PSAP collaboration. The [NIST AI RMF
+  Measure playbook](https://airc.nist.gov/airmf-resources/playbook/measure/)
+  calls for fit-for-purpose measures, representativeness and explicit limits.
+  Neither source validates this implementation.
+- [Azure Container Apps documentation](https://learn.microsoft.com/azure/container-apps/ingress-overview)
+  distinguishes environment-internal app ingress from an internal VNet
+  environment and notes that environment-level routes may expose internal apps.
+
+### Adjustments in this increment
+
+| Feedback | Implemented adjustment | Boundary |
+|---|---|---|
+| Dispatch may precede call end | An authorized **simulated role value** can decide a suitable synthetic response once POC evidence, location and resource checks pass; capture can continue. The server rejects an open-call decision if its observed audit-event marker is stale, and the workspace can refresh | No unit is alerted, and these checks are not a Finnish operational alerting algorithm |
+| Later information changes the situation | Later speech, fact/location changes, manual notes and record edits open a human response-review gap; stale evidence acknowledgements fail, identical review retries are idempotent, and the prior decision remains visible | Human review does not execute or reassign a real response |
+| Failures must not erase a decision | Provider failure preserves the earlier decision and opens a manual/provider gap | The POC has no operational telephony failover; its synthetic capture closure waits for pending evidence |
+| Avoid feeding unvalidated outputs into operational decisions | Immutable synthetic shadow mode suppresses caller automation, protocol guidance, location verification, resource proposals, and simulated decision/edit endpoints | Evaluators can see outputs in the POC; no blinded or live operational integration exists |
+| Measure against independent evidence | Append-only reviewer assessments support reference IDs, languages, findings, outcomes, missing recognized turns, idempotent retries and correction chains | References/reviewers/completeness are not verified; displayed counts describe selected reviewed findings only, not accuracy or recall |
+| Limit accidental data exposure | Shadow pending transcript turns are memory-only; the server defaults to loopback; app ingress defaults to environment-internal with public demo ingress opt-in | Reload loses unsaved shadow turns; server persistence, opt-in audio, demonstration localStorage and supporting Azure resources remain. No authentication or approved private-network design exists |
+
+### Review against the recommended path
+
+1. **Synthetic POC — implemented and testable:** early simulated response and
+   later evidence review, isolated shadow capture, independent-reference review
+   mechanism and narrower demo ingress. All content must remain synthetic.
+2. **Authority engagement and architecture — not enabled:** agree ERICA ownership,
+   supported read-only interfaces, security zones, legal roles, escalation,
+   accessibility and data governance with the responsible authorities. Design a
+   separate sidecar that cannot delay or control call answering, routing,
+   alerting or closure, with bounded queues and independently tested fallback.
+3. **Evaluation and bounded live-data shadow — not enabled:** establish a
+   representative independently adjudicated reference corpus, complete
+   denominators, critical-meaning error taxonomy, language-specific results,
+   confidence intervals, missing-output coverage, latency/load budgets and
+   operator/human-factors studies. Only an authorized, privacy-approved environment
+   could consider real data, with outputs isolated from decisions.
+4. **Controlled operational pilot and production — not enabled:** require
+   authenticated users and privileges, approved protocols and authoritative
+   adapters, DPIA and processor/retention decisions, private networking, resilience
+   and restore exercises, clinical/language/fairness evidence, monitoring,
+   applicable conformity assessment and explicit accountable sign-offs.
+
+**Conclusion:** these changes make the synthetic POC a better basis for
+evaluation, but it is not part of Finland's 112 system and is not ready for a
+live-data pilot, operational decision support or production. Passing the POC
+tests does not meet the external release gates.
+
 ## Implemented actors
 
 | Actor | Implemented responsibility | Enforced boundary |
@@ -15,8 +76,9 @@
 | Non-Urgent Contact Agent | Disclosure, eligible script, containment, emergency monitoring | Stops on urgency, uncertainty, or unsupported input |
 | Safety Policy | Authority, location, availability, escalation, confidence, language, and fallback controls | Runs server-side and cannot be overridden by caller content |
 
-## Implemented evaluation scenarios
+## Original scored evaluation suite
 
+The scored evaluation remains limited to the 14 original cases below. One hundred longer, derived synthetic examples have been added to the scenario library, but are not scored or counted as validation results.
 1. Finnish chest-pain emergency with a clear location.
 2. Swedish fall emergency with translation and a bilingual address.
 3. Eligible English non-urgent municipal information contact.
@@ -32,6 +94,12 @@
 13. Arabic limited-evidence fairness scenario.
 14. Sámi limited-evidence fairness scenario.
 
+## Expanded synthetic examples
+
+The scenario catalog exposes 1,014 examples: the original 14 and 1,000 additional multi-turn cases derived from ten existing scenarios. This multiplies the earlier expanded sample count by ten within each language: Finnish (300), Swedish (200), English (200), Russian (100), Arabic (100), and Sámi (100). Each case contains 20 transcript lines across ten stages and combines the seed call with two distinct issue profiles plus interacting witness disagreement, unstable connection, repeated readback, correction, and uncertainty. Unconfirmed details remain explicitly unconfirmed or conflicting; each case ends in manual review and carries no resource recommendation or operational dispatch decision.
+
+The expanded cases are exploratory fixtures, not independently authored or validated evidence. The new non-English text and English translations are unvalidated drafts—including the Sámi-labeled text—and require qualified language review; language inclusion is not a claim of parity, dialect correctness, or operational support. The `/api/evaluation` report intentionally continues to evaluate only the original 14 so adding examples cannot inflate, dilute, or imply validated performance. The operations library can be searched by case ID, title, language, and tags. These scenarios remain synthetic and do not provide clinical guidance or establish operational suitability for Finland's 112 system.
+
 ## Traceability
 
 | POC requirement | Implementation surface |
@@ -41,7 +109,7 @@
 | Protocol guidance | Validated owner-supplied catalog, confirmed-fact selection, version/citation/source/approval metadata, and explicit missing/conflicting evidence |
 | Location verification | Candidate list and dispatch prerequisite |
 | Dispatch proposal | Ranked simulated resources |
-| Human decision | Server-side approve endpoint and policy engine |
+| Human decision | Server-side simulated-role/approval checks; live synthetic capture can continue after an early decision, with stale-protected review of later evidence |
 | Incident draft | Extractive live draft, editable fields, source references, uncertainty acknowledgement and separate version-checked approval |
 | Non-urgent automation | Eligible and hidden-emergency scenarios |
 | Orchestration | Typed session state and bounded transitions |
@@ -49,7 +117,8 @@
 | Durable conversations | PostgreSQL session snapshots and separately appended audit events in one transaction |
 | Recovery and export | Saved-call list/resume UI, paginated session API, versioned JSON export, and database-reopen tests |
 | Synthetic recordings | Separately consented server-gated metadata/chunks, idempotent sequence checks, ownership isolation, reopen durability, audio download and export metadata |
-| Browser continuity | Stable-ID ordered transcript outbox and retained operator-note drafts; explicit bounded/storage failures; pending audio remains memory-only |
+| Browser continuity | Stable-ID ordered persistent demonstration outbox and operator-note drafts; memory-only shadow pending turns; explicit bounded/storage failures; pending audio remains memory-only |
+| Synthetic shadow evidence | Immutable review-only mode, reference-linked selected findings, missing-turn reviews, append-only corrections and explicit limitations |
 | Gap loop and timing | Saved assess/act/check/adjust state, explicit closed-call human reassessment, actual processing and roundtrip samples, optional processing budget |
 | Interface localization | Finnish, Finland-Swedish and English controls on all six views; persisted UI preference; locale-aware presentation; original clinical/audit evidence preserved |
 | Live Speech authentication | Resource-scoped Microsoft Entra tokens via managed identity in Azure; custom endpoint and SDK token credential; key-based local development remains explicit and separate |
@@ -70,9 +139,9 @@
 - Metrics demonstrate the evaluation mechanism and value hypothesis, not statistically valid operational outcomes.
 - All language categories remain limited evidence. FI/SV/EN provider integration and UI localization do not establish parity, critical-meaning preservation, or six-language operational support.
 - Session state, revisions, and audit events persist in PostgreSQL. Optional synthetic recording chunks and metadata are linked to final turns; export includes metadata, not embedded audio. Database-reopen tests include recording evidence.
-- Plaintext browser queues/drafts and memory-only audio are explicitly not operational offline resilience or secure recording integrity. No approved latency SLA or representative six-centre concurrency test is claimed.
+- Plaintext demonstration browser queues/drafts and memory-only shadow pending turns/audio are explicitly not operational offline resilience or secure recording integrity. No approved latency SLA or representative six-centre concurrency test is claimed.
 - Application-level audit append checks are not WORM storage or non-repudiation. Synthetic sessions can be explicitly deleted; no statutory retention schedule or production backup/recovery validation is claimed.
-- Authentication is represented by explicit API role validation; enterprise identity integration is a pilot requirement.
+- API role values are client supplied; no application authentication or verified reviewer identity is implemented. Enterprise identity and authorization are pilot requirements.
 - Logs demonstrate traceability but are not yet configured as legally admissible evidence records.
 - Interface translations are demonstration terminology, not qualified clinical translations. UI language does not establish speech/translation quality or language fairness. See the [UI realism assessment](./ui-realism-assessment.md) for public-source comparisons and remaining operational-workspace gaps.
 
@@ -82,14 +151,34 @@
 |---|---|---|
 | F01-F03 | Continuous actual provider events, working-language translation, saved source-linked facts/drafts, corrections and safe confidence handling | Representative audio/language/clinical quality and telephony validation; extraction is intentionally bounded |
 | F04-F07 | Configurable catalog mechanism, explicit location confirmation, exact bounded demo script and escalation | Approved protocol/script content, authoritative geospatial evidence, qualified safety review |
-| F08-F11 | Shared eligibility, reasoned rejection/alternatives, human-only simulated dispatch, editable independent record approval and one live workflow | Real resource adapters, authenticated operational identities, operator acceptance |
+| F08-F11 | Shared eligibility, reasoned rejection/alternatives, early simulated dispatch, later-evidence review and independent record approval | Real resource adapters, authenticated operational identities, operator acceptance |
 | F12-F14 | Actual timing samples, configured overrun fallback, optional durable recording linkage, and human gap closure | Approved multi-stage budgets/load evidence, operational recording integrity/access/retention |
-| F15-F19 | Explicit synthetic-only runtime boundary and documented unapproved release stages; bounded continuity aids | Legal/conformity/privacy/security/fairness/resilience owner evidence and approvals |
+| F15-F19 | Explicit synthetic-only runtime boundary, isolated shadow review, narrower demo ingress and documented unapproved release stages | Legal/conformity/privacy/security/fairness/resilience owner evidence and approvals |
 | F20-F21 | Actionable conflicts, evidence, editable suggestions, challenge/rejection and review controls | Representative uncertainty tests, training and automation-bias/human-factors studies |
 | F22-F24 | Correct fixture arithmetic with business targets explicitly unvalidated | Reviewed comparable outcome measurements, denominator, correction burden and safety evidence |
 | F25-F27 | Explicit capacity assumptions, executable demo flow, current data-flow boundaries and POC-versus-operational distinctions | Sponsor/audience/timing confirmation, rehearsal and accountable acceptance |
 
 No feature is declared operationally accepted merely because a POC implementation increment is complete. GitHub comments identify source publication, verification and remaining dependencies separately from deployment.
+
+## Verification of the Finnish 112 alignment increment
+
+- The complete suite passed: **313 tests across 27 files**. Type checking,
+  production build and `git diff --check` passed. The build reported dependency
+  annotation and large-chunk warnings; it completed successfully.
+- Browser checks exercised a synthetic shadow review with an unrecognized turn
+  and a correction, plus early response approval, later record-edit review and
+  stale-decision rejection followed by refresh and approval. The shadow review
+  layout had no page-level horizontal overflow at 375, 768 and 1440 pixels in
+  English, Finnish and Swedish. Finnish/Swedish review-outcome labels were
+  checked separately.
+- A local server restart retained both shadow review revisions and the earlier
+  simulated response/review. The development proxy reached the loopback-bound
+  API. Bicep compiled without diagnostics; the compiled ingress expression is
+  external only when `PUBLIC_DEMO_INGRESS` is explicitly `true`.
+- No Azure deployment or real Speech/telephony test was performed for this
+  increment. The Docker daemon was unavailable, so the container image/runtime
+  was not tested. No external authority approval, live-data evaluation or
+  operational performance claim follows from these checks.
 
 ## Verification of the implementation batch
 
@@ -99,6 +188,7 @@ No feature is declared operationally accepted merely because a POC implementatio
 - Script version 1.3 additionally rejects entry after earlier unclassified caller/operator content and requires independent original/declared-translation matches for both intent and acknowledgement. An unacknowledged script remains an open gap; escalation/provider failure invalidates its automatic non-urgent classification and restores incident/location gaps. Domain and durable API regressions cover these transitions.
 - A supported translation does not make an unsupported source language safe, and a supported source does not validate an unsupported/undeclared translation language. These cases retain both texts but force explicit manual handling with an open provider gap.
 - The Business demo now presents the supplied customer/stakeholder context, why-now assumptions, each agent's proposed value and the illustrative 18-FTE assumptions in EN/FI/SV. Its three headline targets are explicitly unvalidated, human approval is a requirement rather than a measured 100% outcome, and the available scenario count comes from the catalog. Three localized component regressions and 18 collapsed/expanded browser layouts passed without page-level overflow.
+- The scenario catalog now contains 1,000 additional derived multi-turn examples (1,014 total), ten times the earlier count in each language. Focused tests verify unique IDs and transcripts, six-language distribution, 20 transcript lines and ten stages per added case, source-linked facts, human-review endings, API exposure, search filtering, localization, and preservation of the 14-case scored evaluation suite. Final verification passed: 320 tests across 28 files, TypeScript checks, production build, and `git diff --check`. The build retains existing dependency annotation and large-chunk warnings.
 - An actual Azure Entra-authenticated synthetic audio test used continuous English-to-Finnish translation: **five provisional events, three final translated turns, three source-linked facts and four durable local revisions**, with no dispatch approval. The existing deployed token broker supplied credentials in memory; the new pipeline ran locally. This is not representative language-quality or operational load evidence.
 - The custom-domain translation test exposed and fixed a real SDK endpoint-discovery issue: preserve the resource root so SDK routing/redirect discovery can resolve the translation endpoint; do not invent a fixed private translation path.
 - This source increment follows `8c016e1`; the feature-index issue records its published commit and verification. No new Azure deployment, operational authorization or external acceptance is claimed.

@@ -23,6 +23,9 @@
     "containerImage": {
       "value": "${SERVICE_WEB_IMAGE_NAME}"
     },
+    "publicDemoIngress": {
+      "value": "${PUBLIC_DEMO_INGRESS}"
+    },
     "databaseAdminPassword": {
       "value": "${DATABASE_ADMIN_PASSWORD}"
     }

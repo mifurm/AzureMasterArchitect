@@ -10,6 +10,7 @@ import type {
   ScenarioStep,
   TranscriptLine
 } from "../../shared/types.js";
+import { createExpandedScenarios } from "./expanded-scenarios.js";
 
 const line = (
   id: string,
@@ -587,7 +588,7 @@ const oneStepVariant = (
   metrics: metrics(overrides)
 });
 
-export const scenarios: Scenario[] = [
+const baseScenarios: Scenario[] = [
   {
     id: "fi-chest-pain",
     title: "Finnish medical emergency — chest pain",
@@ -868,6 +869,10 @@ export const scenarios: Scenario[] = [
     { transcriptAccuracy: 0.74, factF1: 0.7, assistedHandlingSeconds: 310 }
   )
 ];
+
+export const evaluationScenarios = baseScenarios;
+export const expandedScenarios = createExpandedScenarios(baseScenarios);
+export const scenarios: Scenario[] = [...baseScenarios, ...expandedScenarios];
 
 export const getScenario = (id: string): Scenario | undefined =>
   scenarios.find((scenario) => scenario.id === id);

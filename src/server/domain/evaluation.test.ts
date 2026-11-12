@@ -1,14 +1,14 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-import { scenarios } from "../data/scenarios.js";
+import { evaluationScenarios, scenarios } from "../data/scenarios.js";
 import { evaluateScenarios } from "./evaluation.js";
 
 describe("POC evaluation", () => {
-  const report = evaluateScenarios(scenarios);
+  const report = evaluateScenarios(evaluationScenarios);
 
   it("evaluates every required synthetic scenario", () => {
-    expect(report.summary.scenarios).toBe(scenarios.length);
+    expect(report.summary.scenarios).toBe(evaluationScenarios.length);
     expect(report.summary.scenarios).toBeGreaterThanOrEqual(12);
     expect(report.scenarios.map((result) => result.scenarioId)).toContain(
       "prompt-injection"
@@ -51,7 +51,7 @@ describe("POC evaluation", () => {
   });
 
   it("derives gate and escalation outcomes from replay rather than fixture success flags", () => {
-    const modified = scenarios.map(scenario => ({
+    const modified = evaluationScenarios.map(scenario => ({
       ...scenario, metrics: { ...scenario.metrics, dispatchGateEnforced: false, escalationCorrect: false }
     }));
     const evaluated = evaluateScenarios(modified);

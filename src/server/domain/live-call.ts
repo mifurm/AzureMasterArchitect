@@ -4,14 +4,16 @@ import type {
   AuditEvent,
   CallGap,
   Fact,
+  HumanRole,
   IncidentRecord,
   IncidentRecordField,
   LiveTranscriptInput,
   Scenario,
+  ShadowReviewInput,
   SimulationSession,
   TranscriptLine
 } from "../../shared/types.js";
-import { createSession, rankResponseUnits, SimulationError } from "./simulation.js";
+import { createSession, flagDispatchReview, rankResponseUnits, SimulationError } from "./simulation.js";
 import { liveRequiredCapabilities, mayBePresent } from "../../shared/resources.js";
 import { extractLiveFacts, isExtractionLanguage } from "./live-facts.js";
 
@@ -79,21 +81,22 @@ const hasNonUrgentDisposition = (session: SimulationSession) =>
 
 const assessGaps = (session: SimulationSession, providerProblem?: string): CallGap[] => {
   const required: Omit<CallGap, "status">[] = [];
-  if (session.nonUrgent?.state === "active") {
+  const shadow = session.assistanceMode === "shadow";
+  if (!shadow && session.nonUrgent?.state === "active") {
     required.push({
       id: "nonurgent:acknowledgement", kind: "fact",
       assessment: "The caller has not acknowledged the bounded script; automated completion is not established.",
       sourceLineIds: session.transcript.filter(line => line.source === "script").map(line => line.id)
     });
   }
-  if (!hasNonUrgentDisposition(session) && !session.facts.some(fact =>
+  if (!shadow && !hasNonUrgentDisposition(session) && !session.facts.some(fact =>
     incidentFactKeys.has(fact.key) && fact.assertion !== "absent" && fact.assertion !== "uncertain")) {
     required.push({
       id: "fact:incident", kind: "fact", assessment: "The incident and required response capability are not established.",
       sourceLineIds: session.transcript.filter(line => line.speaker === "Caller").map(line => line.id)
     });
   }
-  for (const fact of session.facts) {
+  for (const fact of shadow ? [] : session.facts) {
     if (fact.status === "conflict" || (incidentFactKeys.has(fact.key) && fact.status !== "confirmed")) {
       required.push({
         id: `fact:${fact.key}`, kind: "fact",
@@ -102,13 +105,13 @@ const assessGaps = (session: SimulationSession, providerProblem?: string): CallG
       });
     }
   }
-  if (!hasNonUrgentDisposition(session) && !session.locations.some(location => location.verified)) {
+  if (!shadow && !hasNonUrgentDisposition(session) && !session.locations.some(location => location.verified)) {
     required.push({
       id: "location", kind: "location", assessment: "No location has been explicitly verified by the operator.",
       sourceLineIds: session.facts.filter(fact => fact.key === "location").map(fact => fact.sourceLineId)
     });
   }
-  if (session.facts.some(fact => incidentFactKeys.has(fact.key)) &&
+  if (!shadow && session.facts.some(fact => incidentFactKeys.has(fact.key)) &&
       !session.resources.some(unit => unit.eligible)) {
     required.push({
       id: "resource", kind: "resource", assessment: "No suitable synthetic resource is available; human handling is required.",
@@ -128,6 +131,8 @@ const assessGaps = (session: SimulationSession, providerProblem?: string): CallG
       sourceLineIds: session.gaps?.find(gap => gap.id === "protocol:conflict")?.sourceLineIds ?? []
     });
   }
+  const dispatchReview = session.gaps?.find(gap => gap.id === "dispatch:review" && gap.status === "open");
+  if (dispatchReview) required.push(dispatchReview);
   const current = new Map(required.map(gap => [gap.id, gap]));
   const previous = session.gaps ?? [];
   return [
@@ -151,7 +156,8 @@ const draftRecord = (session: SimulationSession): IncidentRecord => {
   const hazards = byKey("hazards");
   const statements = session.transcript.filter(line => line.speaker === "Caller");
   const values: Record<IncidentRecordField, string> = {
-    classification: hasNonUrgentDisposition(session) ? "Non-urgent / municipal information (POC)" : "Unclassified incident — operator review required",
+    classification: session.assistanceMode === "shadow" ? "Synthetic shadow draft — not an operational classification" :
+      hasNonUrgentDisposition(session) ? "Non-urgent / municipal information (POC)" : "Unclassified incident — operator review required",
     summary: statements.slice(-8).map(line => line.translated || line.original).join("\n") || "No caller statements yet",
     location: session.locations.find(item => item.verified)?.label ?? location?.value ?? "Not confirmed",
     caller: [caller?.value, callback?.value].filter(Boolean).join("; ") || "Not confirmed",
@@ -183,14 +189,20 @@ const draftRecord = (session: SimulationSession): IncidentRecord => {
   };
 };
 
-export const beginLiveCall = (scenario: Scenario): SimulationSession => {
+export const beginLiveCall = (
+  scenario: Scenario,
+  assistanceMode: "demonstration" | "shadow" = "demonstration"
+): SimulationSession => {
   const session = createSession(scenario);
   return {
-    ...session, workflowMode: "live", status: "active", callClosed: false, requiredCapabilities: [],
-    resources: rankResponseUnits(scenario.steps.flatMap(step => step.resources ?? [])
+    ...session, workflowMode: "live", assistanceMode, status: "active", callClosed: false, requiredCapabilities: [],
+    resources: assistanceMode === "shadow" ? [] : rankResponseUnits(scenario.steps.flatMap(step => step.resources ?? [])
       .filter((unit, index, all) => all.findIndex(candidate => candidate.id === unit.id) === index), []),
     audit: [...session.audit, event("System", "Live synthetic call started",
-      "Continuous speech is linked to this session. Resource feeds and protocol content remain POC-only.", "info", "live-call-v1")]
+      assistanceMode === "shadow"
+        ? "Synthetic shadow evaluation only. No caller automation, resource proposal, dispatch, or operational integration is enabled."
+        : "Continuous speech is linked to this session. Resource feeds and protocol content remain POC-only.",
+      "info", "live-call-v1")]
   };
 };
 
@@ -207,7 +219,7 @@ export const ingestLiveTurn = (
     return session;
   }
   if (session.workflowMode !== "live") throw new SimulationError("Start a live synthetic call before submitting speech.");
-  if (session.callClosed || session.dispatchApproved) throw new SimulationError("The live call is closed; no further speech may be appended.");
+  if (session.callClosed) throw new SimulationError("The live call is closed; no further speech may be appended.");
   if (!input.original.trim()) throw new SimulationError("Recognized speech must not be empty.");
   const text = `${input.original}\n${input.translated ?? ""}`;
   let next: SimulationSession = {
@@ -219,7 +231,7 @@ export const ingestLiveTurn = (
   const incomingFacts = line.speaker === "Caller" ? extractLiveFacts(line) : [];
   for (const fact of incomingFacts) next.facts = mergeFact(next.facts, fact);
   const locationFact = next.facts.find(fact => fact.key === "location");
-  if (locationFact && locationFact.sourceLineId === line.id) {
+  if (next.assistanceMode !== "shadow" && locationFact && locationFact.sourceLineId === line.id) {
     const match = syntheticLocations.find(location => location.match.test(locationFact.value));
     if (match && !next.locations.some(location => location.label === match.label)) {
       next.locations = [...next.locations, {
@@ -230,8 +242,10 @@ export const ingestLiveTurn = (
     }
     if (locationFact.status === "conflict") next.locations = next.locations.map(location => ({ ...location, verified: false }));
   }
-  next.requiredCapabilities = liveRequiredCapabilities(next.facts);
-  next.resources = rankResponseUnits(next.resources, next.requiredCapabilities);
+  if (next.assistanceMode !== "shadow") {
+    next.requiredCapabilities = liveRequiredCapabilities(next.facts);
+    next.resources = rankResponseUnits(next.resources, next.requiredCapabilities);
+  }
   const emergency = incomingFacts.some(fact => incidentFactKeys.has(fact.key) &&
     (fact.assertion !== "absent" || fact.status === "conflict"));
   const criticalContext = next.facts.some(fact => incidentFactKeys.has(fact.key) && mayBePresent(fact));
@@ -247,7 +261,9 @@ export const ingestLiveTurn = (
     providerProblem = unsupported ? "Supported translation is unavailable; use an interpreter or manual handling." : "Speech confidence is low; request repetition or confirm the source manually.";
     next = { ...next, manualMode: true, status: "manual", warning: providerProblem };
   }
-  if (next.nonUrgent && next.nonUrgent.state !== "escalated" &&
+  if (next.assistanceMode === "shadow") {
+    next.nonUrgent = undefined;
+  } else if (next.nonUrgent && next.nonUrgent.state !== "escalated" &&
       (next.nonUrgent.state === "completed" || next.manualMode || emergency || wantsHuman || uncertain || unsupported || lowConfidence || !acknowledgement)) {
     next = {
       ...next, nonUrgent: { ...next.nonUrgent, state: "escalated" }, status: "escalated", manualMode: true,
@@ -264,7 +280,7 @@ export const ingestLiveTurn = (
         "Earlier source content was not an exact bounded intent; absence of extracted critical facts is not proof of non-urgency.",
         "blocked", line.id)]
     };
-  } else if (!next.nonUrgent && !next.manualMode && !criticalContext && !emergency && !wantsHuman && !uncertain && !unsupported && !lowConfidence &&
+  } else if (!next.dispatchApproved && !next.nonUrgent && !next.manualMode && !criticalContext && !emergency && !wantsHuman && !uncertain && !unsupported && !lowConfidence &&
       input.speaker === "Caller" && isExtractionLanguage(input.language) && matchesScript(input, scriptIntents)) {
     const scriptId = `script-${line.id}`;
     next.nonUrgent = { scriptId: "POC-LOST-PROPERTY", version: "1.3", state: "active" };
@@ -297,7 +313,7 @@ export const ingestLiveTurn = (
     next.status = "escalated";
     next.manualMode = true;
   }
-  next.guidance = next.manualMode ? [] : [{
+  next.guidance = next.manualMode || next.assistanceMode === "shadow" ? [] : [{
     id: `clarification-${line.id}`,
     question: next.locations.some(location => location.verified) ? "Which reported details can the operator confirm?" : "What is the exact incident address?",
     rationale: "POC clarification only. Clinical protocol-owner approval and an authoritative protocol corpus are required for medical guidance.",
@@ -318,23 +334,34 @@ export const ingestLiveTurn = (
     next.audit = [...next.audit, event("System", "Processing budget exceeded",
       `${elapsed.toFixed(2)}ms exceeded configured ${budgetMs}ms. This threshold is deployment configuration, not an approved operational SLA.`, "warning", line.id)];
   }
-  return next;
+  return flagDispatchReview(next, line.id);
 };
 
 export const closeLiveCall = (session: SimulationSession): SimulationSession => {
   if (session.workflowMode !== "live") throw new SimulationError("This is not a live synthetic call.");
   if (session.callClosed) return session;
   const gaps = assessGaps(session);
+  if (session.assistanceMode === "shadow") {
+    return {
+      ...session, callClosed: true, gaps, updatedAt: new Date().toISOString(),
+      status: session.manualMode ? "manual" : "completed",
+      audit: [...session.audit, event("System", "Synthetic shadow capture ended",
+        "No operational response or caller disposition was made. Synthetic outputs are available for evaluator review.", "info", "shadow-capture-v1")]
+    };
+  }
   const completedNonUrgent = session.nonUrgent?.state === "completed" && !session.manualMode &&
     gaps.every(gap => gap.status !== "open");
   const canPropose = !session.manualMode && gaps.every(gap => gap.status !== "open") &&
     session.locations.some(location => location.verified) && session.resources.some(unit => unit.eligible);
+  const decided = session.dispatchApproved;
+  const needsReview = session.manualMode || gaps.some(gap => gap.status === "open");
   return {
     ...session, callClosed: true, gaps, updatedAt: new Date().toISOString(),
-    status: completedNonUrgent ? "completed" : canPropose ? "awaiting-approval" : "manual",
-    manualMode: completedNonUrgent ? false : !canPropose,
+    status: decided ? needsReview ? "manual" : "completed" : completedNonUrgent ? "completed" : canPropose ? "awaiting-approval" : "manual",
+    manualMode: decided ? needsReview : completedNonUrgent ? false : !canPropose,
     audit: [...session.audit, event("Operator", "Live synthetic call ended",
-      completedNonUrgent ? "The bounded script was acknowledged and the source stream is closed. Incident-record review remains independent." :
+      decided ? "The source stream is closed. The earlier simulated response is retained; any remaining gaps require human review." :
+        completedNonUrgent ? "The bounded script was acknowledged and the source stream is closed. Incident-record review remains independent." :
         canPropose ? "The source stream is closed. An explicit human dispatch decision is still required." :
         "The source stream is closed. Unresolved gaps remain visible for operator review.", "info", "live-call-v1")]
   };
@@ -342,7 +369,7 @@ export const closeLiveCall = (session: SimulationSession): SimulationSession => 
 
 export const reportLiveFailure = (session: SimulationSession, reason: string): SimulationSession => {
   if (session.workflowMode !== "live") throw new SimulationError("This is not a live synthetic call.");
-  if (session.dispatchApproved || session.callClosed) throw new SimulationError("The live call is closed; its decision cannot be reopened by a provider failure.");
+  if (session.callClosed) throw new SimulationError("The live call is closed; its decision cannot be reopened by a provider failure.");
   if (!reason.trim()) throw new SimulationError("A failure reason is required.");
   const failed: SimulationSession = {
     ...session, manualMode: true, status: "manual", warning: reason, updatedAt: new Date().toISOString(),
@@ -356,6 +383,7 @@ export const reassessLiveCall = (
   session: SimulationSession, role: string, note: string
 ): SimulationSession => {
   if (!["operator", "dispatcher", "supervisor"].includes(role)) throw new SimulationError("An authorized operational role must reassess the call.", 403);
+  if (session.assistanceMode === "shadow") throw new SimulationError("Synthetic shadow evaluation does not propose responses.", 403);
   if (session.workflowMode !== "live" || !session.callClosed) throw new SimulationError("End the live call before its final gap review.");
   if (!note.trim()) throw new SimulationError("A gap-review reason is required.");
   if (session.dispatchApproved || session.status === "completed") throw new SimulationError("A completed decision cannot be reopened through gap review.");
@@ -375,5 +403,55 @@ export const reassessLiveCall = (
     updatedAt: new Date().toISOString(), warning: undefined,
     audit: [...session.audit, event(role === "supervisor" ? "Supervisor" : role === "dispatcher" ? "Dispatcher" : "Operator",
       "Call gaps reassessed", note.trim(), "success", "human-gap-review-v1")]
+  };
+};
+
+export const addShadowReview = (
+  session: SimulationSession,
+  role: HumanRole,
+  input: ShadowReviewInput
+): SimulationSession => {
+  if (session.workflowMode !== "live" || session.assistanceMode !== "shadow" || !session.callClosed) {
+    throw new SimulationError("Close a synthetic shadow capture before reviewing its output.");
+  }
+  if (!["operator", "dispatcher", "supervisor", "quality", "language-specialist"].includes(role)) {
+    throw new SimulationError("A simulated evaluator role is required.", 403);
+  }
+  const referenceId = input.referenceId.trim();
+  const finding = input.finding.trim();
+  const note = input.note.trim();
+  if (!referenceId || !finding || !note) throw new SimulationError("A reference ID, finding and review note are required.");
+  const normalized = { ...input, referenceId, finding, note };
+  const existing = session.shadowReviews?.find(review => review.id === input.id);
+  if (existing) {
+    const { reviewedAt: _reviewedAt, reviewedBy, ...previous } = existing;
+    if (reviewedBy !== role || !isDeepStrictEqual(previous, normalized)) {
+      throw new SimulationError("A shadow review ID cannot be reused for a different assessment.", 409);
+    }
+    return session;
+  }
+  if (input.sourceLineId && !session.transcript.some(line => line.id === input.sourceLineId && line.source === "speech")) {
+    throw new SimulationError("Select an existing synthetic speech turn or leave it unlinked.");
+  }
+  if ((session.shadowReviews?.length ?? 0) >= 1000) throw new SimulationError("The synthetic shadow review limit has been reached.");
+  const previous = [...(session.shadowReviews ?? [])].reverse().find(review =>
+    review.referenceId.toLocaleLowerCase() === referenceId.toLocaleLowerCase() &&
+    review.area === input.area && review.finding.toLocaleLowerCase() === finding.toLocaleLowerCase());
+  if (previous && input.supersedesId !== previous.id) {
+    throw new SimulationError("This reference finding has already been reviewed. Correct the latest assessment explicitly.", 409);
+  }
+  if (!previous && input.supersedesId) {
+    throw new SimulationError("The shadow review being corrected does not match this reference finding.", 409);
+  }
+  const timestamp = new Date().toISOString();
+  const actor = role === "quality" ? "Quality Evaluator" : role === "language-specialist" ? "Language Specialist" :
+    role === "supervisor" ? "Supervisor" : role === "dispatcher" ? "Dispatcher" : "Operator";
+  return {
+    ...session,
+    updatedAt: timestamp,
+    shadowReviews: [...(session.shadowReviews ?? []), { ...normalized, reviewedBy: role, reviewedAt: timestamp }],
+    audit: [...session.audit, event(actor, "Synthetic shadow finding reviewed",
+      `${referenceId}; ${input.referenceLanguage}; ${input.area}: ${input.outcome}. ${finding}. ${note} Reviewer role ${role} is simulated, not authenticated.`,
+      "info", input.sourceLineId ?? referenceId)]
   };
 };

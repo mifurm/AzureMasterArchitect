@@ -35,6 +35,94 @@ describe("integrated call and decision API", () => {
     await request(app).post("/api/sessions")
       .send({ scenarioId: "fi-chest-pain", mode: "live" }).expect(400);
   });
+
+  it("isolates synthetic shadow capture from simulated dispatch, guidance and caller automation", async () => {
+    await request(app).post("/api/sessions")
+      .send({ scenarioId: "fi-chest-pain", mode: "scenario", assistanceMode: "shadow" }).expect(400);
+    await request(app).post("/api/sessions")
+      .send({ scenarioId: "fi-chest-pain", mode: "live", assistanceMode: "shadow" }).expect(400);
+    const created = await request(app).post("/api/sessions")
+      .send({ scenarioId: "fi-chest-pain", mode: "live", assistanceMode: "shadow", syntheticOnly: true }).expect(201);
+    const id = created.body.id as string;
+    expect(created.body).toMatchObject({ assistanceMode: "shadow", resources: [], locations: [], guidance: [] });
+    const first = input("Lost property.");
+    const captured = await request(app).post(`/api/sessions/${id}/transcript/live`).send(first).expect(200);
+    expect(captured.body.nonUrgent).toBeUndefined();
+    expect(captured.body.transcript).toHaveLength(1);
+    const finding = input("Chest pain. Address is Mannerheimintie 20 Helsinki.");
+    const next = await request(app).post(`/api/sessions/${id}/transcript/live`).send(finding).expect(200);
+    expect(next.body.facts.some((fact: { key: string }) => fact.key === "symptoms")).toBe(true);
+    expect(next.body).toMatchObject({ resources: [], locations: [], guidance: [], requiredCapabilities: [] });
+    expect(next.body.protocolEvidence).toBeUndefined();
+    expect(next.body.transcript.some((line: { source: string }) => line.source === "script")).toBe(false);
+    await request(app).post(`/api/sessions/${id}/dispatch/approve`)
+      .send({ unitId: "MED-214", role: "operator" }).expect(403);
+    await request(app).post(`/api/sessions/${id}/dispatch/reject`)
+      .send({ reason: "Synthetic response", role: "operator" }).expect(403);
+    await request(app).post(`/api/sessions/${id}/facts/symptoms/confirm`)
+      .send({ value: "Chest pain reported", role: "operator" }).expect(403);
+    await request(app).post(`/api/sessions/${id}/location/verify`)
+      .send({ candidateId: "candidate", role: "operator" }).expect(403);
+    await request(app).patch(`/api/sessions/${id}/record`)
+      .send({ changes: { summary: "Changed" }, role: "operator", expectedRevision: next.body.record.revision }).expect(403);
+    await request(app).post(`/api/sessions/${id}/record/approve`)
+      .send({ role: "operator", expectedRevision: next.body.record.revision, acknowledgedFields: [], note: "" }).expect(403);
+    await request(app).post(`/api/sessions/${id}/fallback`).send({ action: "interpreter" }).expect(403);
+    await request(app).post(`/api/sessions/${id}/manual`).send({ enabled: true }).expect(403);
+    await request(app).post(`/api/sessions/${id}/transcript/manual`).send({ text: "Synthetic manual edit." }).expect(403);
+    await request(app).get(`/api/sessions/${id}/fleet/MED-214/route`).expect(403);
+    const closed = await request(app).post(`/api/sessions/${id}/live/close`).expect(200);
+    expect(closed.body).toMatchObject({ status: "completed", callClosed: true, dispatchApproved: false });
+    expect(closed.body.gaps.some((gap: { status: string }) => gap.status === "open")).toBe(false);
+    await request(app).post(`/api/sessions/${id}/live/reassess`)
+      .send({ role: "operator", note: "No operational response." }).expect(403);
+    await expect(store.update(id, session => ({ ...session, assistanceMode: "demonstration" })))
+      .rejects.toThrow("mode cannot be changed");
+  });
+
+  it("stores source-linked reviewer assessments only after shadow capture, with idempotent retries", async () => {
+    const created = await request(app).post("/api/sessions")
+      .send({ scenarioId: "fi-chest-pain", mode: "live", assistanceMode: "shadow", syntheticOnly: true }).expect(201);
+    const id = created.body.id as string;
+    const speech = input("The synthetic patient has chest pain.");
+    await request(app).post(`/api/sessions/${id}/transcript/live`).send(speech).expect(200);
+    const review = {
+      id: randomUUID(), referenceId: "case-1:finding-1", referenceLanguage: "English",
+      sourceLineId: speech.id, area: "facts", finding: "Chest pain",
+      outcome: "omitted", note: "The reference finding was not present in the synthetic output.", role: "quality"
+    };
+    await request(app).post(`/api/sessions/${id}/shadow/reviews`).send(review).expect(400);
+    await request(app).post(`/api/sessions/${id}/live/close`).expect(200);
+    await request(app).post(`/api/sessions/${id}/shadow/reviews`)
+      .send({ ...review, sourceLineId: "not-a-source" }).expect(400);
+    const saved = await request(app).post(`/api/sessions/${id}/shadow/reviews`).send(review).expect(200);
+    expect(saved.body.shadowReviews).toHaveLength(1);
+    expect(saved.body.shadowReviews[0]).toMatchObject({
+      sourceLineId: speech.id, area: "facts", outcome: "omitted", reviewedBy: "quality"
+    });
+    expect(saved.body.audit.at(-1)).toMatchObject({ action: "Synthetic shadow finding reviewed", evidence: speech.id });
+    const retry = await request(app).post(`/api/sessions/${id}/shadow/reviews`).send(review).expect(200);
+    expect(retry.body.shadowReviews).toHaveLength(1);
+    await request(app).post(`/api/sessions/${id}/shadow/reviews`)
+      .send({ ...review, outcome: "match" }).expect(409);
+    await request(app).post(`/api/sessions/${id}/shadow/reviews`)
+      .send({ ...review, id: randomUUID() }).expect(409);
+    const corrected = await request(app).post(`/api/sessions/${id}/shadow/reviews`)
+      .send({ ...review, id: randomUUID(), supersedesId: review.id, outcome: "match",
+        note: "The linked synthetic output contains the finding." }).expect(200);
+    expect(corrected.body.shadowReviews).toHaveLength(2);
+    await request(app).post(`/api/sessions/${id}/shadow/reviews`)
+      .send({ ...review, id: randomUUID(), supersedesId: review.id }).expect(409);
+    const missing = await request(app).post(`/api/sessions/${id}/shadow/reviews`)
+      .send({ id: randomUUID(), referenceId: "case-1:unrecognized", referenceLanguage: "Finnish",
+        area: "transcript", finding: "Synthetic breathing difficulty", outcome: "omitted",
+        note: "No recognized source turn was produced.", role: "quality" }).expect(200);
+    expect(missing.body.shadowReviews.at(-1)).not.toHaveProperty("sourceLineId");
+    await expect(store.update(id, session => ({ ...session, shadowReviews: [] })))
+      .rejects.toThrow("Existing shadow reviews cannot be changed");
+    const exported = await request(app).get(`/api/sessions/${id}/export`).expect(200);
+    expect(exported.body.session.shadowReviews).toHaveLength(3);
+  });
   it("preserves target-language provenance and rejects a stale critical-fact review", async () => {
     const id = await create("live");
     const first = { ...input("I have chest pain."), translated: "Minulla on rintakipua.",
@@ -184,6 +272,96 @@ describe("integrated call and decision API", () => {
     await request(app).post(`/api/sessions/${id}/dispatch/approve`)
       .send({ unitId: "MED-214", role: "operator" }).expect(200);
     await request(app).post(`/api/sessions/${id}/transcript/live`).send(input("Late speech.")).expect(400);
+  });
+
+  it("allows an early simulated decision, retains later evidence, and requires a current human review", async () => {
+    const id = await create("live");
+    const first = input("Chest pain. Address is Mannerheimintie 20 Helsinki.");
+    const turn = await request(app).post(`/api/sessions/${id}/transcript/live`).send(first).expect(200);
+    await request(app).post(`/api/sessions/${id}/dispatch/approve`)
+      .send({ unitId: "MED-214", role: "operator" }).expect(400);
+    await request(app).post(`/api/sessions/${id}/facts/symptoms/confirm`)
+      .send({ value: "Chest pain reported", role: "operator" }).expect(200);
+    await request(app).post(`/api/sessions/${id}/dispatch/approve`)
+      .send({ unitId: "MED-214", role: "operator" }).expect(400);
+    const verified = await request(app).post(`/api/sessions/${id}/location/verify`)
+      .send({ candidateId: turn.body.locations[0].id, role: "operator" }).expect(200);
+    const staleAuditId = verified.body.audit.at(-1).id;
+    const changed = await request(app).post(`/api/sessions/${id}/transcript/live`)
+      .send(input("Synthetic status remains unchanged.")).expect(200);
+    await request(app).post(`/api/sessions/${id}/dispatch/approve`)
+      .send({ unitId: "MED-214", role: "operator" }).expect(409);
+    await request(app).post(`/api/sessions/${id}/dispatch/approve`)
+      .send({ unitId: "MED-214", role: "operator", expectedAuditId: staleAuditId }).expect(409);
+    await request(app).post(`/api/sessions/${id}/dispatch/reject`)
+      .send({ reason: "Synthetic alternative plan.", role: "operator", expectedAuditId: staleAuditId }).expect(409);
+    const approved = await request(app).post(`/api/sessions/${id}/dispatch/approve`)
+      .send({ unitId: "MED-214", role: "operator", expectedAuditId: changed.body.audit.at(-1).id }).expect(200);
+    expect(approved.body).toMatchObject({ callClosed: false, dispatchApproved: true, status: "active" });
+    expect(approved.body.record.status).toBe("draft");
+    await request(app).post(`/api/sessions/${id}/dispatch/approve`)
+      .send({ unitId: "MED-214", role: "operator" }).expect(400);
+
+    const update = input("The synthetic patient is now unconscious.");
+    const continued = await request(app).post(`/api/sessions/${id}/transcript/live`).send(update).expect(200);
+    expect(continued.body.transcript.at(-1).id).toBe(update.id);
+    expect(continued.body.record.response).toContain("MED-214");
+    expect(continued.body.gaps).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: "dispatch:review", status: "open", sourceLineIds: [update.id] })
+    ]));
+    const later = input("Another synthetic update.");
+    await request(app).post(`/api/sessions/${id}/transcript/live`).send(later).expect(200);
+    await request(app).post(`/api/sessions/${id}/dispatch/review-updates`)
+      .send({ role: "operator", note: "Reviewed response.", expectedSourceLineId: update.id }).expect(409);
+    await request(app).post(`/api/sessions/${id}/dispatch/review-updates`)
+      .send({ role: "quality", note: "Reviewed response.", expectedSourceLineId: later.id }).expect(403);
+    const responseReview = { role: "operator", note: "Reviewed the synthetic response against both updates.", expectedSourceLineId: later.id };
+    const reviewed = await request(app).post(`/api/sessions/${id}/dispatch/review-updates`)
+      .send(responseReview).expect(200);
+    expect(reviewed.body.gaps.find((gap: { id: string }) => gap.id === "dispatch:review")).toMatchObject({
+      status: "resolved", sourceLineIds: [update.id, later.id]
+    });
+    const retry = await request(app).post(`/api/sessions/${id}/dispatch/review-updates`)
+      .send(responseReview).expect(200);
+    expect(retry.body.audit).toHaveLength(reviewed.body.audit.length);
+    await request(app).post(`/api/sessions/${id}/dispatch/review-updates`)
+      .send({ ...responseReview, note: "A different review." }).expect(409);
+    const edited = await request(app).patch(`/api/sessions/${id}/record`).send({
+      role: "operator", expectedRevision: reviewed.body.record.revision,
+      changes: { summary: "Human-updated synthetic summary." }
+    }).expect(200);
+    const editEvent = edited.body.audit.findLast((event: { action: string }) => event.action === "Incident record field updated");
+    expect(edited.body.gaps.find((gap: { id: string }) => gap.id === "dispatch:review")).toMatchObject({
+      status: "open", sourceLineIds: [editEvent.id]
+    });
+    await request(app).post(`/api/sessions/${id}/dispatch/review-updates`)
+      .send({ role: "operator", note: "The earlier review is stale.", expectedSourceLineId: later.id }).expect(409);
+    await request(app).post(`/api/sessions/${id}/dispatch/review-updates`)
+      .send({ role: "operator", note: "Reviewed the edited synthetic record.", expectedSourceLineId: editEvent.id }).expect(200);
+    const closed = await request(app).post(`/api/sessions/${id}/live/close`).expect(200);
+    expect(closed.body).toMatchObject({ callClosed: true, dispatchApproved: true, status: "manual" });
+    expect(closed.body.gaps.find((gap: { id: string }) => gap.id === "fact:condition").status).toBe("open");
+    await request(app).post(`/api/sessions/${id}/transcript/live`).send(input("Late speech.")).expect(400);
+  });
+
+  it("records provider failure after an early simulated decision without erasing that decision", async () => {
+    const id = await create("live");
+    const turn = await request(app).post(`/api/sessions/${id}/transcript/live`)
+      .send(input("Chest pain. Address is Mannerheimintie 20 Helsinki.")).expect(200);
+    await request(app).post(`/api/sessions/${id}/facts/symptoms/confirm`)
+      .send({ value: "Chest pain reported", role: "operator" }).expect(200);
+    const verified = await request(app).post(`/api/sessions/${id}/location/verify`)
+      .send({ candidateId: turn.body.locations[0].id, role: "operator" }).expect(200);
+    await request(app).post(`/api/sessions/${id}/dispatch/approve`)
+      .send({ unitId: "MED-214", role: "operator", expectedAuditId: verified.body.audit.at(-1).id }).expect(200);
+    const failed = await request(app).post(`/api/sessions/${id}/live/failure`)
+      .send({ reason: "Synthetic speech provider unavailable." }).expect(200);
+    expect(failed.body).toMatchObject({ dispatchApproved: true, manualMode: true, callClosed: false });
+    expect(failed.body.gaps).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: "provider", status: "open" })
+    ]));
+    const closed = await request(app).post(`/api/sessions/${id}/live/close`).expect(200);
+    expect(closed.body).toMatchObject({ dispatchApproved: true, status: "manual", callClosed: true });
   });
 
   it("gates optional recording and exports/downloads source-linked synthetic bytes", async () => {

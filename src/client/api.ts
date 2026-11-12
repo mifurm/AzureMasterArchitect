@@ -10,6 +10,7 @@ import type {
   Scenario,
   SpeechTokenResponse,
   SessionSummary,
+  ShadowReviewInput,
   SimulationSession
 } from "../shared/types";
 import type { FleetConfiguration, FleetRoute } from "../shared/fleet";
@@ -51,10 +52,14 @@ export const api = {
     request<SessionSummary[]>(`/api/sessions?limit=${limit}&offset=${offset}`),
   session: (id: string) =>
     request<SimulationSession>(`/api/sessions/${encodeURIComponent(id)}`),
-  createSession: (scenarioId: string, mode: "scenario" | "live" = "scenario") =>
+  createSession: (
+    scenarioId: string,
+    mode: "scenario" | "live" = "scenario",
+    assistanceMode: "demonstration" | "shadow" = "demonstration"
+  ) =>
     request<SimulationSession>("/api/sessions", {
       method: "POST",
-      body: JSON.stringify({ scenarioId, mode, ...(mode === "live" ? { syntheticOnly: true } : {}) })
+      body: JSON.stringify({ scenarioId, mode, ...(mode === "live" ? { syntheticOnly: true, assistanceMode } : {}) })
     }),
   advance: (sessionId: string) =>
     request<SimulationSession>(`/api/sessions/${sessionId}/advance`, {
@@ -78,22 +83,26 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ action })
     }),
-  approveDispatch: (sessionId: string, unitId: string, role: HumanRole, overrideReason?: string) =>
+  approveDispatch: (sessionId: string, unitId: string, role: HumanRole, overrideReason?: string, expectedAuditId?: string) =>
     request<SimulationSession>(
       `/api/sessions/${sessionId}/dispatch/approve`,
       {
         method: "POST",
-        body: JSON.stringify({ unitId, role, overrideReason })
+        body: JSON.stringify({ unitId, role, overrideReason, expectedAuditId })
       }
     ),
-  rejectDispatch: (sessionId: string, reason: string, role: HumanRole) =>
+  rejectDispatch: (sessionId: string, reason: string, role: HumanRole, expectedAuditId?: string) =>
     request<SimulationSession>(
       `/api/sessions/${sessionId}/dispatch/reject`,
       {
         method: "POST",
-        body: JSON.stringify({ reason, role })
+        body: JSON.stringify({ reason, role, expectedAuditId })
       }
     ),
+  reviewDispatchUpdates: (sessionId: string, role: HumanRole, note: string, expectedSourceLineId: string) =>
+    request<SimulationSession>(`/api/sessions/${sessionId}/dispatch/review-updates`, {
+      method: "POST", body: JSON.stringify({ role, note, expectedSourceLineId })
+    }),
   approveRecord: (sessionId: string, review: RecordReview) =>
     request<SimulationSession>(`/api/sessions/${sessionId}/record/approve`, {
       method: "POST",
@@ -120,6 +129,10 @@ export const api = {
   reassessLiveCall: (sessionId: string, role: HumanRole, note: string) =>
     request<SimulationSession>(`/api/sessions/${sessionId}/live/reassess`, {
       method: "POST", body: JSON.stringify({ role, note })
+    }),
+  addShadowReview: (sessionId: string, role: HumanRole, review: ShadowReviewInput) =>
+    request<SimulationSession>(`/api/sessions/${sessionId}/shadow/reviews`, {
+      method: "POST", body: JSON.stringify({ ...review, role })
     }),
   reportLiveFailure: (sessionId: string, reason: string) =>
     request<SimulationSession>(`/api/sessions/${sessionId}/live/failure`, {

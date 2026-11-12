@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SimulationSession } from "../shared/types";
 import { api } from "./api";
-import { readPendingTurns, queuePendingTurn } from "./call-outbox";
+import { clearPendingTurns, readPendingTurns, queuePendingTurn } from "./call-outbox";
 import { ContinuousSpeech } from "./ContinuousSpeech";
 import { I18nProvider } from "./i18n";
 
@@ -81,6 +81,7 @@ function unloadWouldWarn() {
 
 beforeEach(() => {
   localStorage.clear();
+  clearPendingTurns(session.id, "memory");
   sdk.instances.length = 0;
   getUserMedia.mockResolvedValue(stream);
   Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia } });
@@ -101,6 +102,35 @@ afterEach(async () => {
 });
 
 describe("continuous session speech", () => {
+  it("creates a synthetic shadow capture only when explicitly selected", async () => {
+    onStart.mockResolvedValue({ ...session, assistanceMode: "shadow" });
+    render(<I18nProvider><ContinuousSpeech onStart={onStart}
+      onSessionChange={onSessionChange} onListeningChange={onListeningChange} /></I18nProvider>);
+    fireEvent.change(screen.getByLabelText("Capture mode"), { target: { value: "shadow" } });
+    expect(screen.getByText(/Shadow capture is synthetic only/)).toBeInTheDocument();
+    await start();
+    expect(onStart).toHaveBeenCalledWith("shadow");
+    expect(screen.getByLabelText("Capture mode")).toBeDisabled();
+  });
+
+  it("keeps failed shadow turns out of persistent browser storage", async () => {
+    const shadow = { ...session, assistanceMode: "shadow" as const };
+    mount(shadow);
+    const recognizer = await start();
+    vi.mocked(api.appendLiveTurn).mockRejectedValueOnce(new Error("synthetic connection unavailable"));
+    act(() => recognizer.recognized?.(null, result("shadow-turn", "Synthetic statement", "Synthetic translation", 0.9)));
+    expect(await screen.findByRole("alert")).toHaveTextContent("synthetic connection unavailable");
+    expect(readPendingTurns(session.id, "memory")).toHaveLength(1);
+    expect(localStorage.getItem(`northstar:call-outbox:v1:${session.id}`)).toBeNull();
+    expect(screen.getByText(/Unsaved shadow transcript turns stay in page memory/)).toBeInTheDocument();
+    vi.mocked(api.appendLiveTurn).mockResolvedValue(shadow);
+    vi.mocked(api.recordLatency).mockResolvedValue(shadow);
+    fireEvent.click(screen.getByRole("button", { name: "Retry pending evidence" }));
+    await waitFor(() => expect(readPendingTurns(session.id, "memory")).toHaveLength(0));
+    expect(vi.mocked(api.appendLiveTurn).mock.calls[1][1]).toEqual(vi.mocked(api.appendLiveTurn).mock.calls[0][1]);
+    expect(localStorage.getItem(`northstar:call-outbox:v1:${session.id}`)).toBeNull();
+  });
+
   it("requires synthetic consent and persists two translated finals separately from provisional text", async () => {
     mount();
     expect(screen.getByRole("button", { name: "Start continuous microphone" })).toBeDisabled();

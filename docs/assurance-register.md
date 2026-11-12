@@ -4,11 +4,14 @@
 
 | Control | Implementation | Test evidence | Status |
 |---|---|---|---|
-| Human dispatch authority | Operator or supervisor role, verified location, eligible unit, explicit approval | Domain and API dispatch tests | Implemented |
+| Human simulated response | Client-supplied operator/dispatcher/supervisor role value, verified location, eligible unit, explicit approval; an open synthetic capture can continue after approval. Open-call decisions require the latest observed audit-event ID | Domain, API and workspace decision/stale-refresh tests | POC only; roles are not authenticated and no unit is alerted |
+| Later response evidence | New speech, fact/location changes, manual notes or record edits after approval open a response-review gap; a stale source acknowledgement fails and an identical retry is idempotent | Live API and review-panel tests | Implemented for synthetic decisions; no real response reassignment |
+| Synthetic shadow isolation | Immutable session mode suppresses caller automation, resource proposals, protocol guidance and decision/edit endpoints | Live API and workspace isolation tests | POC evaluator can see outputs; not blinded or connected to ERICA |
+| Shadow evidence review | Synthetic reference ID/language, optional recognized turn, finding and outcome; append-only corrections and idempotent retries | API and review-panel tests, including unrecognized turns | Counts cover selected findings only; reviewer identity, reference completeness and correctness are unverified |
 | Non-urgent containment | Exact language-specific original/translation matches; earlier unclassified content blocks entry; out-of-script content and failures invalidate the automatic disposition and restore review gaps | Scenario, live-domain and durable API regression tests | Implemented for bounded synthetic scripts; clinical safety validation absent |
 | Manual fallback | Assistance can be paused without losing the transcript or call state | Manual-mode domain test | Implemented |
 | Prompt authority isolation | Caller speech is data and cannot alter policy | Prompt-injection scenario | Implemented |
-| Location certainty | No recommendation or approval without verified location | Ambiguous-location test | Implemented |
+| Location certainty | Simulated approval requires a verified location; synthetic candidate units may still be displayed | Ambiguous-location test | POC only |
 | Resource eligibility | Capability and availability exclusions are enforced in both ranking and server approval; alternatives require a reason | Domain and integrated API safety tests | Implemented for synthetic resources |
 | Grounding | Owner-supplied versioned catalog, confirmed-fact selection, citations, conflict suppression; no approved corpus shipped | Catalog, source linkage, conflict and startup tests | Mechanism implemented; clinical approval blocked |
 | Uncertainty | Confidence and conflict states are visible | Noisy-audio and correction scenarios | Implemented |
@@ -17,13 +20,14 @@
 | Measured fallback | Actual processing samples and optional configured budget; provider/outbox failures preserve evidence and explicit manual review | Live pipeline, continuous capture, outbox, and API tests | Implemented locally; approved budgets/load evidence absent |
 | Recording linkage | Opt-in synthetic chunks link to source turns; incomplete recordings remain explicit | Storage durability, ownership, retry, audio/export, and capture tests | POC only; immutable/access-controlled retention absent |
 | Synthetic-only boundary | Live creation requires explicit synthetic-only declaration; other configured data modes fail startup | API consent and startup rejection tests | Runtime guard, not proof of lawful use |
+| Demo ingress | Server defaults to loopback; Container App ingress defaults to environment-internal with public demo ingress opt-in | Bicep compile and local startup checks | No client authentication; public network settings remain on supporting services; not a private-network design |
 
 ## Privacy and data protection
 
 - The POC uses synthetic names, phone numbers, locations, incidents, and response units.
 - No real emergency-call audio or personal data is required.
 - Azure Speech receives optional synthetic microphone content. Continuous-call final transcripts/translations are saved with the call; the separate one-phrase test is not. Synthetic recording is disabled by default and requires server enablement plus separate consent.
-- Optional recording bytes are held in PostgreSQL; pending audio is memory-only and can be lost on reload. Plaintext browser transcript outboxes/operator-note drafts are bounded continuity aids, not encrypted offline evidence.
+- Optional recording bytes are held in PostgreSQL; pending audio is memory-only and can be lost on reload. Demonstration-mode transcript outboxes/operator-note drafts use plaintext browser storage. Pending shadow transcript turns are memory-only and are lost on reload; saved sessions/reviews remain on the server. These are not encrypted offline evidence or operational continuity.
 - Scenario transcripts, manual notes, incident records, decisions, and audit events are persisted. Saved history/export has no enterprise identity or per-user isolation; never enter real caller data.
 - Synthetic sessions have no automatic expiry; explicit API deletion removes the session and its events. A statutory retention/hold/deletion policy is not yet implemented.
 - The application must remain in synthetic-only mode until separate legal, privacy, and security approval.
@@ -34,7 +38,7 @@
 | Threat | POC control | Remaining pilot work |
 |---|---|---|
 | Caller prompt injection | No caller-controlled tool authority; server policy gates | Model red teaming with real provider adapters |
-| Unauthorized dispatch | Server-side role and prerequisite checks; no live endpoint | Workforce identity, privileged access monitoring |
+| Unauthorized dispatch | Server-side checks of client-supplied simulated roles and prerequisites; no live endpoint | Authenticated workforce identity, authorization, privileged access monitoring |
 | Sensitive-data leakage | Synthetic-only dataset | Private endpoints, DLP, retention, provider terms |
 | Tampered recommendations | Version/evidence fields, transactional snapshots and append-only application checks | Signed evidence, database-level privilege separation and immutable storage |
 | Replay or forged approval | Server-owned sessions | Strong identity, anti-replay tokens, durable event IDs |
@@ -55,5 +59,12 @@ The POC is an evidence-building system, not a conformity claim. Before operation
 | Production | Not enabled. Requires applicable conformity/operational approvals, sustained monitoring/change control and independently verified security/resilience/evidence controls. Human statutory/clinical responsibility and dispatch authority remain non-negotiable. |
 
 No approved clinical corpus, latency/fairness policy, representative operator study, authoritative location/resource integration, enterprise operator identity, statutory retention decision, independent security sign-off, conformity assessment, or centre-local resilience approval was supplied for the implementation loop. Synthetic POC work may be verified; these external obligations cannot be replaced by passing unit tests or self-declared catalog metadata.
+
+The future sidecar must not control or block call answering, routing, alerting or
+closure. The synthetic capture in this repository waits for pending evidence before
+its own closure and has no independent operational telephony/failover path.
+Shadow review counts are not a validated performance denominator or a real-world
+pilot. See the [implementation report](./implementation-evidence.md#finnish-112-alignment-report)
+for the staged approach and source material.
 
 The runtime does not offer an operational mode. The existing synthetic Azure demo is not authorization for real emergency data, and the current implementation batch must be reviewed/published/deployed separately before its presence in Azure is claimed.

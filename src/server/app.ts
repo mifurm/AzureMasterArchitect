@@ -7,7 +7,7 @@ import type {
   HealthResponse,
   SpeechTokenResponse
 } from "../shared/types.js";
-import { getScenario, scenarios } from "./data/scenarios.js";
+import { evaluationScenarios, getScenario, scenarios } from "./data/scenarios.js";
 import { executiveReport } from "./data/reporting.js";
 import { evaluateScenarios } from "./domain/evaluation.js";
 import type { SessionStore } from "./data/session-store.js";
@@ -21,11 +21,12 @@ import {
   createSession,
   rejectDispatch,
   recordFallbackAction,
+  reviewDispatchUpdates,
   setManualMode,
   updateRecord,
   verifyLocation
 } from "./domain/simulation.js";
-import { beginLiveCall, closeLiveCall, ingestLiveTurn, reassessLiveCall, reportLiveFailure } from "./domain/live-call.js";
+import { addShadowReview, beginLiveCall, closeLiveCall, ingestLiveTurn, reassessLiveCall, reportLiveFailure } from "./domain/live-call.js";
 import { applyProtocolCatalog, loadProtocolCatalog } from "./domain/protocols.js";
 import { createMapsService, loadFleetConfiguration } from "./maps.js";
 import { loadFabricConfiguration } from "./fabric.js";
@@ -34,15 +35,20 @@ import { fleetForResources, verifiedDestination } from "../shared/fleet.js";
 const createSessionSchema = z.object({
   scenarioId: z.string().min(1),
   mode: z.enum(["scenario", "live"]).default("scenario"),
-  syntheticOnly: z.literal(true).optional()
+  syntheticOnly: z.literal(true).optional(),
+  assistanceMode: z.enum(["demonstration", "shadow"]).optional()
 }).refine(input => input.mode !== "live" || input.syntheticOnly === true, {
   message: "Live microphone calls require explicit synthetic-only consent.",
   path: ["syntheticOnly"]
+}).refine(input => input.mode === "live" || input.assistanceMode === undefined, {
+  message: "An assistance mode can only be selected for a live synthetic capture.",
+  path: ["assistanceMode"]
 });
 
 const dispatchSchema = z.object({
   unitId: z.string().min(1),
   overrideReason: z.string().trim().min(1).max(500).optional(),
+  expectedAuditId: z.string().min(1).max(200).optional(),
   role: z.enum([
     "caller",
     "operator",
@@ -61,7 +67,8 @@ const dispatchSchema = z.object({
 
 const rejectSchema = z.object({
   reason: z.string().trim().min(1).max(500),
-  role: dispatchSchema.shape.role
+  role: dispatchSchema.shape.role,
+  expectedAuditId: dispatchSchema.shape.expectedAuditId
 });
 
 const recordFields = z.object({
@@ -166,6 +173,7 @@ export const createApp = (sessions: SessionStore) => {
 
   app.get("/api/sessions/:id/fleet/:unitId/route", async (request, response) => {
     const session = await sessions.get(request.params.id);
+    if (session.assistanceMode === "shadow") throw new SimulationError("Synthetic shadow evaluation has no response routes.", 403);
     const vehicle = fleetForResources(session.resources).find(unit => unit.id === request.params.unitId);
     if (!vehicle) throw new SimulationError("Fleet vehicle not found.", 404);
     if (vehicle.status !== "available") throw new SimulationError("This vehicle is unavailable for a route preview.", 409);
@@ -259,12 +267,12 @@ export const createApp = (sessions: SessionStore) => {
   });
 
   app.post("/api/sessions", async (request, response) => {
-    const { scenarioId, mode } = createSessionSchema.parse(request.body);
+    const { scenarioId, mode, assistanceMode } = createSessionSchema.parse(request.body);
     const scenario = getScenario(scenarioId);
     if (!scenario) {
       throw new SimulationError("Scenario not found.", 404);
     }
-    response.status(201).json(await sessions.create(mode === "live" ? beginLiveCall(scenario) : createSession(scenario)));
+    response.status(201).json(await sessions.create(mode === "live" ? beginLiveCall(scenario, assistanceMode) : createSession(scenario)));
   });
 
   app.get("/api/sessions", async (request, response) => {
@@ -343,6 +351,22 @@ export const createApp = (sessions: SessionStore) => {
     response.json(await sessions.update(request.params.id, session => reassessLiveCall(session, role, note)));
   });
 
+  app.post("/api/sessions/:id/shadow/reviews", async (request, response) => {
+    const { role, ...review } = z.object({
+      id: z.string().uuid(),
+      referenceId: z.string().trim().min(1).max(200),
+      referenceLanguage: z.enum(["Finnish", "Swedish", "English", "Russian", "Arabic", "Sámi", "Unsupported"]),
+      sourceLineId: z.string().min(1).max(200).optional(),
+      area: z.enum(["transcript", "translation", "facts", "draft"]),
+      finding: z.string().trim().min(1).max(200),
+      outcome: z.enum(["match", "omitted", "meaning-changed", "uncertain"]),
+      note: z.string().trim().min(1).max(2000),
+      supersedesId: z.string().uuid().optional(),
+      role: z.enum(["operator", "dispatcher", "supervisor", "quality", "language-specialist"])
+    }).strict().parse(request.body);
+    response.json(await sessions.update(request.params.id, session => addShadowReview(session, role, review)));
+  });
+
   app.post("/api/sessions/:id/latency", async (request, response) => {
     const { id, durationMs } = z.object({
       id: z.string().uuid(), durationMs: z.number().min(0).max(3_600_000)
@@ -388,15 +412,25 @@ export const createApp = (sessions: SessionStore) => {
   });
 
   app.post("/api/sessions/:id/dispatch/approve", async (request, response) => {
-    const { unitId, role, overrideReason } = dispatchSchema.parse(request.body);
+    const { unitId, role, overrideReason, expectedAuditId } = dispatchSchema.parse(request.body);
     response.json(await sessions.update(request.params.id, (session) =>
-      approveDispatch(session, role, unitId, overrideReason)));
+      approveDispatch(session, role, unitId, overrideReason, expectedAuditId)));
   });
 
   app.post("/api/sessions/:id/dispatch/reject", async (request, response) => {
-    const { reason, role } = rejectSchema.parse(request.body);
+    const { reason, role, expectedAuditId } = rejectSchema.parse(request.body);
     response.json(await sessions.update(request.params.id, (session) =>
-      rejectDispatch(session, reason, role)));
+      rejectDispatch(session, reason, role, expectedAuditId)));
+  });
+
+  app.post("/api/sessions/:id/dispatch/review-updates", async (request, response) => {
+    const { role, note, expectedSourceLineId } = z.object({
+      role: dispatchSchema.shape.role,
+      note: z.string().trim().min(1).max(2000),
+      expectedSourceLineId: z.string().min(1).max(200)
+    }).parse(request.body);
+    response.json(await sessions.update(request.params.id, session =>
+      reviewDispatchUpdates(session, role, note, expectedSourceLineId)));
   });
 
   app.post("/api/sessions/:id/record/approve", async (request, response) => {
@@ -446,7 +480,7 @@ export const createApp = (sessions: SessionStore) => {
   });
 
   app.get("/api/evaluation", (_request, response) => {
-    response.json(evaluateScenarios(scenarios));
+    response.json(evaluateScenarios(evaluationScenarios));
   });
 
   app.get("/api/reporting/executive", (_request, response) => {

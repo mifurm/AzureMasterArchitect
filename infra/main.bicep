@@ -15,6 +15,14 @@ param namePrefix string = 'northstar112'
 @description('Application image published by Azure Developer CLI. Leave empty to provision with the public bootstrap image.')
 param containerImage string = ''
 
+@description('Set to true to expose the unauthenticated synthetic demo through the environment ingress. Empty or false limits app ingress to this Container Apps environment.')
+@allowed([
+  ''
+  'false'
+  'true'
+])
+param publicDemoIngress string = ''
+
 @description('Minimum number of warm POC replicas.')
 @minValue(0)
 @maxValue(3)
@@ -226,7 +234,7 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
         }
       ]
       ingress: {
-        external: true
+        external: publicDemoIngress == 'true'
         targetPort: containerPort
         transport: 'auto'
         allowInsecure: false

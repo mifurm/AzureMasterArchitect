@@ -2,14 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import type * as SpeechSdk from "microsoft-cognitiveservices-speech-sdk";
 import type { LiveTranscriptInput, SimulationSession } from "../shared/types";
 import { api } from "./api";
-import { queuePendingTurn, readPendingTurns, removePendingTurn } from "./call-outbox";
+import { queuePendingTurn, readPendingTurns, removePendingTurn, type OutboxStorage } from "./call-outbox";
 import { useI18n } from "./i18n";
 import { createSpeechConfig } from "./speech-config";
 
 export interface ContinuousSpeechProps {
   disabled?: boolean;
   session?: SimulationSession;
-  onStart: () => Promise<SimulationSession>;
+  onStart: (assistanceMode: "demonstration" | "shadow") => Promise<SimulationSession>;
   onSessionChange: (session: SimulationSession) => void;
   onListeningChange: (active: boolean) => void;
 }
@@ -38,6 +38,7 @@ type AudioUpload = {
 };
 type Capture = {
   sessionId?: string;
+  assistanceMode?: "demonstration" | "shadow";
   ready?: Promise<void>;
   finish?: Promise<void>;
   recognizer?: Recognizer;
@@ -71,6 +72,7 @@ export function ContinuousSpeech(props: ContinuousSpeechProps) {
   const speaker = useRef<"Caller" | "Operator">("Caller");
   const [source, setSource] = useState<LanguageCode>("fi");
   const [working, setWorking] = useState<LanguageCode>("en");
+  const [assistanceMode, setAssistanceMode] = useState<"demonstration" | "shadow">("demonstration");
   const [consent, setConsent] = useState(false);
   const [record, setRecord] = useState(false);
   const [phase, setPhase] = useState<"idle" | "starting" | "listening" | "stopping" | "stopped">("idle");
@@ -91,8 +93,13 @@ export function ContinuousSpeech(props: ContinuousSpeechProps) {
     console.error("Live speech:", value);
     if (mounted.current) setError(message(value));
   };
+  const outboxMode = (id: string): OutboxStorage => {
+    const mode = capture.current?.sessionId === id ? capture.current.assistanceMode :
+      callbacks.current.session?.id === id ? callbacks.current.session.assistanceMode : undefined;
+    return mode === "shadow" ? "memory" : "persistent";
+  };
   const countPending = (id: string) => {
-    const count = readPendingTurns(id).length + unsaved.current.size;
+    const count = readPendingTurns(id, outboxMode(id)).length + unsaved.current.size;
     if (mounted.current) setPending(count);
     return count;
   };
@@ -106,16 +113,16 @@ export function ContinuousSpeech(props: ContinuousSpeechProps) {
     sendFlight.current = Promise.resolve().then(async () => {
       try {
         for (const input of unsaved.current.values()) {
-          queuePendingTurn(id, input);
+          queuePendingTurn(id, input, outboxMode(id));
           unsaved.current.delete(input.id);
         }
         while (!blocked.current) {
-          const input = readPendingTurns(id)[0];
+          const input = readPendingTurns(id, outboxMode(id))[0];
           if (!input) break;
           const start = performance.now();
           const next = await api.appendLiveTurn(id, input);
           const durationMs = Math.max(0, performance.now() - start);
-          removePendingTurn(id, input.id);
+          removePendingTurn(id, input.id, outboxMode(id));
           apply(next);
           countPending(id);
           try {
@@ -239,7 +246,7 @@ export function ContinuousSpeech(props: ContinuousSpeechProps) {
     }
     // Reloaded calls have no microphone resources, but still use the same evidence/closure gate.
     const current: Capture = {
-      sessionId: active.id, stopping: true, stopped: true, endRequested: true, closed: false,
+      sessionId: active.id, assistanceMode: active.assistanceMode, stopping: true, stopped: true, endRequested: true, closed: false,
       offsetBasis: 0, seen: new Set(),
       ...(upload.current?.sessionId === active.id ? { upload: upload.current } : {})
     };
@@ -253,7 +260,7 @@ export function ContinuousSpeech(props: ContinuousSpeechProps) {
     try {
       if (capture.current || unsaved.current.size || sendFlight.current ||
           (upload.current && !upload.current.completed) ||
-          (props.session && readPendingTurns(props.session.id).length)) {
+          (props.session && readPendingTurns(props.session.id, outboxMode(props.session.id)).length)) {
         throw new Error(tr("Finish the previous capture and retry its pending evidence before starting another."));
       }
     } catch (caught) { notify(caught); return; }
@@ -272,10 +279,11 @@ export function ContinuousSpeech(props: ContinuousSpeechProps) {
       try {
         const active = props.session?.workflowMode === "live" && !props.session.callClosed &&
           !closedSessions.current.has(props.session.id)
-          ? props.session : await callbacks.current.onStart();
+          ? props.session : await callbacks.current.onStart(assistanceMode);
         current.sessionId = active.id;
+        current.assistanceMode = active.assistanceMode;
         if (active.workflowMode !== "live" || active.callClosed) throw new Error(tr("An open live call is required."));
-        if (readPendingTurns(active.id).length) {
+        if (readPendingTurns(active.id, outboxMode(active.id)).length) {
           throw new Error(tr("Finish the previous capture and retry its pending evidence before starting another."));
         }
         current.offsetBasis = active.transcript.reduce((lastEnd, turn) => {
@@ -378,7 +386,7 @@ export function ContinuousSpeech(props: ContinuousSpeechProps) {
             if (!confidenceSupplied) setWarning(tr("No provider confidence supplied: manual verification required."));
           }
           try {
-            queuePendingTurn(active.id, input);
+            queuePendingTurn(active.id, input, outboxMode(active.id));
             countPending(active.id);
             void drain(active.id);
           } catch (caught) {
@@ -415,7 +423,7 @@ export function ContinuousSpeech(props: ContinuousSpeechProps) {
         Boolean(upload.current && !upload.current.completed);
       const id = callbacks.current.session?.id;
       if (!outstanding && id) {
-        try { outstanding = readPendingTurns(id).length > 0; }
+        try { outstanding = readPendingTurns(id, outboxMode(id)).length > 0; }
         catch { outstanding = true; }
       }
       if (!outstanding) return;
@@ -452,6 +460,20 @@ export function ContinuousSpeech(props: ContinuousSpeechProps) {
       <h3>{tr("Continuous live speech")}</h3>
       <p>{tr("Synthetic demonstrations only. Speaker selection is manual, not automatic diarization.")}</p>
       <p>{tr("Transcript times concatenate recognition segments after the previous saved turn; they are not wall-clock timestamps.")}</p>
+      <label>{tr("Capture mode")}
+        <select value={savedOpenCall ? props.session?.assistanceMode ?? "demonstration" : assistanceMode}
+          disabled={busy || !!savedOpenCall} onChange={(event) => {
+            if (event.target.value === "demonstration" || event.target.value === "shadow") setAssistanceMode(event.target.value);
+          }}>
+          <option value="demonstration">{tr("Demonstration")}</option>
+          <option value="shadow">{tr("Synthetic shadow evaluation")}</option>
+        </select>
+      </label>
+      {(savedOpenCall ? props.session?.assistanceMode === "shadow" : assistanceMode === "shadow") &&
+        <>
+          <p>{tr("Shadow capture is synthetic only. Outputs are for evaluator review and cannot dispatch, guide a caller, or change ERICA.")}</p>
+          <p>{tr("Unsaved shadow transcript turns stay in page memory and are lost on reload. Saved turns remain on the server.")}</p>
+        </>}
       <label>
         <input type="checkbox" checked={consent} disabled={busy} onChange={(event) => setConsent(event.target.checked)} />
         {tr("I confirm that all spoken content is synthetic and contains no real personal data.")}

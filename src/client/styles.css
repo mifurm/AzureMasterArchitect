@@ -314,6 +314,40 @@ a:focus-visible {
   font-size: 18px;
 }
 
+.scenario-search {
+  display: grid;
+  gap: 6px;
+  padding: 0 14px 8px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.scenario-search input {
+  width: 100%;
+  min-width: 0;
+  padding: 8px;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+.scenario-count,
+.scenario-library-note {
+  margin: 4px 14px 8px;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.45;
+}
+
+.scenario-library-note {
+  color: #c9ab7a;
+}
+
+.scenario-no-results {
+  padding: 0 8px;
+}
+
 .eyebrow {
   color: var(--mint);
   font: 700 9px/1.25 monospace;

@@ -13,7 +13,7 @@ const valuesOf = (record?: IncidentRecord): Record<IncidentRecordField, string> 
 });
 
 export function IncidentEditor({
-  record, role, canEdit, liveOpen, busy, onSave, onApprove
+  record, role, canEdit, liveOpen, busy, onSave, onApprove, readOnlyEvaluation = false
 }: {
   record?: IncidentRecord;
   role: HumanRole;
@@ -22,6 +22,7 @@ export function IncidentEditor({
   busy: boolean;
   onSave: (changes: Partial<Record<IncidentRecordField, string>>, revision: number) => Promise<boolean>;
   onApprove: (review: RecordReview) => Promise<boolean>;
+  readOnlyEvaluation?: boolean;
 }) {
   const { t, tr, locale } = useI18n();
   const [draft, setDraft] = useState(() => valuesOf(record));
@@ -80,7 +81,7 @@ export function IncidentEditor({
           onClick={() => void save()}>{t("Save record corrections")}</button>
         <button className="ghost-button" type="button" disabled={busy} onClick={() => setDirty(false)}>{t("Reload latest draft")}</button>
       </div>}
-      {!!record.unconfirmedFields.length && <fieldset className="review-checklist">
+      {!readOnlyEvaluation && !!record.unconfirmedFields.length && <fieldset className="review-checklist">
         <legend>{t("Review every remaining uncertainty")}</legend>
         {record.unconfirmedFields.map(field => <label key={field}>
           <input type="checkbox" disabled={!canEdit || busy || liveOpen} checked={acknowledgedFields.includes(field)}
@@ -91,8 +92,8 @@ export function IncidentEditor({
           <textarea value={note} onChange={event => setNote(event.target.value)} disabled={!canEdit || busy || liveOpen} maxLength={2000} />
         </label>
       </fieldset>}
-      {liveOpen && <p className="inline-warning">{t("End the live call before approving the record.")}</p>}
-      {record.status === "draft" && <button className="secondary-button" type="button"
+      {!readOnlyEvaluation && liveOpen && <p className="inline-warning">{t("End the live call before approving the record.")}</p>}
+      {!readOnlyEvaluation && record.status === "draft" && <button className="secondary-button" type="button"
         disabled={!canEdit || busy || liveOpen || dirty || !reviewReady}
         onClick={() => void onApprove({ role, acknowledgedFields, note, expectedRevision: record.revision ?? 0 })}>
         {t("Review and approve record")}

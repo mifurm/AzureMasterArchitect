@@ -205,6 +205,23 @@ export interface LatencySample {
   exceeded: boolean;
 }
 
+export interface ShadowReviewInput {
+  id: string;
+  referenceId: string;
+  referenceLanguage: Language;
+  sourceLineId?: string;
+  area: "transcript" | "translation" | "facts" | "draft";
+  finding: string;
+  outcome: "match" | "omitted" | "meaning-changed" | "uncertain";
+  note: string;
+  supersedesId?: string;
+}
+
+export interface ShadowReview extends ShadowReviewInput {
+  reviewedBy: HumanRole;
+  reviewedAt: string;
+}
+
 export interface AuditEvent {
   id: string;
   timestamp: string;
@@ -277,9 +294,11 @@ export interface SimulationSession {
   warning?: string;
   requiredCapabilities?: string[];
   workflowMode?: "scenario" | "live";
+  assistanceMode?: "demonstration" | "shadow";
   callClosed?: boolean;
   gaps?: CallGap[];
   latency?: LatencySample[];
+  shadowReviews?: ShadowReview[];
   nonUrgent?: {
     scriptId: string;
     version: string;

@@ -61,7 +61,7 @@ export const applyProtocolCatalog = (
   session: SimulationSession,
   catalog: ApprovedProtocol[]
 ): SimulationSession => {
-  if (session.workflowMode !== "live") return session;
+  if (session.workflowMode !== "live" || session.assistanceMode === "shadow") return session;
   const selected = catalog.filter(protocol => matches(session.facts, protocol));
   const status = !catalog.length ? "not-configured" : !selected.length ? "no-match" :
     selected.length > 1 ? "conflict" : "matched";

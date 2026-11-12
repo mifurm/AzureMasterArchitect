@@ -1,4 +1,4 @@
-import type { Fact, ResponseUnit } from "./types.js";
+import type { Fact, ResponseUnit, SimulationSession } from "./types.js";
 
 export const mayBePresent = (fact: Fact): boolean =>
   fact.assertion !== "absent" || fact.status !== "confirmed";
@@ -46,4 +46,14 @@ export const rankResponseUnits = (
     recommended: unit.eligible && rank === 1,
     reason: unit.exclusionReason ?? `Eligible response option; ETA ${unit.etaMinutes} min, distance ${unit.distanceKm} km`
   }));
+};
+
+export const canDecideSimulatedResponse = (session: SimulationSession): boolean => {
+  if (session.assistanceMode === "shadow" || session.manualMode || session.dispatchApproved || session.dispatchRejected) return false;
+  if (session.status === "awaiting-approval") return true;
+  return session.workflowMode === "live" && !session.callClosed && session.status === "active" &&
+    !!session.requiredCapabilities?.length && !!session.gaps &&
+    session.gaps.every(gap => gap.status !== "open") &&
+    session.locations.filter(location => location.verified).length === 1 &&
+    rankResponseUnits(session.resources, session.requiredCapabilities).some(unit => unit.eligible);
 };

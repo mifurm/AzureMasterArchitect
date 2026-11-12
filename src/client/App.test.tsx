@@ -1,7 +1,8 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
-import { createSession } from "../server/domain/simulation";
+import { approveDispatch, confirmFact, createSession, verifyLocation } from "../server/domain/simulation";
+import { beginLiveCall, closeLiveCall, ingestLiveTurn } from "../server/domain/live-call";
 import { scenarios } from "../server/data/scenarios";
 import { languageStorageKey, translate } from "./i18n";
 import { readManualDraft, saveManualDraft } from "./call-outbox";
@@ -22,6 +23,11 @@ const scenarioResponse = [
     stepCount: 3
   }
 ];
+
+const expandedScenarioResponse = scenarios.map(({ steps, ...scenario }) => ({
+  ...scenario,
+  stepCount: steps.length
+}));
 
 const evaluationResponse = {
   generatedAt: new Date().toISOString(),
@@ -114,6 +120,24 @@ describe("operator application", () => {
     expect(ribbon).not.toHaveTextContent("100%");
     expect(ribbon).not.toHaveTextContent("14");
   });
+  it("searches and filters the expanded synthetic example library", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async input => {
+      const url = String(input);
+      return new Response(JSON.stringify(
+        url.includes("evaluation") ? evaluationResponse : url.includes("reporting") ? executiveResponse :
+          url.startsWith("/api/sessions") ? [] : expandedScenarioResponse
+      ), { headers: { "Content-Type": "application/json" } });
+    });
+    render(<App />);
+    await screen.findByText("Showing 1,014 of 1,014 synthetic examples");
+    const search = screen.getByRole("searchbox", { name: "Search synthetic examples" });
+    fireEvent.change(search, { target: { value: "expanded-0001" } });
+    expect(screen.getByText("Showing 1 of 1,014 synthetic examples")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Chest pain.*Expanded example/ })).toBeInTheDocument();
+    fireEvent.change(search, { target: { value: "no-such-example" } });
+    expect(screen.getByText("Showing 0 of 1,014 synthetic examples")).toBeInTheDocument();
+    expect(screen.getByText("No synthetic examples match this search.")).toBeInTheDocument();
+  });
   it("requires assertion review and reloads a stale fact draft before confirming the latest source", async () => {
     const saved = createSession(scenarios[0]);
     saved.facts = [{
@@ -200,6 +224,93 @@ describe("operator application", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add audited note" }));
     await waitFor(() => expect(note).toHaveValue(""));
     expect(readManualDraft(saved.id)).toBe("");
+  });
+
+  it("shows a shadow session as evaluation-only without reading demonstration drafts", async () => {
+    let saved = beginLiveCall(scenarios[0], "shadow");
+    saved = ingestLiveTurn(saved, {
+      id: "shadow-source", original: "Chest pain.", speaker: "Caller", language: "English",
+      confidence: 0.96, atSeconds: 1, translationStatus: "not-required"
+    });
+    saved = closeLiveCall(saved);
+    localStorage.setItem("northstar:manual-drafts:v1", "{");
+    vi.spyOn(globalThis, "fetch").mockImplementation(async input => {
+      const url = String(input);
+      const body = url.includes("evaluation") ? evaluationResponse : url.includes("reporting") ? executiveResponse :
+        url === `/api/sessions/${saved.id}` ? saved : url.startsWith("/api/sessions?") ? [{
+          id: saved.id, scenarioId: saved.scenarioId, createdAt: saved.createdAt, updatedAt: saved.updatedAt,
+          status: saved.status, transcriptLines: saved.transcript.length
+        }] : scenarioResponse;
+      return new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } });
+    });
+    render(<App />);
+    await waitFor(() => expect(screen.getAllByRole("option").some(option => option.getAttribute("value") === saved.id)).toBe(true));
+    fireEvent.change(screen.getByLabelText("Saved call"), { target: { value: saved.id } });
+    fireEvent.click(screen.getByRole("button", { name: "Open saved call" }));
+    expect(await screen.findByText(/Synthetic shadow evaluation: review-only outputs/)).toBeInTheDocument();
+    expect(screen.queryByText("Protocol guidance")).not.toBeInTheDocument();
+    expect(screen.queryByText("Response proposal")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Operator fallback note")).not.toBeInTheDocument();
+    expect(screen.queryByText(/manual drafts are corrupt/i)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Incident record/ }));
+    expect(screen.getByText("evaluation-only draft")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Review and approve record" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Audit trail/ }));
+    expect(screen.getByRole("region", { name: "Synthetic shadow review" })).toBeInTheDocument();
+  });
+
+  it("exposes a simulated response decision during an open call without approving its record", async () => {
+    let saved = beginLiveCall(scenarios[0]);
+    saved = ingestLiveTurn(saved, {
+      id: "response-source", original: "Chest pain. Address is Mannerheimintie 20 Helsinki.",
+      speaker: "Caller", language: "English", confidence: 0.96, atSeconds: 1, translationStatus: "not-required"
+    });
+    saved = confirmFact(saved, "symptoms", "Chest pain reported", "operator");
+    saved = verifyLocation(saved, saved.locations[0].id, "operator");
+    let concurrentUpdate = false;
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/dispatch/approve")) {
+        if (!concurrentUpdate) {
+          saved = ingestLiveTurn(saved, {
+            id: "concurrent-source", original: "Synthetic status remains unchanged.",
+            speaker: "Caller", language: "English", confidence: 0.96, atSeconds: 2, translationStatus: "not-required"
+          });
+          concurrentUpdate = true;
+        }
+        const { expectedAuditId } = JSON.parse(String(init?.body));
+        try {
+          saved = approveDispatch(saved, "operator", "MED-214", undefined, expectedAuditId);
+        } catch (error) {
+          return new Response(JSON.stringify({ error: error instanceof Error ? error.message : "Decision failed." }),
+            { status: 409, headers: { "Content-Type": "application/json" } });
+        }
+        return new Response(JSON.stringify(saved), { headers: { "Content-Type": "application/json" } });
+      }
+      const body = url.includes("evaluation") ? evaluationResponse : url.includes("reporting") ? executiveResponse :
+        url === `/api/sessions/${saved.id}` ? saved : url.startsWith("/api/sessions?") ? [{
+          id: saved.id, scenarioId: saved.scenarioId, createdAt: saved.createdAt, updatedAt: saved.updatedAt,
+          status: saved.status, transcriptLines: saved.transcript.length
+        }] : scenarioResponse;
+      return new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } });
+    });
+    render(<App />);
+    await waitFor(() => expect(screen.getAllByRole("option").some(option => option.getAttribute("value") === saved.id)).toBe(true));
+    fireEvent.change(screen.getByLabelText("Saved call"), { target: { value: saved.id } });
+    fireEvent.click(screen.getByRole("button", { name: "Open saved call" }));
+    fireEvent.click((await screen.findAllByRole("button", { name: "Approve unit" }))[0]);
+    expect(await screen.findByText("The live call changed. Refresh and review the latest evidence before deciding.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Refresh latest call evidence" }));
+    expect(await screen.findByText("Synthetic status remains unchanged.")).toBeInTheDocument();
+    fireEvent.click((await screen.findAllByRole("button", { name: "Approve unit" }))[0]);
+    expect(await screen.findByText("A simulated response was approved while the call remains open. No real unit was alerted.")).toBeInTheDocument();
+    const sent = fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/dispatch/approve"));
+    expect(JSON.parse(String(sent[1]?.[1]?.body))).toMatchObject({ unitId: "MED-214", role: "operator" });
+    expect(JSON.parse(String(sent[0]?.[1]?.body)).expectedAuditId)
+      .not.toBe(JSON.parse(String(sent[1]?.[1]?.body)).expectedAuditId);
+    fireEvent.click(screen.getByRole("button", { name: /Incident record/ }));
+    expect(screen.getByRole("button", { name: "Review and approve record" })).toBeDisabled();
+    expect(screen.getByText("End the live call before approving the record.")).toBeInTheDocument();
   });
 
   it("loads the scenario workspace and exposes business and assurance views", async () => {

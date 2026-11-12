@@ -375,6 +375,9 @@ export const createSessionStore = async (
       transaction(async (client) => {
         const current = await read(client, id, true);
         const next = change(structuredClone(current));
+        if (next.workflowMode !== current.workflowMode || next.assistanceMode !== current.assistanceMode) {
+          throw new Error("Session workflow and assistance mode cannot be changed.");
+        }
         if (
           next.id !== current.id ||
           next.scenarioId !== current.scenarioId ||
@@ -383,6 +386,12 @@ export const createSessionStore = async (
           !isDeepStrictEqual(next.audit.slice(0, current.audit.length), current.audit)
         ) {
           throw new Error("Session identity and existing audit events cannot be changed.");
+        }
+        if (
+          (next.shadowReviews?.length ?? 0) < (current.shadowReviews?.length ?? 0) ||
+          !isDeepStrictEqual((next.shadowReviews ?? []).slice(0, current.shadowReviews?.length ?? 0), current.shadowReviews ?? [])
+        ) {
+          throw new Error("Existing shadow reviews cannot be changed.");
         }
         await appendEvents(client, next, current.audit.length);
         await client.query(

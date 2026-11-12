@@ -32,11 +32,20 @@ const storage = (): Storage => {
   }
 };
 
-export const readPendingTurns = (sessionId: string): LiveTranscriptInput[] => {
+export type OutboxStorage = "persistent" | "memory";
+const memoryOutbox = new Map<string, string>();
+const outboxStorage = (mode: OutboxStorage): Pick<Storage, "getItem" | "setItem" | "removeItem"> =>
+  mode === "memory" ? {
+    getItem: key => memoryOutbox.get(key) ?? null,
+    setItem: (key, value) => { memoryOutbox.set(key, value); },
+    removeItem: key => { memoryOutbox.delete(key); }
+  } : storage();
+
+export const readPendingTurns = (sessionId: string, mode: OutboxStorage = "persistent"): LiveTranscriptInput[] => {
   const storageKey = key(sessionId);
   let raw: string | null;
   try {
-    raw = storage().getItem(storageKey);
+    raw = outboxStorage(mode).getItem(storageKey);
   } catch (cause) {
     throw new Error("Unable to read offline outbox storage.", { cause });
   }
@@ -53,20 +62,20 @@ export const readPendingTurns = (sessionId: string): LiveTranscriptInput[] => {
   }
 };
 
-const write = (sessionId: string, turns: LiveTranscriptInput[]) => {
+const write = (sessionId: string, turns: LiveTranscriptInput[], mode: OutboxStorage) => {
   const storageKey = key(sessionId);
   const envelope = envelopeSchema.parse({ version: 1, sessionId, turns });
   try {
-    storage().setItem(storageKey, JSON.stringify(envelope));
+    outboxStorage(mode).setItem(storageKey, JSON.stringify(envelope));
   } catch (cause) {
     throw new Error("Unable to save offline outbox; pending evidence was not updated.", { cause });
   }
 };
 
 // This is plaintext browser storage for caller-gated synthetic demonstrations, not secure storage.
-export const queuePendingTurn = (sessionId: string, input: LiveTranscriptInput): void => {
+export const queuePendingTurn = (sessionId: string, input: LiveTranscriptInput, mode: OutboxStorage = "persistent"): void => {
   const turn = turnSchema.parse(input);
-  const turns = readPendingTurns(sessionId);
+  const turns = readPendingTurns(sessionId, mode);
   const existing = turns.find((pending) => pending.id === turn.id);
   if (existing) {
     if (JSON.stringify(existing) !== JSON.stringify(turn)) {
@@ -75,19 +84,19 @@ export const queuePendingTurn = (sessionId: string, input: LiveTranscriptInput):
     return;
   }
   if (turns.length >= 100) throw new Error("Offline outbox is full (100 pending turns); no evidence was discarded.");
-  write(sessionId, [...turns, turn]);
+  write(sessionId, [...turns, turn], mode);
 };
 
-export const removePendingTurn = (sessionId: string, id: string): void => {
+export const removePendingTurn = (sessionId: string, id: string, mode: OutboxStorage = "persistent"): void => {
   identifier.parse(id);
-  const turns = readPendingTurns(sessionId);
-  write(sessionId, turns.filter((turn) => turn.id !== id));
+  const turns = readPendingTurns(sessionId, mode);
+  write(sessionId, turns.filter((turn) => turn.id !== id), mode);
 };
 
-export const clearPendingTurns = (sessionId: string): void => {
+export const clearPendingTurns = (sessionId: string, mode: OutboxStorage = "persistent"): void => {
   const storageKey = key(sessionId);
   try {
-    storage().removeItem(storageKey);
+    outboxStorage(mode).removeItem(storageKey);
   } catch (cause) {
     throw new Error("Unable to clear offline outbox storage.", { cause });
   }

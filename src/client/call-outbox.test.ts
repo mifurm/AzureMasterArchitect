@@ -128,6 +128,23 @@ describe("synthetic transcript offline outbox", () => {
     expect(readPendingTurns("session-2")).toEqual([turn("other")]);
   });
 
+  it("keeps shadow pending turns in memory and separate from persistent demo storage", async () => {
+    queuePendingTurn("session-1", turn("shadow"), "memory");
+    expect(localStorage.getItem(storageKey())).toBeNull();
+    expect(readPendingTurns("session-1", "memory")).toEqual([turn("shadow")]);
+    expect(readPendingTurns("session-2", "memory")).toEqual([]);
+    expect(readPendingTurns("session-1")).toEqual([]);
+    queuePendingTurn("session-1", turn("demo"));
+    vi.resetModules();
+    const reloaded = await import("./call-outbox.js");
+    expect(reloaded.readPendingTurns("session-1", "memory")).toEqual([]);
+    expect(reloaded.readPendingTurns("session-1")).toEqual([turn("demo")]);
+    removePendingTurn("session-1", "shadow", "memory");
+    expect(readPendingTurns("session-1", "memory")).toEqual([]);
+    expect(readPendingTurns("session-1")).toEqual([turn("demo")]);
+    clearPendingTurns("session-1", "memory");
+  });
+
   it("deduplicates identical retries but rejects changed evidence without replacing it", () => {
     queuePendingTurn("session-1", turn());
     queuePendingTurn("session-1", { ...turn() });

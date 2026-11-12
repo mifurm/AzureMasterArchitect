@@ -163,13 +163,24 @@ describe("independent record review", () => {
     expect(updateRecord(edited, { hazards: "Unknown hazards retained" }, "operator").record?.operatorEditedFields).toEqual(["summary", "hazards"]);
   });
 
-  it("requires live calls to close before either independent human approval", () => {
+  it("keeps live record approval separate from an earlier simulated response", () => {
     const session = { ...proposed(), workflowMode: "live" as const };
-    expect(() => approveDispatch(session, "operator", "MED-214")).toThrow("call to be closed");
+    const approved = approveDispatch(session, "operator", "MED-214", undefined, session.audit.at(-1)!.id);
+    expect(approved).toMatchObject({ dispatchApproved: true, status: "active" });
     expect(() => approveRecord(session, review(session))).toThrow("call to be closed");
     const closed = { ...session, callClosed: true };
     expect(approveDispatch(closed, "operator", "MED-214").dispatchApproved).toBe(true);
     expect(approveRecord(closed, review(closed)).record?.status).toBe("approved");
+  });
+
+  it("requires the current evidence marker for open-call response decisions", () => {
+    const session = { ...proposed(), workflowMode: "live" as const, callClosed: false };
+    const marker = session.audit.at(-1)!.id;
+    expect(() => approveDispatch(session, "operator", "MED-214")).toThrow("Refresh and review");
+    expect(() => approveDispatch(session, "operator", "MED-214", undefined, "stale")).toThrow("Refresh and review");
+    expect(() => rejectDispatch(session, "Different plan", "operator", "stale")).toThrow("Refresh and review");
+    expect(rejectDispatch(session, "Different plan", "operator", marker).dispatchRejected).toBe(true);
+    expect(approveDispatch(session, "operator", "MED-214", undefined, marker).dispatchApproved).toBe(true);
   });
 
   it("does not approve the record when dispatch is approved and attributes rejection roles", () => {

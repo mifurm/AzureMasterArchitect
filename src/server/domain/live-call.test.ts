@@ -322,7 +322,7 @@ describe("live synthetic call processing", () => {
     expect(session.record?.status).toBe("draft");
   });
 
-  it("keeps dispatch blocked until call closure and explicit fact/location resolution", () => {
+  it("keeps record review independent and closes the source stream explicitly", () => {
     let session = ingestLiveTurn(call(), turn("Chest pain. Address is Mannerheimintie 20 Helsinki."));
     session = confirmFact(session, "symptoms", "Chest pain reported", "operator");
     session = verifyLocation(session, session.locations[0].id, "operator");
