@@ -5,6 +5,7 @@ import { createSession } from "../server/domain/simulation";
 import { scenarios } from "../server/data/scenarios";
 import { languageStorageKey, translate } from "./i18n";
 import { readManualDraft, saveManualDraft } from "./call-outbox";
+import { api } from "./api";
 
 const scenarioResponse = [
   {
@@ -81,7 +82,10 @@ const executiveResponse = {
 };
 
 describe("operator application", () => {
-  beforeEach(() => localStorage.clear());
+  beforeEach(() => {
+    localStorage.clear();
+    vi.spyOn(api, "fleetConfiguration").mockResolvedValue({ contacts: {} });
+  });
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();

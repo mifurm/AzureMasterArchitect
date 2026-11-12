@@ -628,6 +628,332 @@ button:disabled {
   grid-template-columns: minmax(310px, 0.8fr) minmax(450px, 1.2fr);
 }
 
+.fleet-panel {
+  grid-column: 1 / -1;
+  padding: 16px;
+}
+
+.fleet-toolbar,
+.fleet-legend,
+.fleet-contact-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.fleet-toolbar {
+  margin: 16px 0;
+}
+
+.fleet-toolbar label {
+  display: grid;
+  gap: 6px;
+}
+
+.fleet-toolbar input,
+.fleet-toolbar select {
+  padding: 8px;
+  color: var(--text);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+.fleet-layout {
+  display: grid;
+  grid-template-columns: minmax(280px, 1.3fr) minmax(260px, 1fr);
+  gap: 16px;
+}
+
+.fleet-map-surface {
+  min-width: 0;
+  position: relative;
+  background: #102d38;
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.offline-fleet-map,
+.azure-fleet-map {
+  display: block;
+  width: 100%;
+  height: 610px;
+}
+
+.finland-outline {
+  fill: #204d50;
+  stroke: #65968c;
+  stroke-width: 1.5;
+}
+
+.map-geography {
+  fill: #c4dcde;
+  font-size: 12px;
+}
+
+.fleet-map-point {
+  cursor: pointer;
+}
+
+.fleet-map-point circle {
+  fill: var(--mint);
+  stroke: #07171d;
+  stroke-width: 2;
+}
+
+.fleet-map-point rect {
+  fill: #146754;
+  stroke: white;
+  stroke-width: 1;
+}
+
+.fleet-map-point.police rect { fill: #235dae; }
+.fleet-map-point.fire rect { fill: #b84132; }
+.fleet-map-point.unavailable rect { fill: #56656d; stroke-dasharray: 2 2; }
+.fleet-map-point.selected rect { stroke: #ffd166; stroke-width: 3; }
+.fleet-map-point .vehicle-symbol { color: white; }
+
+.fleet-map-point.police circle {
+  fill: var(--blue);
+}
+
+.fleet-map-point.unavailable circle {
+  fill: #829395;
+}
+
+.fleet-map-point.selected circle,
+.fleet-map-point:focus-visible circle {
+  stroke: white;
+  stroke-width: 3;
+}
+
+.fleet-map-point text {
+  fill: #061317;
+  font: bold 10px sans-serif;
+  pointer-events: none;
+}
+
+.fleet-preview-line {
+  stroke: var(--amber);
+  stroke-width: 2;
+  stroke-dasharray: 6 5;
+}
+
+.fleet-centre-point rect {
+  fill: #102d38;
+  stroke: #ffd166;
+  stroke-width: 1.5;
+}
+
+.fleet-centre-point text {
+  fill: #ffd166;
+  stroke: #102d38;
+  stroke-width: 3px;
+  paint-order: stroke;
+  font: bold 10px sans-serif;
+}
+
+.fleet-centre-point { color: #ffd166; }
+.fleet-centre-point.selected rect { stroke: white; stroke-width: 3; }
+.fleet-centre-leader { fill: none; stroke: #ffd166; stroke-width: 1; }
+
+.fleet-centre-marker {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 8px;
+  border: 2px solid #ffd166;
+  border-radius: 3px;
+  background: #102d38;
+  color: #ffd166;
+  white-space: nowrap;
+  font: bold 12px sans-serif;
+  cursor: pointer;
+  box-shadow: 0 3px 12px #0008;
+  z-index: 3;
+}
+
+.fleet-centre-marker.selected { outline: 3px solid white; }
+.fleet-centre-marker .vehicle-symbol { width: 18px; height: 18px; }
+.vehicle-symbol { display: inline-block; width: 24px; height: 24px; flex-shrink: 0; vertical-align: middle; }
+.fleet-legend > span { display: inline-flex; align-items: center; gap: 5px; }
+.fleet-legend-ems { color: #67e3be; }
+.fleet-legend-police { color: #67a7ff; }
+.fleet-legend-fire { color: #ff9785; }
+.fleet-legend-centre { color: #ffd166; }
+
+.fleet-city-marker {
+  width: 30px;
+  height: 30px;
+  border: 2px solid #d5e5ee;
+  border-radius: 50%;
+  background: #193744;
+  color: white;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+.fleet-city-marker.selected { border-color: #67e3be; }
+.fleet-map-help { font-size: 12px; color: var(--muted); line-height: 1.6; }
+.fleet-centre-selector { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 14px 0; }
+.fleet-centre-card {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px;
+  background: #102d38;
+  color: #ffd166;
+  border: 1px solid #9a814a;
+  border-radius: 5px;
+  cursor: pointer;
+}
+.fleet-centre-card span { display: grid; gap: 3px; text-align: left; }
+.fleet-centre-card small { font-size: 10px; }
+.fleet-centre-card[aria-pressed="true"] { border-color: white; outline: 1px solid white; }
+
+.fleet-centres {
+  margin-top: 12px;
+  font-size: 12px;
+}
+
+.fleet-centres ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  padding-left: 18px;
+}
+
+.fleet-incident {
+  fill: var(--amber);
+}
+
+.fleet-map-caption {
+  padding: 0 12px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.fleet-vehicle-list {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  max-height: 235px;
+  overflow-y: auto;
+  margin: 12px 0;
+  padding: 3px;
+}
+
+.fleet-vehicle {
+  display: grid;
+  gap: 4px;
+  padding: 10px;
+  text-align: left;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.fleet-vehicle span,
+.fleet-vehicle small {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.fleet-vehicle.active {
+  border-color: var(--mint);
+  background: var(--surface-3);
+}
+
+.fleet-crew {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  font-size: 13px;
+}
+
+.fleet-crew h4 {
+  margin: 0;
+}
+
+.fleet-contact-actions {
+  margin-bottom: 12px;
+}
+
+.fleet-contact-actions a {
+  text-decoration: none;
+}
+
+.fleet-marker,
+.fleet-incident-pin {
+  display: grid;
+  place-items: center;
+  width: 27px;
+  height: 27px;
+  border: 2px solid #08252a;
+  border-radius: 50%;
+  background: #67e3be;
+  color: #061317;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+.fleet-marker {
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  color: white;
+  background: #146754;
+  position: relative;
+}
+
+.fleet-marker-status { position: absolute; right: -3px; top: -8px; color: white; font-size: 18px; }
+.fleet-marker.fire { background: #b84132; }
+.fleet-marker:focus-visible, .fleet-centre-marker:focus-visible, .fleet-city-marker:focus-visible { outline: 3px solid white; }
+
+.fleet-marker.police {
+  background: #235dae;
+}
+
+.fleet-marker.unavailable {
+  background: #56656d;
+  border-style: dashed;
+}
+
+.fleet-marker.selected {
+  outline: 3px solid #fff;
+}
+
+.fleet-incident-pin {
+  background: #ffba63;
+}
+
+.activity-dashboard { margin-bottom: 28px; }
+.activity-dashboard .panel { padding: 20px; }
+.activity-dashboard .executive-kpi > span { color: var(--muted); font-size: 12px; }
+.activity-trend { width: 100%; }
+.activity-trend td:nth-child(2) { width: 50%; }
+.activity-bar { display: inline-block; height: 9px; background: var(--mint); border-radius: 3px; }
+.fabric-report-panel { margin-top: 20px; }
+.fabric-report-panel iframe { display: block; width: 100%; height: 720px; margin-top: 16px; border: 1px solid var(--line); background: white; }
+.fabric-setup { padding: 16px; border: 1px solid var(--line); border-radius: 6px; line-height: 1.7; }
+.benchmark-report { padding: 20px; border: 1px solid var(--line); border-radius: 6px; }
+.benchmark-report > summary { cursor: pointer; color: var(--muted); margin-bottom: 20px; }
+
+@media (max-width: 760px) {
+  .fleet-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .fleet-sidebar { min-width: 0; }
+  .fleet-centre-selector { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+  .offline-fleet-map,
+  .azure-fleet-map {
+    height: 500px;
+  }
+}
+
 .panel {
   min-width: 0;
   background:

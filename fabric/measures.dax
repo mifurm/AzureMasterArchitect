@@ -1,0 +1,33 @@
+-- Create these measures individually in a Power BI semantic model.
+-- Target table names must match the Lakehouse destinations in the deployment guide.
+
+Saved Sessions = COUNTROWS(CallSummary)
+
+Live Mode Sessions =
+CALCULATE([Saved Sessions], CallSummary[workflow_mode] = "live")
+
+Completed Sessions =
+CALCULATE([Saved Sessions], CallSummary[status] = "completed")
+
+Manual Mode Sessions =
+CALCULATE([Saved Sessions], CallSummary[manual_mode] = TRUE())
+
+Dispatch Approved Sessions =
+CALCULATE([Saved Sessions], CallSummary[dispatch_approved] = TRUE())
+
+Open Gaps = SUM(CallSummary[open_gaps])
+
+Average Processing Milliseconds =
+CALCULATE(
+    AVERAGE(LatencySamples[duration_ms]),
+    LatencySamples[stage] = "transcript-processing"
+)
+
+Latency Samples = COUNTROWS(LatencySamples)
+
+Budget Exceeded Samples =
+CALCULATE([Latency Samples], LatencySamples[exceeded] = TRUE())
+
+Budget Exceeded Percent = DIVIDE([Budget Exceeded Samples], [Latency Samples])
+
+Last Ingestion UTC = MAX(CallSummary[ingested_at_utc])

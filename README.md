@@ -12,6 +12,7 @@ An Azure-ready, fully interactive proof of concept for safe AI assistance in a s
 - versioned, cited protocol guidance
 - location verification and conflict handling
 - deterministic resource eligibility and ranking
+- Finland-wide synthetic ambulance/police/fire fleet map, six labelled 112 centres, city grouping, service icons, verified-incident route previews, and configurable Teams crew contact
 - server-enforced human dispatch approval
 - non-urgent automation with emergency escalation
 - editable incident-record drafts, optimistic concurrency, uncertainty acknowledgement, and independent human review
@@ -20,6 +21,7 @@ An Azure-ready, fully interactive proof of concept for safe AI assistance in a s
 - saved-call history, resume, and JSON evidence export
 - value, safety, quality, fairness, and cost evaluation dashboard
 - 30-day synthetic executive reporting for hospital and emergency-network leadership
+- gathered-session activity analytics, read-only Fabric ingestion views, Lakehouse/Power BI deployment assets and optional authenticated report embedding
 - centre, clinical-pathway, language, safety, workforce-capacity, and financial KPIs
 - audited transcription fallback with repeat, interpreter, alternative-text, and manual-note paths
 - role simulation for every human stakeholder and bounded AI actor
@@ -51,6 +53,100 @@ npm run dev
 ```
 
 Open `http://localhost:5173`. The API is available at `http://localhost:3001/api/health`.
+
+### National fleet map and crew contact
+
+In **Operations → Live assist**, the **National response fleet** shows 77 illustrative
+ambulances, police vehicles and fire engines in 25 locations, from Åland and Helsinki to Utsjoki.
+Filter by vehicle type or search for a city/unit, then select a map marker or vehicle
+card. All positions, availability and crew descriptions are **synthetic snapshots**,
+not actual Finnish emergency-service coverage or live GPS. Scenario resource
+availability is reflected for matching unit IDs; nationwide vehicles are not added
+to the scenario's dispatch candidates.
+
+Both the street map and offline schematic also label the six mainland Finland
+112 emergency response centres: **Kerava, Kuopio, Oulu, Pori, Turku and Vaasa**.
+These are approximate city reference points, not facility addresses, and remain
+visible when vehicle filters are applied. See the [official centre information](https://112.fi/en/organization).
+Vehicle colours and distinct ambulance/police-car/fire-engine symbols, marker
+tooltips, list entries and selected-vehicle details identify the responding service:
+**Emergency Medical Services**, **Police** or **Fire and Rescue**. At national zoom,
+city badges group vehicles; select one to zoom to individual vehicles. Centre
+cards focus the map, and **National overview** restores Finland-wide bounds.
+Vehicle display offsets separate overlapping icons and do not change route origins.
+These are synthetic service categories, not verified fleet ownership or maintenance
+records. The 112 centres coordinate responses; they do not own these demo vehicles.
+
+Without Azure credentials, the map is an offline schematic. Its dashed incident
+line is **not a road route, distance or ETA**. Exactly one verified incident location
+and an available vehicle are required for any route preview. Map selection never
+approves dispatch or automatically sends police to a medical call; the existing
+human-approval workflow remains authoritative.
+
+### Fabric analytics and Power BI
+
+The **Executive** workspace now separates measured activity from the generated
+30-day benchmark. `/api/analytics` reads persisted synthetic sessions, manual-mode
+state, human approvals, unresolved gaps and latency samples directly from
+PostgreSQL. Missing latency is displayed as **Not measured**, not zero.
+
+Five restricted `analytics` views form the Fabric ingestion contract. Data Factory
+can load complete snapshots into a Lakehouse, then Power BI can present gathered
+activity through an authenticated report. Transcript/clinical text, recordings,
+crew contacts and incident coordinates are excluded.
+
+See the [approved plan and Fabric deployment guide](./docs/fabric-plan.md) for
+Power Query, SQL permissions, DAX measures, schedule, licensing and validation.
+No Fabric workspace was available at implementation time: the default UI states
+**Fabric workspace not configured**, and local activity charts are explicitly not
+Fabric-hosted. No paid capacity is automatically provisioned.
+
+Azure Maps is used for interactive street maps and driving-route geometry. To enable it locally:
+
+```bash
+az login
+export AZURE_MAPS_CLIENT_ID="<Azure Maps account uniqueId, not the application client ID>"
+npm run dev
+```
+
+Grant your signed-in developer **Azure Maps Data Reader** on that Maps account.
+The server uses `DefaultAzureCredential` and the `https://atlas.microsoft.com/.default`
+scope. No subscription key is sent to the browser. The Web SDK obtains renewable,
+short-lived Entra tokens from `/api/maps/token`; road routes use the server-side
+Azure Maps Route API (`2025-01-01`). Azure failures are shown explicitly, with a
+retry action and labelled schematic fallback for map-loading failures.
+Map overlays share the map's lifetime, so a failed map can be disposed without
+removing layers from an already-disposed SDK instance or blanking the application.
+If a deployed map returns HTTP 403, verify that the Container App identity has
+**Azure Maps Data Reader** (`423170ca-a8f6-4b0f-8487-9e4eb8f49bfa`) on the Maps
+account. **Storage Blob Data Reader** does not authorize Azure Maps requests.
+Redeploy the corrected infrastructure to apply the Maps role assignment.
+Routes are ordinary driving previews using synthetic vehicle origins, **not
+validated emergency-driving routes or operational arrival estimates**. They do
+not replace the scenario's independent synthetic ETA/ranking model.
+
+To enable actual crew-contact handoff, configure unit IDs with Teams-enabled
+test accounts (omit unconfigured vehicles):
+
+```bash
+export FLEET_CREW_CONTACTS='{"MED-214":"ambulance-demo@example.com","POL-500":"patrol-demo@example.com"}'
+```
+
+The sample addresses are placeholders: replace them with authorized test accounts.
+**Call crew in Teams** and **Message crew in Teams** open Microsoft Teams for the
+selected account. Sign-in, tenant policy and recipient availability determine
+whether contact succeeds; the app never claims delivery or an established call.
+Contacts are validated at startup and unknown unit IDs are rejected.
+No radio/TETRA/VIRVE, CAD, AVL or live crew directory is integrated.
+
+The Bicep deployment provisions a Gen2 Azure Maps account with key authentication
+disabled and grants the Container App identity resource-scoped **Azure Maps Data
+Reader** access. Configure `FLEET_CREW_CONTACTS` separately in the app environment.
+This POC has no application authentication: its token/configuration endpoints are
+for an access-restricted synthetic demonstration only. Before exposing this feature
+operationally, add authenticated, authorized access, token endpoint protection,
+rate limits, approved fleet telemetry and a governed crew directory. Do not enter
+real emergency locations or crew details in this public demo.
 
 The synthetic workflows run without Azure credentials. To use the live speech-to-text and text-to-speech panel locally, set:
 
@@ -371,4 +467,4 @@ The executive dashboard is backed by a typed `/api/reporting/executive` endpoint
 
 Business targets remain **unvalidated**, even when fixture arithmetic exceeds them. Annual capacity uses 2.7 million calls, a 320-second baseline, 2,000 productive hours per FTE/year, and an explicitly illustrative EUR 60/hour. At 15% handling improvement this is 36,000 hours / 18 FTE / EUR 2.16 million, not measured staffing or financial savings. Reporting savings are shown separately and are **not added** to handling savings. Synthetic language figures are not evidence of parity or operational support.
 
-See [POC scope](./poc-scope.md), [implementation evidence](./docs/implementation-evidence.md), and [assurance register](./docs/assurance-register.md).
+See [POC scope](./poc-scope.md), [implementation evidence](./docs/implementation-evidence.md), [assurance register](./docs/assurance-register.md), and [regulatory findings and solution requirements](./docs/regulatory-requirements.md).

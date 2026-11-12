@@ -20,6 +20,15 @@ param containerImage string = ''
 @maxValue(3)
 param minReplicas int = 1
 
+@description('Optional Fabric workspace UUID for authenticated Power BI embedding. Configure together with report and tenant IDs.')
+param fabricWorkspaceId string = ''
+
+@description('Optional Power BI report UUID.')
+param fabricReportId string = ''
+
+@description('Optional Microsoft Entra tenant UUID for the Power BI report.')
+param fabricTenantId string = ''
+
 @description('Unique PostgreSQL administrator password for this synthetic POC. Supply securely through DATABASE_ADMIN_PASSWORD; never commit a real value.')
 @secure()
 @minLength(16)
@@ -102,6 +111,18 @@ resource registry 'Microsoft.ContainerRegistry/registries@2023-07-01' = {
   properties: {
     adminUserEnabled: false
     publicNetworkAccess: 'Enabled'
+  }
+}
+
+resource maps 'Microsoft.Maps/accounts@2023-06-01' = {
+  name: '${namePrefix}-maps-${uniqueSuffix}'
+  location: 'global'
+  tags: resourceTags
+  sku: {
+    name: 'G2'
+  }
+  properties: {
+    disableLocalAuth: true
   }
 }
 
@@ -240,6 +261,22 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
               value: 'synthetic-only'
             }
             {
+              name: 'AZURE_MAPS_CLIENT_ID'
+              value: maps.properties.uniqueId
+            }
+            {
+              name: 'FABRIC_WORKSPACE_ID'
+              value: fabricWorkspaceId
+            }
+            {
+              name: 'FABRIC_REPORT_ID'
+              value: fabricReportId
+            }
+            {
+              name: 'FABRIC_TENANT_ID'
+              value: fabricTenantId
+            }
+            {
               name: 'SPEECH_REGION'
               value: speechLocation
             }
@@ -307,11 +344,26 @@ resource speechUser 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
   }
 }
 
+resource mapsReader 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(maps.id, app.id, 'azure-maps-data-reader')
+  scope: maps
+  properties: {
+    principalId: app.identity.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId(
+      'Microsoft.Authorization/roleDefinitions',
+      '423170ca-a8f6-4b0f-8487-9e4eb8f49bfa'
+    )
+  }
+}
+
 output applicationName string = app.name
 output applicationUrl string = 'https://${app.properties.configuration.ingress.fqdn}'
 output principalId string = app.identity.principalId
 output speechAccountName string = speech.name
 output speechAccountLocation string = speech.location
+output mapsAccountName string = maps.name
+output mapsClientId string = maps.properties.uniqueId
 output AZURE_CONTAINER_REGISTRY_ENDPOINT string = registry.properties.loginServer
 output AZURE_CONTAINER_REGISTRY_NAME string = registry.name
 output SERVICE_WEB_NAME string = app.name

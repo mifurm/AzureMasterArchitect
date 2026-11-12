@@ -14,6 +14,8 @@ describe("simulation API", () => {
     vi.stubEnv("SPEECH_ENDPOINT", "");
     vi.stubEnv("SPEECH_KEY", "");
     vi.stubEnv("SPEECH_REGION", "");
+    vi.stubEnv("AZURE_MAPS_CLIENT_ID", "");
+    vi.stubEnv("FLEET_CREW_CONTACTS", "{}");
     store = await createSessionStore();
     app = createApp(store);
   });
@@ -30,6 +32,68 @@ describe("simulation API", () => {
       service: "northstar-112-poc",
       mode: "simulation"
     });
+
+  });
+
+  it("reports gathered activity separately from the benchmark with explicit Fabric setup status", async () => {
+    const empty = await request(app).get("/api/analytics").expect(200);
+    expect(empty.headers["cache-control"]).toBe("no-store");
+    expect(empty.body.fabric).toEqual({ status: "not-configured" });
+    expect(empty.body.activity).toMatchObject({ totalSessions: 0, averageProcessingMs: null });
+    await request(app).post("/api/sessions").send({ scenarioId: "fi-chest-pain" }).expect(201);
+    const activity = await request(app).get("/api/analytics").expect(200);
+    expect(activity.body.activity.totalSessions).toBe(1);
+    expect(activity.body.activity.daily[0].sessions).toBe(1);
+    expect(activity.body.activity).not.toHaveProperty("transcript");
+  });
+
+  it("exposes synthetic fleet configuration and explicitly reports Maps as unconfigured", async () => {
+    const config = await request(app).get("/api/fleet/config").expect(200);
+    expect(config.body).toEqual({ contacts: {} });
+    expect(config.headers["cache-control"]).toBe("no-store");
+    const token = await request(app).get("/api/maps/token").expect(503);
+    expect(token.body.error).toContain("Azure Maps is not configured");
+    expect(token.headers["cache-control"]).toBe("no-store");
+  });
+
+  it("keeps route previews behind verified-location and availability checks without dispatching", async () => {
+    const created = await request(app).post("/api/sessions").send({ scenarioId: "fi-chest-pain" }).expect(201);
+    const id = created.body.id;
+    await request(app).get(`/api/sessions/${id}/fleet/UNKNOWN/route`).expect(404);
+    await request(app).get(`/api/sessions/${id}/fleet/MED-330/route`).expect(409);
+    const route = await request(app).get(`/api/sessions/${id}/fleet/MED-214/route`).expect(409);
+    expect(route.body.error).toContain("exactly one verified");
+    expect((await request(app).get(`/api/sessions/${id}`).expect(200)).body.dispatchApproved).toBe(false);
+  });
+
+  it("serves short-lived Maps tokens and a road preview without changing saved dispatch state", async () => {
+    vi.stubEnv("AZURE_MAPS_CLIENT_ID", "11111111-1111-4111-8111-111111111111");
+    vi.stubEnv("FLEET_CREW_CONTACTS", '{"MED-214":"crew-demo@example.com"}');
+    app = createApp(store);
+    vi.spyOn(DefaultAzureCredential.prototype, "getToken").mockResolvedValue({
+      token: "maps-access-token", expiresOnTimestamp: Date.now() + 3_600_000
+    });
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({
+      features: [{ geometry: { type: "MultiLineString", coordinates: [[[24.9384, 60.1699], [24.9325, 60.1719]]] } }]
+    })));
+    const config = await request(app).get("/api/fleet/config").expect(200);
+    expect(config.body.contacts["MED-214"]).toBe("crew-demo@example.com");
+    const token = await request(app).get("/api/maps/token").expect(200);
+    expect(token.body).toEqual({ token: "maps-access-token" });
+    expect(token.headers["cache-control"]).toBe("no-store");
+    const created = await request(app).post("/api/sessions").send({ scenarioId: "fi-chest-pain" }).expect(201);
+    const id = created.body.id;
+    await store.update(id, session => ({
+      ...session, locations: [{
+        id: "loc-test", label: "Helsinki", coordinates: [60.1719, 24.9325],
+        verified: true, confidence: 1, source: "synthetic"
+      }]
+    }));
+    const before = await store.get(id);
+    const route = await request(app).get(`/api/sessions/${id}/fleet/MED-214/route`).expect(200);
+    expect(route.body).toEqual({ source: "azure-maps", coordinates: [[24.9384, 60.1699], [24.9325, 60.1719]] });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(await store.get(id)).toEqual(before);
   });
 
   it("issues a short-lived Azure AI Speech token without exposing the key", async () => {

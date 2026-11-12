@@ -12,6 +12,8 @@ import type {
   SessionSummary,
   SimulationSession
 } from "../shared/types";
+import type { FleetConfiguration, FleetRoute } from "../shared/fleet";
+import type { AnalyticsResponse } from "../shared/analytics";
 
 export type ScenarioSummary = Omit<Scenario, "steps"> & { stepCount: number };
 
@@ -38,6 +40,11 @@ const request = async <T>(
 };
 
 export const api = {
+  analytics: () => request<AnalyticsResponse>("/api/analytics"),
+  fleetConfiguration: () => request<FleetConfiguration>("/api/fleet/config"),
+  mapsToken: () => request<{ token: string }>("/api/maps/token"),
+  fleetRoute: (sessionId: string, unitId: string, signal?: AbortSignal) =>
+    request<FleetRoute>(`/api/sessions/${encodeURIComponent(sessionId)}/fleet/${encodeURIComponent(unitId)}/route`, { signal }),
   scenarios: () => request<ScenarioSummary[]>("/api/scenarios"),
   speechToken: () => request<SpeechTokenResponse>("/api/speech/token"),
   sessions: (limit = 50, offset = 0) =>

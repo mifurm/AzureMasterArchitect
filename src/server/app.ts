@@ -27,6 +27,9 @@ import {
 } from "./domain/simulation.js";
 import { beginLiveCall, closeLiveCall, ingestLiveTurn, reassessLiveCall, reportLiveFailure } from "./domain/live-call.js";
 import { applyProtocolCatalog, loadProtocolCatalog } from "./domain/protocols.js";
+import { createMapsService, loadFleetConfiguration } from "./maps.js";
+import { loadFabricConfiguration } from "./fabric.js";
+import { fleetForResources, verifiedDestination } from "../shared/fleet.js";
 
 const createSessionSchema = z.object({
   scenarioId: z.string().min(1),
@@ -110,6 +113,9 @@ export const createApp = (sessions: SessionStore) => {
   }
   const protocols = loadProtocolCatalog();
   const speechCredential = new DefaultAzureCredential();
+  const fleetConfiguration = loadFleetConfiguration();
+  const fabric = loadFabricConfiguration();
+  const maps = createMapsService(fleetConfiguration.clientId);
   const budgetValue = process.env.TRANSCRIPT_PROCESSING_BUDGET_MS;
   const processingBudget = budgetValue === undefined ? undefined : Number(budgetValue);
   if (processingBudget !== undefined && (!Number.isFinite(processingBudget) || processingBudget <= 0)) {
@@ -142,6 +148,30 @@ export const createApp = (sessions: SessionStore) => {
         stepCount: steps.length
       }))
     );
+  });
+
+  app.get("/api/fleet/config", (_request, response) => {
+    response.set("Cache-Control", "no-store").json(fleetConfiguration);
+  });
+
+  app.get("/api/analytics", async (_request, response) => {
+    response.set("Cache-Control", "no-store").json({ fabric, activity: await sessions.analytics() });
+  });
+
+  app.get("/api/maps/token", async (_request, response) => {
+    response.set("Cache-Control", "no-store");
+    const access = await maps.token();
+    response.json({ token: access.token });
+  });
+
+  app.get("/api/sessions/:id/fleet/:unitId/route", async (request, response) => {
+    const session = await sessions.get(request.params.id);
+    const vehicle = fleetForResources(session.resources).find(unit => unit.id === request.params.unitId);
+    if (!vehicle) throw new SimulationError("Fleet vehicle not found.", 404);
+    if (vehicle.status !== "available") throw new SimulationError("This vehicle is unavailable for a route preview.", 409);
+    const destination = verifiedDestination(session.locations);
+    if (!destination) throw new SimulationError("Route previews require exactly one verified incident location.", 409);
+    response.json(await maps.route(vehicle.position, destination));
   });
 
   app.get("/api/speech/token", async (_request, response) => {

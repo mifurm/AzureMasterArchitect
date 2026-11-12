@@ -2,6 +2,15 @@
   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
   "contentVersion": "1.0.0.0",
   "parameters": {
+    "fabricWorkspaceId": {
+      "value": "${FABRIC_WORKSPACE_ID}"
+    },
+    "fabricReportId": {
+      "value": "${FABRIC_REPORT_ID}"
+    },
+    "fabricTenantId": {
+      "value": "${FABRIC_TENANT_ID}"
+    },
     "environmentName": {
       "value": "${AZURE_ENV_NAME}"
     },

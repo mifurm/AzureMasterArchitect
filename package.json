@@ -17,6 +17,7 @@
   "dependencies": {
     "@azure/identity": "^4.14.0",
     "@electric-sql/pglite": "^0.3.14",
+    "azure-maps-control": "^3.7.0",
     "express": "^5.1.0",
     "microsoft-cognitiveservices-speech-sdk": "^1.52.0",
     "pg": "^8.16.3",

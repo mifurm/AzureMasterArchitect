@@ -11,6 +11,8 @@ import type {
   SessionSummary
 } from "../../shared/types.js";
 import { SimulationError } from "../domain/simulation.js";
+import type { ActivityAnalytics } from "../../shared/analytics.js";
+import { activityAnalyticsSql, analyticsViewStatements } from "./analytics.js";
 
 interface SqlClient {
   query<T extends Record<string, unknown>>(
@@ -35,6 +37,7 @@ export interface SessionStore {
   listRecordings(sessionId: string): Promise<RecordingSummary[]>;
   readRecording(sessionId: string, recordingId: string): Promise<{ summary: RecordingSummary; data: Uint8Array }>;
   ping(): Promise<void>;
+  analytics(): Promise<ActivityAnalytics>;
   close(): Promise<void>;
 }
 
@@ -154,6 +157,7 @@ export const createSessionStore = async (
             REFERENCES session_recordings(session_id, id) ON DELETE CASCADE
         )
       `);
+      for (const statement of analyticsViewStatements) await client.query(statement);
     });
   } catch (error) {
     await close();
@@ -239,6 +243,11 @@ export const createSessionStore = async (
   };
 
   return {
+    analytics: async () => {
+      const { rows } = await database.query<{ activity: ActivityAnalytics }>(activityAnalyticsSql);
+      if (!rows[0]) throw new Error("Activity analytics query returned no result.");
+      return rows[0].activity;
+    },
     create: (session) =>
       transaction(async (client) => {
         await client.query(

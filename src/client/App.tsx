@@ -29,6 +29,8 @@ import { rankResponseUnits } from "../shared/resources";
 import { CallEvidence } from "./CallEvidence";
 import { clearManualDraft, readManualDraft, saveManualDraft } from "./call-outbox";
 import { ContinuousSpeech } from "./ContinuousSpeech";
+import { FleetMap } from "./FleetMap";
+import { AnalyticsDashboard } from "./AnalyticsDashboard";
 
 type View = RoleView;
 
@@ -718,6 +720,7 @@ function OperatorWorkspace({
             </div>
 
             <div className="full-width-stack">
+              <FleetMap key={session?.id ?? "national-fleet"} session={session} />
               <section className="panel">
                 <div className="panel-heading"><h3>{t("Location verification")}</h3><span>{t("dispatch prerequisite")}</span></div>
                 <LocationPanel locations={session?.locations ?? []} busy={busy} onVerify={roleProfile.canApproveDispatch ? verifyLocation : undefined} />
@@ -931,6 +934,9 @@ function ExecutiveDashboard({ report }: { report?: ExecutiveReport }) {
   if (!report) return <div className="loading-state">{t("Preparing executive reporting…")}</div>;
   return (
     <main className="page-shell executive-page">
+      <AnalyticsDashboard />
+      <details className="benchmark-report">
+      <summary>{t("Illustrative benchmark · not gathered application data")}</summary>
       <header className="executive-header">
         <div>
           <span className="eyebrow">{t("Hospital & emergency network · executive command view")}</span>
@@ -1051,6 +1057,7 @@ function ExecutiveDashboard({ report }: { report?: ExecutiveReport }) {
           </article>
         ))}
       </section>
+      </details>
     </main>
   );
 }

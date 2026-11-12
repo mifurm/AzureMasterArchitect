@@ -151,7 +151,7 @@ export const executiveReport: ExecutiveReport = {
   ],
   daily,
   centres: [
-    { name: "Helsinki", calls: 43250, aiCoverage: 78, handlingImprovement: 19.4, responseTarget: 96.8, fallbackRate: 0.42 },
+    { name: "Vaasa", calls: 43250, aiCoverage: 78, handlingImprovement: 19.4, responseTarget: 96.8, fallbackRate: 0.42 },
     { name: "Kerava", calls: 38220, aiCoverage: 72, handlingImprovement: 17.9, responseTarget: 95.9, fallbackRate: 0.51 },
     { name: "Turku", calls: 34680, aiCoverage: 74, handlingImprovement: 18.6, responseTarget: 96.1, fallbackRate: 0.47 },
     { name: "Pori", calls: 30240, aiCoverage: 67, handlingImprovement: 15.8, responseTarget: 94.8, fallbackRate: 0.68 },
