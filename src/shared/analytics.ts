@@ -1,7 +1,7 @@
 export interface ActivityAnalytics {
   generatedAt: string;
   dataMode: "synthetic";
-  source: "postgresql";
+  source: "postgresql" | "documentdb";
   totalSessions: number;
   liveSessions: number;
   completedSessions: number;

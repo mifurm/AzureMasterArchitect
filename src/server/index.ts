@@ -1,19 +1,71 @@
 import { createApp } from "./app.js";
 import { createSessionStore } from "./data/session-store.js";
+import { createDocumentDbStore } from "./data/documentdb-store.js";
+import { createOfflineOutboxStore } from "./data/offline-outbox.js";
 
 const port = Number(process.env.PORT ?? 3001);
 const host = process.env.HOST ?? "127.0.0.1";
 
+const positiveInt = (name: string, minimum: number): number | undefined => {
+  const raw = process.env[name];
+  if (raw === undefined) return undefined;
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < minimum) {
+    throw new Error(`${name} must be an integer >= ${minimum} when configured.`);
+  }
+  return value;
+};
+
 try {
-  const sessions = await createSessionStore({
-    databaseUrl: process.env.DATABASE_URL,
-    dataDir: process.env.SESSION_DATA_DIR ?? "./data/sessions"
-  });
-  const app = createApp(sessions);
+  const databaseUrl = process.env.DATABASE_URL?.trim();
+  const documentDbUri = process.env.DOCUMENTDB_URI?.trim();
+  if (databaseUrl && documentDbUri) {
+    throw new Error("Configure either DATABASE_URL or DOCUMENTDB_URI, not both.");
+  }
+  if (process.env.REQUIRE_EXTERNAL_DATABASE === "true" && !databaseUrl && !documentDbUri) {
+    throw new Error("DATABASE_URL or DOCUMENTDB_URI is required for this deployment; embedded storage is disabled.");
+  }
+  const sessions = documentDbUri
+    ? await createDocumentDbStore(documentDbUri, process.env.DOCUMENTDB_DATABASE ?? "northstar", {
+        maxPoolSize: positiveInt("DOCUMENTDB_POOL_MAX", 1),
+        minPoolSize: positiveInt("DOCUMENTDB_POOL_MIN", 0)
+      })
+    : await createSessionStore({
+        databaseUrl,
+        dataDir: process.env.SESSION_DATA_DIR ?? "./data/sessions",
+        poolMax: positiveInt("DATABASE_POOL_MAX", 1),
+        poolMin: positiveInt("DATABASE_POOL_MIN", 0),
+        poolIdleTimeoutMillis: positiveInt("DATABASE_POOL_IDLE_TIMEOUT_MS", 1)
+      });
+  const outboxDir = process.env.OFFLINE_OUTBOX_DIR?.trim();
+  const outboxStore = outboxDir ? createOfflineOutboxStore(sessions, { outboxDir }) : undefined;
+  const store = outboxStore ?? sessions;
+  let reconcileTimer: ReturnType<typeof setInterval> | undefined;
+  if (outboxStore) {
+    const intervalMs = positiveInt("OFFLINE_OUTBOX_RECONCILE_INTERVAL_MS", 1000) ?? 30_000;
+    reconcileTimer = setInterval(() => {
+      void outboxStore.reconcile().then(({ replayed, remaining }) => {
+        if (replayed > 0) console.log(`Offline outbox reconciled ${replayed} buffered operation(s); ${remaining} remaining.`);
+      }).catch((error: unknown) => console.error("Offline outbox reconciliation failed:", error));
+    }, intervalMs);
+    reconcileTimer.unref();
+  }
+  let app: ReturnType<typeof createApp>;
+  try {
+    app = createApp(store);
+  } catch (error) {
+    try {
+      await sessions.close();
+    } catch (closeError) {
+      throw new AggregateError([error, closeError], "Application initialization and database shutdown failed.");
+    }
+    throw error;
+  }
   const server = app.listen(port, host, () => {
     console.log(`Northstar 112 POC listening on http://${host}:${port}`);
   });
   const shutdown = () => {
+    if (reconcileTimer) clearInterval(reconcileTimer);
     server.close((error) => {
       void sessions.close().then(() => {
         if (error) {

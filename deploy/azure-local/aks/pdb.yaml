@@ -1,0 +1,14 @@
+# Keeps at least one replica available during a voluntary disruption (node
+# drain, upgrade, or rebalance), so a planned maintenance operation on one
+# Azure Local node does not take the whole deployment offline. This does not
+# protect against an unplanned node failure; multi-node/multi-zone placement
+# and a tested failover exercise are still required (see ../README.md).
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: northstar
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: northstar

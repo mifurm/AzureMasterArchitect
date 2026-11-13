@@ -11,6 +11,7 @@ describe("simulation API", () => {
   let store: SessionStore;
 
   beforeEach(async () => {
+    vi.stubEnv("LOCAL_FOUNDRY_ENABLED", "false");
     vi.stubEnv("SPEECH_ENDPOINT", "");
     vi.stubEnv("SPEECH_KEY", "");
     vi.stubEnv("SPEECH_REGION", "");
@@ -33,6 +34,26 @@ describe("simulation API", () => {
       mode: "simulation"
     });
 
+  });
+
+  it("keeps Local Foundry review opt-in and does not change the stored session", async () => {
+    const created = await request(app).post("/api/sessions").send({ scenarioId: "fi-chest-pain" }).expect(201);
+    const id = created.body.id;
+    await request(app).post(`/api/sessions/${id}/local-foundry-review`).expect(503);
+    vi.stubEnv("LOCAL_FOUNDRY_ENABLED", "true");
+    vi.stubEnv("LOCAL_FOUNDRY_BASE_URL", "https://foundry.internal/model");
+    vi.stubEnv("LOCAL_FOUNDRY_MODEL", "test-model");
+    vi.stubEnv("LOCAL_FOUNDRY_API_KEY", "test-key");
+    app = createApp(store);
+    await request(app).post(`/api/sessions/${id}/advance`).expect(200);
+    const before = await store.export(id);
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({
+      choices: [{ message: { content: "Review the unconfirmed details." } }]
+    })));
+    const result = await request(app).post(`/api/sessions/${id}/local-foundry-review`).expect(200);
+    expect(result.headers["cache-control"]).toBe("no-store");
+    expect(result.body).toMatchObject({ dataMode: "synthetic", purpose: "review-only" });
+    expect((await store.export(id)).revisions).toEqual(before.revisions);
   });
 
   it("reports gathered activity separately from the benchmark with explicit Fabric setup status", async () => {

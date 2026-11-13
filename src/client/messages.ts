@@ -51,6 +51,8 @@ export const messages = {
   "City badges group vehicles. Select a city to see individual vehicles. Select a centre or vehicle below to focus the map.": ["Kaupunkimerkit ryhmittelevät ajoneuvot. Valitse kaupunki nähdäksesi yksittäiset ajoneuvot. Kohdista kartta valitsemalla alta keskus tai ajoneuvo.", "Ortsmarkörer grupperar fordon. Välj en ort för att se enskilda fordon. Välj en central eller ett fordon nedan för att fokusera kartan."],
   "Gathered application activity": ["Sovelluksen kerätyt käyttötiedot", "Insamlad applikationsaktivitet"],
   "Measured synthetic sessions from PostgreSQL. Not live emergency-service performance.": ["Mitattuja synteettisiä istuntoja PostgreSQL-tietokannasta. Ei todellisen hätäkeskustoiminnan suorituskykyä.", "Uppmätta syntetiska sessioner från PostgreSQL. Inte verklig nödcentralsverksamhet."],
+  "Measured synthetic sessions from DocumentDB. Not live emergency-service performance.": ["Mitattuja synteettisiä istuntoja DocumentDB-tietokannasta. Ei todellisen hätäkeskustoiminnan suorituskykyä.", "Uppmätta syntetiska sessioner från DocumentDB. Inte verklig nödcentralsverksamhet."],
+  "Fabric SQL analytics views are unavailable with DocumentDB. No data has been sent to Fabric by this application.": ["Fabricin SQL-analytiikkanäkymät eivät ole käytettävissä DocumentDB:n kanssa. Sovellus ei ole lähettänyt tietoja Fabriciin.", "Fabric SQL-analysvyer är inte tillgängliga med DocumentDB. Applikationen har inte skickat data till Fabric."],
   "Refresh analytics": ["Päivitä analytiikka", "Uppdatera analys"],
   "Loading activity analytics…": ["Ladataan käyttöanalytiikkaa…", "Läser in aktivitetsanalys…"],
   "Analytics could not load.": ["Analytiikkaa ei voitu ladata.", "Analysen kunde inte läsas in."],

@@ -29,6 +29,16 @@ describe("gathered activity dashboard", () => {
     expect(screen.queryByTitle(translate(language, "Microsoft Fabric reporting"))).not.toBeInTheDocument();
   });
 
+  it("labels DocumentDB activity and does not claim PostgreSQL Fabric views exist", async () => {
+    const data = response();
+    data.activity.source = "documentdb";
+    vi.spyOn(api, "analytics").mockResolvedValue(data);
+    mount();
+    await screen.findByText("Measured synthetic sessions from DocumentDB. Not live emergency-service performance.");
+    expect(screen.getByText("Fabric SQL analytics views are unavailable with DocumentDB. No data has been sent to Fabric by this application.")).toBeInTheDocument();
+    expect(screen.queryByText("The activity visuals above query PostgreSQL directly; they are not Fabric-hosted visuals.")).not.toBeInTheDocument();
+  });
+
   it("reports load errors explicitly and retries to measured data", async () => {
     vi.spyOn(api, "analytics").mockRejectedValueOnce(new Error("Database unavailable")).mockResolvedValue(response());
     mount();

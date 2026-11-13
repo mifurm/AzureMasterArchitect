@@ -27,7 +27,9 @@ export function AnalyticsDashboard() {
       <div>
         <span className="eyebrow">MICROSOFT FABRIC · POWER BI</span>
         <h1>{t("Gathered application activity")}</h1>
-        <p>{t("Measured synthetic sessions from PostgreSQL. Not live emergency-service performance.")}</p>
+        <p>{activity?.source === "documentdb"
+          ? t("Measured synthetic sessions from DocumentDB. Not live emergency-service performance.")
+          : t("Measured synthetic sessions from PostgreSQL. Not live emergency-service performance.")}</p>
       </div>
       <button className="secondary-button" type="button" disabled={loading} onClick={() => setRefresh(value => value + 1)}>
         {t("Refresh analytics")}
@@ -81,13 +83,15 @@ export function AnalyticsDashboard() {
           <iframe title={t("Microsoft Fabric reporting")} src={data.fabric.reportUrl} allowFullScreen referrerPolicy="strict-origin-when-cross-origin" />
         </> : <div className="fabric-setup">
           <strong>{t("Fabric workspace not configured")}</strong>
-          <p>{t("The ingestion contract and deployment assets are ready. No data has been sent to Fabric by this application.")}</p>
-          <ol>
-            <li>{t("Create a capacity-backed Fabric workspace and Lakehouse.")}</li>
-            <li>{t("Connect Data Factory to the read-only analytics views and schedule snapshot ingestion.")}</li>
-            <li>{t("Publish the Power BI report, grant viewer access and configure workspace, report and tenant IDs.")}</li>
-          </ol>
-          <p>{t("The activity visuals above query PostgreSQL directly; they are not Fabric-hosted visuals.")}</p>
+          {activity.source === "documentdb" ? <p>{t("Fabric SQL analytics views are unavailable with DocumentDB. No data has been sent to Fabric by this application.")}</p> : <>
+            <p>{t("The ingestion contract and deployment assets are ready. No data has been sent to Fabric by this application.")}</p>
+            <ol>
+              <li>{t("Create a capacity-backed Fabric workspace and Lakehouse.")}</li>
+              <li>{t("Connect Data Factory to the read-only analytics views and schedule snapshot ingestion.")}</li>
+              <li>{t("Publish the Power BI report, grant viewer access and configure workspace, report and tenant IDs.")}</li>
+            </ol>
+            <p>{t("The activity visuals above query PostgreSQL directly; they are not Fabric-hosted visuals.")}</p>
+          </>}
         </div>}
       </article>
     </>}

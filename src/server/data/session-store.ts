@@ -8,11 +8,13 @@ import type {
   SimulationSession,
   RecordingSummary,
   SessionExport,
-  SessionSummary
+  SessionSummary,
+  AuditEvent
 } from "../../shared/types.js";
 import { SimulationError } from "../domain/simulation.js";
 import type { ActivityAnalytics } from "../../shared/analytics.js";
 import { activityAnalyticsSql, analyticsViewStatements } from "./analytics.js";
+import { emptyChain, extendChain, verifyChain, type AuditIntegrityResult } from "./audit-integrity.js";
 
 interface SqlClient {
   query<T extends Record<string, unknown>>(
@@ -20,6 +22,27 @@ interface SqlClient {
     parameters?: unknown[]
   ): Promise<{ rows: T[] }>;
 }
+
+export const validateSessionUpdate = (current: SimulationSession, next: SimulationSession): void => {
+  if (next.workflowMode !== current.workflowMode || next.assistanceMode !== current.assistanceMode) {
+    throw new Error("Session workflow and assistance mode cannot be changed.");
+  }
+  if (
+    next.id !== current.id ||
+    next.scenarioId !== current.scenarioId ||
+    next.createdAt !== current.createdAt ||
+    next.audit.length < current.audit.length ||
+    !isDeepStrictEqual(next.audit.slice(0, current.audit.length), current.audit)
+  ) {
+    throw new Error("Session identity and existing audit events cannot be changed.");
+  }
+  if (
+    (next.shadowReviews?.length ?? 0) < (current.shadowReviews?.length ?? 0) ||
+    !isDeepStrictEqual((next.shadowReviews ?? []).slice(0, current.shadowReviews?.length ?? 0), current.shadowReviews ?? [])
+  ) {
+    throw new Error("Existing shadow reviews cannot be changed.");
+  }
+};
 
 export interface SessionStore {
   create(session: SimulationSession): Promise<SimulationSession>;
@@ -38,11 +61,23 @@ export interface SessionStore {
   readRecording(sessionId: string, recordingId: string): Promise<{ summary: RecordingSummary; data: Uint8Array }>;
   ping(): Promise<void>;
   analytics(): Promise<ActivityAnalytics>;
+  verifyIntegrity(id: string): Promise<AuditIntegrityResult>;
   close(): Promise<void>;
 }
 
+export interface SessionStoreOptions {
+  databaseUrl?: string;
+  dataDir?: string;
+  /** Maximum pooled connections. Default 5; tune for expected per-instance concurrency. */
+  poolMax?: number;
+  /** Minimum pooled connections kept warm. Default 0 (pg's default, no minimum). */
+  poolMin?: number;
+  /** Milliseconds an idle connection stays open before being closed. Default 10000 (pg's default). */
+  poolIdleTimeoutMillis?: number;
+}
+
 export const createSessionStore = async (
-  options: { databaseUrl?: string; dataDir?: string } = {}
+  options: SessionStoreOptions = {}
 ): Promise<SessionStore> => {
   if (!options.databaseUrl && options.dataDir) {
     await mkdir(path.dirname(path.resolve(options.dataDir)), {
@@ -50,13 +85,21 @@ export const createSessionStore = async (
       mode: 0o700
     });
   }
+  if (options.poolMax !== undefined && (!Number.isInteger(options.poolMax) || options.poolMax < 1)) {
+    throw new Error("poolMax must be a positive integer.");
+  }
+  if (options.poolMin !== undefined && (!Number.isInteger(options.poolMin) || options.poolMin < 0)) {
+    throw new Error("poolMin must be a non-negative integer.");
+  }
   const embedded = options.databaseUrl ? undefined : new PGlite(options.dataDir);
   const pool = options.databaseUrl
     ? new Pool({
         connectionString: options.databaseUrl,
         connectionTimeoutMillis: 5000,
         statement_timeout: 10000,
-        max: 5
+        max: options.poolMax ?? 5,
+        min: options.poolMin,
+        idleTimeoutMillis: options.poolIdleTimeoutMillis
       })
     : undefined;
   pool?.on("error", (error) => console.error("Database pool error:", error));
@@ -157,6 +200,13 @@ export const createSessionStore = async (
             REFERENCES session_recordings(session_id, id) ON DELETE CASCADE
         )
       `);
+      await client.query(`
+        CREATE TABLE IF NOT EXISTS session_audit_chain (
+          session_id TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+          head TEXT NOT NULL,
+          event_count INTEGER NOT NULL
+        )
+      `);
       for (const statement of analyticsViewStatements) await client.query(statement);
     });
   } catch (error) {
@@ -174,15 +224,32 @@ export const createSessionStore = async (
     return session;
   };
 
+  const getChain = async (client: SqlClient, sessionId: string) => {
+    const { rows } = await client.query<{ head: string; event_count: number }>(
+      "SELECT head, event_count FROM session_audit_chain WHERE session_id = $1",
+      [sessionId]
+    );
+    return rows[0] ? { head: rows[0].head, length: rows[0].event_count } : emptyChain;
+  };
+
   const appendEvents = async (
     client: SqlClient,
     session: SimulationSession,
     from: number
   ) => {
+    const newEvents = session.audit.slice(from);
     for (let index = from; index < session.audit.length; index += 1) {
       await client.query(
         "INSERT INTO session_events (session_id, sequence, event) VALUES ($1, $2, $3::jsonb)",
         [session.id, index, JSON.stringify(session.audit[index])]
+      );
+    }
+    if (newEvents.length) {
+      const chain = extendChain(await getChain(client, session.id), newEvents);
+      await client.query(
+        `INSERT INTO session_audit_chain (session_id, head, event_count) VALUES ($1, $2, $3)
+         ON CONFLICT (session_id) DO UPDATE SET head = EXCLUDED.head, event_count = EXCLUDED.event_count`,
+        [session.id, chain.head, chain.length]
       );
     }
   };
@@ -375,24 +442,7 @@ export const createSessionStore = async (
       transaction(async (client) => {
         const current = await read(client, id, true);
         const next = change(structuredClone(current));
-        if (next.workflowMode !== current.workflowMode || next.assistanceMode !== current.assistanceMode) {
-          throw new Error("Session workflow and assistance mode cannot be changed.");
-        }
-        if (
-          next.id !== current.id ||
-          next.scenarioId !== current.scenarioId ||
-          next.createdAt !== current.createdAt ||
-          next.audit.length < current.audit.length ||
-          !isDeepStrictEqual(next.audit.slice(0, current.audit.length), current.audit)
-        ) {
-          throw new Error("Session identity and existing audit events cannot be changed.");
-        }
-        if (
-          (next.shadowReviews?.length ?? 0) < (current.shadowReviews?.length ?? 0) ||
-          !isDeepStrictEqual((next.shadowReviews ?? []).slice(0, current.shadowReviews?.length ?? 0), current.shadowReviews ?? [])
-        ) {
-          throw new Error("Existing shadow reviews cannot be changed.");
-        }
+        validateSessionUpdate(current, next);
         await appendEvents(client, next, current.audit.length);
         await client.query(
           "UPDATE sessions SET snapshot = $2::jsonb, updated_at = $3 WHERE id = $1",
@@ -414,6 +464,15 @@ export const createSessionStore = async (
       );
       if (rows.length !== 1) throw new Error("Database schema is not initialized.");
     },
+    verifyIntegrity: (id) => transaction(async (client) => {
+      await read(client, id, true);
+      const { rows } = await client.query<{ event: AuditEvent }>(
+        "SELECT event FROM session_events WHERE session_id = $1 ORDER BY sequence",
+        [id]
+      );
+      const chain = await getChain(client, id);
+      return verifyChain(rows.map((row) => row.event), chain.head, chain.length);
+    }),
     close
   };
 };

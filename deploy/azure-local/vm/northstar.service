@@ -1,0 +1,26 @@
+[Unit]
+Description=Northstar synthetic 112 POC
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=northstar
+Group=northstar
+WorkingDirectory=/opt/northstar
+Environment=NODE_ENV=production
+Environment=HOST=127.0.0.1
+Environment=PORT=3001
+Environment=POC_DATA_MODE=synthetic-only
+Environment=REQUIRE_EXTERNAL_DATABASE=true
+EnvironmentFile=/etc/northstar/northstar.env
+ExecStart=/usr/bin/node /opt/northstar/dist/server/server/index.js
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

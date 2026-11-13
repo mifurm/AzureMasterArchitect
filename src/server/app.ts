@@ -1,4 +1,6 @@
 import express from "express";
+import helmet from "helmet";
+import rateLimit from "express-rate-limit";
 import { DefaultAzureCredential } from "@azure/identity";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
@@ -31,6 +33,20 @@ import { applyProtocolCatalog, loadProtocolCatalog } from "./domain/protocols.js
 import { createMapsService, loadFleetConfiguration } from "./maps.js";
 import { loadFabricConfiguration } from "./fabric.js";
 import { fleetForResources, verifiedDestination } from "../shared/fleet.js";
+import { loadLocalFoundryConfig, reviewWithLocalFoundry } from "./local-foundry.js";
+import { assertRoleAuthorized, issueDevToken, loadAuthConfig, requireAuth } from "./auth.js";
+import { createResilienceRegistry } from "./resilience.js";
+import { createBoundedQueue } from "./queue.js";
+import { cached, createMemoryCache } from "./cache.js";
+import {
+  classifyIncident,
+  createIncidentRegister,
+  recordMilestone,
+  updateIncidentStatus,
+  type IncidentCategory,
+  type IncidentSeverity,
+  type MilestoneKey
+} from "./domain/operational-incidents.js";
 
 const createSessionSchema = z.object({
   scenarioId: z.string().min(1),
@@ -122,15 +138,61 @@ export const createApp = (sessions: SessionStore) => {
   const speechCredential = new DefaultAzureCredential();
   const fleetConfiguration = loadFleetConfiguration();
   const fabric = loadFabricConfiguration();
+  const localFoundry = loadLocalFoundryConfig(process.env);
   const maps = createMapsService(fleetConfiguration.clientId);
   const budgetValue = process.env.TRANSCRIPT_PROCESSING_BUDGET_MS;
   const processingBudget = budgetValue === undefined ? undefined : Number(budgetValue);
   if (processingBudget !== undefined && (!Number.isFinite(processingBudget) || processingBudget <= 0)) {
     throw new Error("TRANSCRIPT_PROCESSING_BUDGET_MS must be a positive number when configured.");
   }
+  const authConfig = loadAuthConfig(process.env);
+  const resilience = createResilienceRegistry();
+  const incidents = createIncidentRegister();
+  const liveTurnQueue = createBoundedQueue("live-turn", {
+    concurrency: Number(process.env.LIVE_TURN_QUEUE_CONCURRENCY ?? 200),
+    maxQueueLength: Number(process.env.LIVE_TURN_QUEUE_MAX_LENGTH ?? 2000)
+  });
+  const analyticsCacheTtlMs = Number(process.env.ANALYTICS_CACHE_TTL_MS ?? 0);
+  if (!Number.isFinite(analyticsCacheTtlMs) || analyticsCacheTtlMs < 0) {
+    throw new Error("ANALYTICS_CACHE_TTL_MS must be a non-negative number when configured.");
+  }
+  // Default (0) effectively disables caching, preserving today's real-time
+  // executive-dashboard behavior. Set a positive value only when accepting
+  // slightly stale activity data in exchange for reduced database load
+  // under high per-instance request volume.
+  const cachedAnalytics = cached(createMemoryCache(), "activity-analytics", analyticsCacheTtlMs, () => sessions.analytics());
+  const rateLimitWindowMs = Number(process.env.RATE_LIMIT_WINDOW_MS ?? 60_000);
+  const rateLimitMax = Number(process.env.RATE_LIMIT_MAX ?? 600);
+  if (!Number.isFinite(rateLimitWindowMs) || rateLimitWindowMs <= 0) {
+    throw new Error("RATE_LIMIT_WINDOW_MS must be a positive number when configured.");
+  }
+  if (!Number.isFinite(rateLimitMax) || rateLimitMax <= 0) {
+    throw new Error("RATE_LIMIT_MAX must be a positive number when configured.");
+  }
   const app = express();
   app.disable("x-powered-by");
+  // The content security and cross-origin-embedder policies are left to the
+  // operator: the client loads Azure Speech (WebSocket) and Azure Maps
+  // (tiles, routing) directly from the browser, and a default-restrictive
+  // policy here would silently break those features without a tuned
+  // allow-list. See docs/resilience-scale-roadmap.md (observability/ops
+  // maturity) for the remaining work to add one.
+  app.use(helmet({ contentSecurityPolicy: false, crossOriginEmbedderPolicy: false }));
   app.use(express.json({ limit: "256kb" }));
+  app.use(
+    "/api",
+    rateLimit({
+      windowMs: rateLimitWindowMs,
+      limit: rateLimitMax,
+      standardHeaders: true,
+      legacyHeaders: false,
+      skip: (request) => request.path === "/health",
+      handler: (_request, response) => {
+        response.status(429).json({ error: "Too many requests. Try again later." });
+      }
+    })
+  );
+  app.use("/api", requireAuth(authConfig));
   app.use("/api/sessions", (_request, response, next) => {
     response.set("Cache-Control", "no-store");
     next();
@@ -138,14 +200,87 @@ export const createApp = (sessions: SessionStore) => {
 
   app.get("/api/health", async (_request, response) => {
     await sessions.ping();
-    const body: HealthResponse = {
+    const body: HealthResponse & {
+      dependencies: ReturnType<typeof resilience.snapshots>;
+      liveTurnQueue: { inFlight: number; waiting: number };
+    } = {
       status: "ok",
       service: "northstar-112-poc",
       version: "0.1.0",
       mode: "simulation",
-      timestamp: new Date().toISOString()
+      timestamp: new Date().toISOString(),
+      dependencies: resilience.snapshots(),
+      liveTurnQueue: { inFlight: liveTurnQueue.inFlight, waiting: liveTurnQueue.waiting }
     };
     response.json(body);
+  });
+
+  app.post("/api/auth/dev-token", async (request, response) => {
+    const { subject, roles } = z.object({
+      subject: z.string().trim().min(1).max(200),
+      roles: z.array(z.string().trim().min(1).max(100)).min(1).max(20)
+    }).parse(request.body);
+    response.json({ token: await issueDevToken(subject, roles, authConfig) });
+  });
+
+  app.post("/api/incidents", (request, response) => {
+    const body = z.object({
+      category: z.enum(["security", "privacy", "ai-safety", "availability", "other"]),
+      severity: z.enum(["low", "moderate", "significant", "critical"]),
+      summary: z.string().trim().min(1).max(2000),
+      reportedBy: z.string().trim().min(1).max(200),
+      detectedAt: z.string().datetime().optional()
+    }).parse(request.body);
+    response.status(201).json(incidents.create(body as { category: IncidentCategory; severity: IncidentSeverity; summary: string; reportedBy: string; detectedAt?: string }));
+  });
+
+  app.get("/api/incidents", (_request, response) => {
+    response.json(incidents.list());
+  });
+
+  app.get("/api/incidents/:id", (request, response) => {
+    try {
+      response.json(incidents.get(request.params.id));
+    } catch {
+      response.status(404).json({ error: "Operational incident not found." });
+    }
+  });
+
+  app.post("/api/incidents/:id/milestones/:milestone", (request, response) => {
+    const { actor, note, completedAt } = z.object({
+      actor: z.string().trim().min(1).max(200),
+      note: z.string().trim().min(1).max(2000),
+      completedAt: z.string().datetime().optional()
+    }).parse(request.body);
+    const milestoneKey = z.enum(["earlyWarning", "notification", "finalReport"]).parse(request.params.milestone);
+    try {
+      response.json(incidents.recordMilestone(request.params.id, milestoneKey as MilestoneKey, actor, note, completedAt));
+    } catch (error) {
+      response.status(error instanceof Error && error.message.includes("not found") ? 404 : 409)
+        .json({ error: error instanceof Error ? error.message : "Unable to record the milestone." });
+    }
+  });
+
+  app.post("/api/incidents/:id/status", (request, response) => {
+    const { status, actor, note } = z.object({
+      status: z.enum(["open", "contained", "closed"]),
+      actor: z.string().trim().min(1).max(200),
+      note: z.string().trim().max(2000).default("")
+    }).parse(request.body);
+    try {
+      response.json(incidents.updateStatus(request.params.id, status, actor, note));
+    } catch {
+      response.status(404).json({ error: "Operational incident not found." });
+    }
+  });
+
+  app.get("/api/sessions/:id/audit/verify", async (request, response) => {
+    response.set("Cache-Control", "no-store").json(await sessions.verifyIntegrity(request.params.id));
+  });
+
+  app.post("/api/sessions/:id/local-foundry-review", async (request, response) => {
+    const session = await sessions.get(request.params.id);
+    response.json(await resilience.get("local-foundry").run(() => reviewWithLocalFoundry(localFoundry, session)));
   });
 
   app.get("/api/scenarios", (_request, response) => {
@@ -162,12 +297,12 @@ export const createApp = (sessions: SessionStore) => {
   });
 
   app.get("/api/analytics", async (_request, response) => {
-    response.set("Cache-Control", "no-store").json({ fabric, activity: await sessions.analytics() });
+    response.set("Cache-Control", "no-store").json({ fabric, activity: await cachedAnalytics() });
   });
 
   app.get("/api/maps/token", async (_request, response) => {
     response.set("Cache-Control", "no-store");
-    const access = await maps.token();
+    const access = await resilience.get("azure-maps").run(() => maps.token());
     response.json({ token: access.token });
   });
 
@@ -179,7 +314,7 @@ export const createApp = (sessions: SessionStore) => {
     if (vehicle.status !== "available") throw new SimulationError("This vehicle is unavailable for a route preview.", 409);
     const destination = verifiedDestination(session.locations);
     if (!destination) throw new SimulationError("Route previews require exactly one verified incident location.", 409);
-    response.json(await maps.route(vehicle.position, destination));
+    response.json(await resilience.get("azure-maps").run(() => maps.route(vehicle.position, destination)));
   });
 
   app.get("/api/speech/token", async (_request, response) => {
@@ -195,9 +330,10 @@ export const createApp = (sessions: SessionStore) => {
     }
 
     if (speechEndpoint) {
-      const accessToken = await speechCredential.getToken(
-        "https://cognitiveservices.azure.com/.default"
+      const accessToken = await resilience.get("azure-speech").run(() =>
+        speechCredential.getToken("https://cognitiveservices.azure.com/.default")
       ).catch((error: unknown) => {
+        if (error instanceof SimulationError) throw error;
         console.error("Azure AI Speech Microsoft Entra authentication failed.", error);
         throw new SimulationError(
           "Azure AI Speech Microsoft Entra authentication failed. Check the server identity and its Cognitive Services Speech User role.",
@@ -225,7 +361,7 @@ export const createApp = (sessions: SessionStore) => {
       );
     }
 
-    const tokenResponse = await fetch(
+    const tokenResponse = await resilience.get("azure-speech").run(() => fetch(
       `https://${encodeURIComponent(speechRegion)}.api.cognitive.microsoft.com/sts/v1.0/issueToken`,
       {
         method: "POST",
@@ -235,7 +371,7 @@ export const createApp = (sessions: SessionStore) => {
         },
         signal: AbortSignal.timeout(5000)
       }
-    );
+    ));
     if (!tokenResponse.ok) {
       throw new SimulationError(
         tokenResponse.status === 401 || tokenResponse.status === 403
@@ -326,8 +462,8 @@ export const createApp = (sessions: SessionStore) => {
         throw new SimulationError("The recording does not belong to this call.", 404);
       }
     }
-    response.json(await sessions.update(request.params.id, session =>
-      applyProtocolCatalog(ingestLiveTurn(session, input, processingBudget), protocols)));
+    response.json(await liveTurnQueue.run(() => sessions.update(request.params.id, session =>
+      applyProtocolCatalog(ingestLiveTurn(session, input, processingBudget), protocols))));
   });
 
   app.post("/api/sessions/:id/live/close", async (request, response) => {
@@ -348,6 +484,7 @@ export const createApp = (sessions: SessionStore) => {
     const { role, note } = z.object({
       role: dispatchSchema.shape.role, note: z.string().trim().min(1).max(2000)
     }).parse(request.body);
+    assertRoleAuthorized(request, role);
     response.json(await sessions.update(request.params.id, session => reassessLiveCall(session, role, note)));
   });
 
@@ -364,6 +501,7 @@ export const createApp = (sessions: SessionStore) => {
       supersedesId: z.string().uuid().optional(),
       role: z.enum(["operator", "dispatcher", "supervisor", "quality", "language-specialist"])
     }).strict().parse(request.body);
+    assertRoleAuthorized(request, role);
     response.json(await sessions.update(request.params.id, session => addShadowReview(session, role, review)));
   });
 
@@ -389,6 +527,7 @@ export const createApp = (sessions: SessionStore) => {
       assertion: z.enum(["present", "absent"]).optional(),
       expectedSourceLineId: z.string().min(1).max(200).optional()
     }).parse(request.body);
+    assertRoleAuthorized(request, role);
     response.json(await sessions.update(request.params.id, session =>
       applyProtocolCatalog(confirmFact(session, request.params.key, value, role, review), protocols)));
   });
@@ -397,6 +536,7 @@ export const createApp = (sessions: SessionStore) => {
     const { candidateId, role } = z.object({
       candidateId: z.string().min(1).max(200), role: dispatchSchema.shape.role
     }).parse(request.body);
+    assertRoleAuthorized(request, role);
     response.json(await sessions.update(request.params.id, session => verifyLocation(session, candidateId, role)));
   });
 
@@ -405,6 +545,7 @@ export const createApp = (sessions: SessionStore) => {
       changes: recordFields, role: dispatchSchema.shape.role,
       expectedRevision: z.number().int().min(0)
     }).parse(request.body);
+    assertRoleAuthorized(request, role);
     response.json(await sessions.update(request.params.id, session => {
       if ((session.record?.revision ?? 0) !== expectedRevision) throw new SimulationError("The draft changed. Review the latest revision before saving.", 409);
       return updateRecord(session, changes, role);
@@ -413,12 +554,14 @@ export const createApp = (sessions: SessionStore) => {
 
   app.post("/api/sessions/:id/dispatch/approve", async (request, response) => {
     const { unitId, role, overrideReason, expectedAuditId } = dispatchSchema.parse(request.body);
+    assertRoleAuthorized(request, role);
     response.json(await sessions.update(request.params.id, (session) =>
       approveDispatch(session, role, unitId, overrideReason, expectedAuditId)));
   });
 
   app.post("/api/sessions/:id/dispatch/reject", async (request, response) => {
     const { reason, role, expectedAuditId } = rejectSchema.parse(request.body);
+    assertRoleAuthorized(request, role);
     response.json(await sessions.update(request.params.id, (session) =>
       rejectDispatch(session, reason, role, expectedAuditId)));
   });
@@ -429,12 +572,14 @@ export const createApp = (sessions: SessionStore) => {
       note: z.string().trim().min(1).max(2000),
       expectedSourceLineId: z.string().min(1).max(200)
     }).parse(request.body);
+    assertRoleAuthorized(request, role);
     response.json(await sessions.update(request.params.id, session =>
       reviewDispatchUpdates(session, role, note, expectedSourceLineId)));
   });
 
   app.post("/api/sessions/:id/record/approve", async (request, response) => {
     const review = reviewSchema.parse(request.body);
+    assertRoleAuthorized(request, review.role);
     response.json(await sessions.update(request.params.id, session => {
       if ((session.record?.revision ?? 0) !== review.expectedRevision) throw new SimulationError("The draft changed. Review the latest revision before approval.", 409);
       return approveRecord(session, review);

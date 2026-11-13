@@ -68,6 +68,8 @@ describe("persistent session storage", () => {
     expect(await reopened.list(10, 0)).toEqual([
       expect.objectContaining({ id: session.id, status: "completed" })
     ]);
+    const integrity = await reopened.verifyIntegrity(session.id);
+    expect(integrity).toMatchObject({ verified: true, eventCount: approved.audit.length });
     await reopened.close();
     stores.splice(stores.indexOf(reopened), 1);
     const database = new PGlite(dataDir);
@@ -80,6 +82,33 @@ describe("persistent session storage", () => {
     } finally {
       await database.close();
     }
+  });
+
+  it("detects a direct database-level edit of a historical audit event", async () => {
+    const directory = await mkdtemp(path.join(process.cwd(), ".northstar-sessions-"));
+    directories.push(directory);
+    const dataDir = path.join(directory, "database");
+    const store = await open(dataDir);
+    const session = await store.create(createSession(scenario()));
+    await store.update(session.id, (current) => setManualMode(current, true));
+    expect((await store.verifyIntegrity(session.id)).verified).toBe(true);
+    await store.close();
+    stores.splice(stores.indexOf(store), 1);
+
+    const database = new PGlite(dataDir);
+    try {
+      await database.query(
+        "UPDATE session_events SET event = jsonb_set(event, '{detail}', '\"tampered directly in the database\"') WHERE session_id = $1 AND sequence = 0",
+        [session.id]
+      );
+    } finally {
+      await database.close();
+    }
+
+    const reopened = await open(dataDir);
+    const result = await reopened.verifyIntegrity(session.id);
+    expect(result.verified).toBe(false);
+    expect(result.expectedHead).not.toBe(result.storedHead);
   });
 
   it("serializes concurrent changes without losing notes or audit events", async () => {
@@ -293,5 +322,10 @@ describe("persistent session storage", () => {
     const after = await store.export(session.id);
     expect(after.session).toEqual(before.session);
     expect(after.revisions).toEqual(before.revisions);
+  });
+
+  it("rejects an invalid connection pool size for scale tuning", async () => {
+    await expect(createSessionStore({ databaseUrl: "postgresql://localhost/test", poolMax: 0 })).rejects.toThrow("poolMax");
+    await expect(createSessionStore({ databaseUrl: "postgresql://localhost/test", poolMin: -1 })).rejects.toThrow("poolMin");
   });
 });

@@ -20,7 +20,14 @@
 | Measured fallback | Actual processing samples and optional configured budget; provider/outbox failures preserve evidence and explicit manual review | Live pipeline, continuous capture, outbox, and API tests | Implemented locally; approved budgets/load evidence absent |
 | Recording linkage | Opt-in synthetic chunks link to source turns; incomplete recordings remain explicit | Storage durability, ownership, retry, audio/export, and capture tests | POC only; immutable/access-controlled retention absent |
 | Synthetic-only boundary | Live creation requires explicit synthetic-only declaration; other configured data modes fail startup | API consent and startup rejection tests | Runtime guard, not proof of lawful use |
-| Demo ingress | Server defaults to loopback; Container App ingress defaults to environment-internal with public demo ingress opt-in | Bicep compile and local startup checks | No client authentication; public network settings remain on supporting services; not a private-network design |
+| Demo ingress | Server defaults to loopback; Container App ingress defaults to environment-internal with public demo ingress opt-in | Bicep compile and local startup checks | No client authentication by default; public network settings remain on supporting services; not a private-network design |
+| Application authentication (opt-in) | `AUTH_REQUIRE=true` requires a bearer token (OIDC/Entra ID JWKS verification or a separate dev-only HMAC token) and enforces that the request's claimed role matches the authenticated identity's granted roles | `auth.test.ts`, end-to-end role-mismatch/role-match tests in `app-hardening.test.ts` | Disabled by default (preserves the existing simulated-role trust model); no enterprise provisioning, MFA, or session revocation |
+| Audit tamper evidence | SHA-256 hash chain over each session's audit events, recomputed and compared on demand via `verifyIntegrity()`/`GET /api/sessions/:id/audit/verify` | `audit-integrity.test.ts`; direct-database tamper-detection tests in `session-store.test.ts` and `documentdb-store.test.ts` | Detects tampering; not WORM storage or legal non-repudiation evidence |
+| Dependency resilience | Circuit breaker + timeout + bounded retry wraps Azure Speech/Maps/Local Foundry calls; failed-fast state and per-dependency status exposed on `/api/health` | `resilience.test.ts`; end-to-end outage simulation in `chaos.test.ts` | Protects the server from one failing dependency cascading; does not implement multi-endpoint/multi-region provider failover |
+| API request hardening | Security headers (`helmet`, CSP/COEP intentionally left to the operator), per-client rate limiting (`/api/health` exempt), existing body-size limits | `app-hardening.test.ts` | CSP/COEP are not yet tuned for production; rate-limit defaults are generous placeholders |
+| Bounded live-call admission control | A concurrency- and queue-length-bounded admission gate in front of live-transcript-turn processing returns `503` under overload instead of unbounded queuing | `queue.test.ts`; backpressure integration test in `app-hardening.test.ts` | In-process only; no cross-instance/cross-process broker |
+| Centre-local offline outbox (opt-in) | `OFFLINE_OUTBOX_DIR` buffers session `create`/`delete` to a local durable file when the store is unreachable and replays it on reconnect; `update()` fails fast to manual fallback instead of being buffered | `offline-outbox.test.ts` | Covers only fully serializable operations; arbitrary session mutations are not buffered |
+| Operational incident tracking (opt-in use) | Classifies security/privacy/AI-safety/availability incidents with Cybersecurity Act 124/2025 (NIS2)-style 24h/72h/1-month milestone timers | `operational-incidents.test.ts`; API tests in `app-hardening.test.ts` | In-memory only; does not survive a restart; not a legal significance determination |
 
 ## Privacy and data protection
 
@@ -38,12 +45,12 @@
 | Threat | POC control | Remaining pilot work |
 |---|---|---|
 | Caller prompt injection | No caller-controlled tool authority; server policy gates | Model red teaming with real provider adapters |
-| Unauthorized dispatch | Server-side checks of client-supplied simulated roles and prerequisites; no live endpoint | Authenticated workforce identity, authorization, privileged access monitoring |
+| Unauthorized dispatch | Server-side checks of client-supplied simulated roles and prerequisites; no live endpoint; opt-in `AUTH_REQUIRE` binds the claimed role to an authenticated identity | Enterprise workforce identity provisioning, MFA, session revocation, privileged access monitoring |
 | Sensitive-data leakage | Synthetic-only dataset | Private endpoints, DLP, retention, provider terms |
-| Tampered recommendations | Version/evidence fields, transactional snapshots and append-only application checks | Signed evidence, database-level privilege separation and immutable storage |
+| Tampered recommendations | Version/evidence fields, transactional snapshots, append-only application checks, and a verifiable SHA-256 audit hash chain | Signed evidence, database-level privilege separation and immutable (WORM) storage |
 | Replay or forged approval | Server-owned sessions | Strong identity, anti-replay tokens, durable event IDs |
-| Service failure | Manual mode, timeout scenario and database-reopen recovery of stored sessions | Multi-zone design, centre-local offline fallback and operational restore exercises |
-| Supply-chain compromise | Lock file and container build | CI signing, SBOM, vulnerability gates |
+| Service failure | Manual mode, timeout scenario, database-reopen recovery of stored sessions, a circuit breaker around AI dependencies, a bounded live-turn admission queue, and an opt-in centre-local create/delete offline outbox | Multi-zone/multi-region design, full offline fallback for arbitrary mutations, and operational restore exercises |
+| Supply-chain compromise | Lock file, container build, `npm audit fix` applied to known advisories | CI signing, SBOM, vulnerability gates |
 
 ## Governance position
 

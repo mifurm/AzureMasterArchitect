@@ -6,6 +6,8 @@ An Azure-ready, fully interactive proof of concept for safe AI assistance in a s
 
 ## What is implemented
 
+- [Alternative Azure Local VM/AKS synthetic deployment](deploy/azure-local/README.md), using a DocumentDB-compatible or PostgreSQL store and optional review-only Foundry Local inference; target-environment verification remains required
+- opt-in application authentication (OIDC/Entra ID or development HMAC tokens) with server-enforced role-binding, a resilience layer (circuit breaker/timeout/retry) wrapping Azure Speech/Maps/Local Foundry calls, a tamper-evident audit hash chain, operational-incident classification with NIS2-style 24h/72h/1-month timers, API hardening (security headers, rate limiting), configurable database connection pooling, a centre-local offline store-and-forward outbox, and a bounded backpressure queue for live-call ingestion — see [docs/resilience-scale-roadmap.md](docs/resilience-scale-roadmap.md) for the full capability record, file references, and remaining gaps
 - 1,014 reproducible Finnish, Swedish, English, Russian, Arabic, Sámi, and unsupported-language examples; the original 14 remain the scored evaluation suite, while 1,000 multi-issue cases across six languages are exploratory fixtures with unvalidated translations
 - streaming-style transcript and translation
 - source-linked fact extraction
@@ -510,6 +512,35 @@ infra/                 Azure Container Apps infrastructure
 docs/                  Assurance and handover evidence
 ```
 
+## Resilience, scale, and security hardening
+
+These capabilities are implemented and tested but disabled by default so the
+existing synthetic-POC behavior is unchanged unless explicitly configured.
+See [docs/resilience-scale-roadmap.md](docs/resilience-scale-roadmap.md) for
+what each does and does not cover.
+
+| Variable | Purpose |
+|---|---|
+| `AUTH_REQUIRE=true` | Requires a bearer token on every `/api` request and enforces that the request's `role` field matches the authenticated identity's granted roles. |
+| `AUTH_OIDC_ISSUER`, `AUTH_OIDC_AUDIENCE`, `AUTH_OIDC_JWKS_URI`, `AUTH_OIDC_ROLES_CLAIM` | Verifies tokens against a real OIDC/Entra ID issuer and JWKS; `AUTH_OIDC_ROLES_CLAIM` defaults to `roles`. |
+| `AUTH_DEV_TOKENS=true`, `AUTH_DEV_HMAC_SECRET` | Local/dev/test-only HMAC-signed tokens issued via `POST /api/auth/dev-token`; cannot be combined with `AUTH_OIDC_ISSUER`. |
+| `RATE_LIMIT_WINDOW_MS`, `RATE_LIMIT_MAX` | API rate limiting (default: 600 requests per 60s per client); `/api/health` is exempt. |
+| `REDIS_URL` | Enables the shared Redis cache backend instead of the in-memory default. |
+| `ANALYTICS_CACHE_TTL_MS` | Caches `GET /api/analytics` for this many milliseconds to reduce database load under high dashboard-refresh concurrency. Default `0` disables caching (real-time, matching prior behavior). |
+| `LIVE_TURN_QUEUE_CONCURRENCY`, `LIVE_TURN_QUEUE_MAX_LENGTH` | Bounds concurrent/queued live-transcript-turn processing; excess requests receive `503` instead of unbounded queuing. |
+| `DATABASE_POOL_MAX`, `DATABASE_POOL_MIN`, `DATABASE_POOL_IDLE_TIMEOUT_MS` | PostgreSQL connection pool tuning. |
+| `DOCUMENTDB_POOL_MAX`, `DOCUMENTDB_POOL_MIN` | DocumentDB/MongoDB connection pool tuning. |
+| `OFFLINE_OUTBOX_DIR`, `OFFLINE_OUTBOX_RECONCILE_INTERVAL_MS` | Buffers session `create`/`delete` operations to a local durable file when the configured store is unreachable (Azure Local degraded mode), replaying them once reconnected. `update()` is never buffered; it fails fast to manual fallback. |
+
+`GET /api/sessions/:id/audit/verify` recomputes the session's audit hash
+chain and reports whether it still matches the stored head — a tamper
+check, not legal non-repudiation evidence. `GET /api/health` additionally
+reports each wrapped dependency's circuit-breaker state and the live-turn
+queue's current depth. `POST /api/incidents` and related endpoints track
+operational incidents (security/privacy/AI-safety/availability) with
+Cybersecurity Act 124/2025 (NIS2)-style 24-hour/72-hour/1-month milestone
+timers; this register is in-memory only and does not survive a restart.
+
 ## Production gaps
 
 Before a controlled live pilot, replace simulated adapters with approved services and complete:
@@ -518,9 +549,9 @@ Before a controlled live pilot, replace simulated adapters with approved service
 - approved speech and translation evaluation;
 - an owner-approved protocol corpus and independently verified approval evidence;
 - production geospatial and dispatch-system adapters;
-- identity, private networking, secrets, and evidence retention;
+- enterprise identity provisioning (MFA, session revocation), private networking, full secrets automation, and durable evidence retention — basic auth/RBAC, Key Vault reference resolution, and an audit hash chain are implemented (see above), but are not enterprise identity or WORM storage;
 - DPIA, threat model, national-security review, and operational accreditation;
-- high-availability and centre-local degraded operation;
+- multi-region active-active high availability and a tested unplanned-failure drill — single-zone autoscaling, a PodDisruptionBudget, and a centre-local create/delete offline outbox are implemented, but regional failover is not;
 - operator training and union/employee consultation;
 - statistically adequate multilingual evaluation; and
 - EU AI Act high-risk conformity planning.
@@ -531,4 +562,4 @@ The executive dashboard is backed by a typed `/api/reporting/executive` endpoint
 
 Business targets remain **unvalidated**, even when fixture arithmetic exceeds them. Annual capacity uses 2.7 million calls, a 320-second baseline, 2,000 productive hours per FTE/year, and an explicitly illustrative EUR 60/hour. At 15% handling improvement this is 36,000 hours / 18 FTE / EUR 2.16 million, not measured staffing or financial savings. Reporting savings are shown separately and are **not added** to handling savings. Synthetic language figures are not evidence of parity or operational support.
 
-See [POC scope](./poc-scope.md), [implementation evidence](./docs/implementation-evidence.md), [assurance register](./docs/assurance-register.md), and [regulatory findings and solution requirements](./docs/regulatory-requirements.md).
+See [POC scope](./poc-scope.md), [implementation evidence](./docs/implementation-evidence.md), [assurance register](./docs/assurance-register.md), [regulatory findings and solution requirements](./docs/regulatory-requirements.md), and the [resilience, scale, and framework-alignment roadmap](./docs/resilience-scale-roadmap.md) for a prioritized backlog of not-yet-implemented capabilities.
