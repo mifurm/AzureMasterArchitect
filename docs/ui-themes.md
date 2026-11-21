@@ -41,7 +41,7 @@ Measured from the public stylesheets of each site and from the Suomi.fi design t
 | `kesa` | Summer (Kesä) | light | Birch cream, spruce green, cloudberry. Warm and calm. | page `#f4eee0`, accent `#17603f`, header `#1d3a2d` + `#f4b860` | long workshops |
 | `kaamos` | Polar night (Kaamos) | dark | Midnight blue, ice blue, candle amber. | page `#0a1224`, accent `#8ab4ff` | dark rooms |
 
-The three new looks also raise the smallest label size to 11 px and set labels in a humanist sans (PT Sans, self-hosted under the SIL Open Font License, the face 112.fi uses) instead of monospace capitals. Aurora keeps its dense look on purpose.
+Suomi and Summer also set labels in a humanist sans instead of monospace capitals: PT Sans, the face 112.fi uses, self-hosted under the SIL Open Font License. Polar night keeps Inter and its monospace labels. All three new looks raise the smallest label size to 11 px. Aurora keeps its dense look on purpose.
 
 ## Choosing a look
 
@@ -90,6 +90,7 @@ Run on the final code, English, 1440×900, 17 screens (showcase overview, ten ch
 
 - The default stays Aurora. An automatic choice from `prefers-color-scheme` is deliberately not applied, so a presenter always sees what was rehearsed.
 - The optional Azure Maps basemap is always the light "road" style; the offline fleet map follows the theme.
+- PT Sans (four woff2 files, about 150 KB, cached) is fetched with the showcase overview under every theme, because the Suomi and Summer previews in the gallery are drawn in their own face. With the gallery hidden, Aurora fetches no fonts, and no other screen uses PT Sans under Aurora or Polar night.
 - There is no print stylesheet and no forced-colours or high-contrast theme; the token contract makes one a single new block.
 - The header, language notice and chapter bar still use about a third of a 900 px screen. Merging the notice into the header would give the content back.
 - Aurora's labels are still 7–10 px; setting its `--fs-floor` to 11px applies the same legibility fix there.
