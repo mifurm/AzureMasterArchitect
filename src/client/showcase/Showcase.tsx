@@ -3,6 +3,7 @@ import { actual2025, targets } from "../../shared/ministry/core/baseline";
 import { canonicalSummary, nationalCapacity } from "../../shared/ministry/core/call-model";
 import { finnishChestPainScript, ukrainianCollapseScript } from "../../shared/ministry/core/scripts";
 import { useI18n } from "../i18n";
+import { ThemeGallery } from "../ThemePicker";
 import { Callout, ProvenanceLegend, Stat } from "./core";
 import { labs, moreLabs, storyLabs, type LabEntry } from "./registry";
 import "./showcase.css";
@@ -179,6 +180,7 @@ export function Showcase({ initialLab, entries = labs }: { initialLab?: string; 
             <h2>{tr("How to read the numbers")}</h2>
             <ProvenanceLegend />
           </section>
+          <ThemeGallery />
         </main>
       )}
     </div>

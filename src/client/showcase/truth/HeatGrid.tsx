@@ -9,20 +9,20 @@ import { percent, percentRange, percentWithRange } from "./format";
 
 type Selection = { lang: CorpusLang | "all"; condition: ChannelId | "all" };
 
-const stops: readonly { at: number; rgb: readonly [number, number, number] }[] = [
-  { at: 0.4, rgb: [255, 107, 111] },
-  { at: 0.7, rgb: [255, 186, 99] },
-  { at: 1, rgb: [103, 227, 190] }
+const stops: readonly { at: number; token: "red" | "amber" | "mint" }[] = [
+  { at: 0.4, token: "red" },
+  { at: 0.7, token: "amber" },
+  { at: 1, token: "mint" }
 ];
 
-/** Red below 40% accuracy, amber around 70%, mint at 100%. */
+/** Red below 40% accuracy, amber around 70%, mint at 100%, blended from the active theme's own colours. */
 const accuracyColour = (accuracy: number): string => {
   const clamped = Math.min(1, Math.max(stops[0].at, accuracy));
   const upper = stops.findIndex((stop) => stop.at >= clamped);
   const high = stops[Math.max(1, upper)];
   const low = stops[Math.max(1, upper) - 1];
-  const share = (clamped - low.at) / (high.at - low.at);
-  return low.rgb.map((channel, index) => Math.round(channel + (high.rgb[index] - channel) * share)).join(", ");
+  const share = Math.round(((clamped - low.at) / (high.at - low.at)) * 100);
+  return `color-mix(in srgb, var(--${high.token}) ${share}%, var(--${low.token}))`;
 };
 
 const languageName = (lang: CorpusLang | "all"): string => (lang === "all" ? "All languages" : languages[lang].englishName);
@@ -89,7 +89,7 @@ export function HeatGrid({ result }: { result: BenchmarkResult }) {
                   return (
                     <td key={condition}>
                       <button type="button" className={`truth-heat-cell${isActive ? " is-active" : ""}`}
-                        style={{ background: `rgba(${colour}, 0.34)`, borderLeftColor: `rgb(${colour})` }}
+                        style={{ background: `color-mix(in srgb, ${colour} 34%, transparent)`, borderLeftColor: colour }}
                         aria-label={label} title={label} aria-pressed={isActive}
                         onMouseEnter={() => setSelection({ lang, condition })}
                         onFocus={() => setSelection({ lang, condition })}

@@ -1,0 +1,323 @@
+/*
+ * Northstar 112 UI themes.
+ *
+ * Every theme defines the complete token contract below, so components never hard-code a colour.
+ * A theme is selected with data-theme="<id>" on <html> (see src/client/theme.tsx); the Aurora
+ * block also matches :root, which makes it the fallback when no theme (or an unknown one) is set.
+ * Preview cards set data-theme on a wrapper, so each block must stay self-contained.
+ *
+ * Contract (verified for contrast by src/client/themes.test.ts):
+ *   Surfaces   --ink (page) --surface (cards) --surface-2 (inset) --surface-3 (selected / raised)
+ *   Text       --text --body --text-2 --text-3 --muted   (all >= 4.5:1 on every surface)
+ *   Hues       --mint (positive / AI) --cyan --amber (modelled / caution) --red --blue (published) --violet (target)
+ *              each with -hi (stronger) and -pale (softest tinted text) variants, all text-safe on every surface
+ *   Accent     --accent / --accent-hi: brand and interactive state (buttons, active tabs, focus, links)
+ *   Overlays   --line --tint --overlay --shade --fill-1..3 --glow (translucent layers that flip with the theme)
+ *   Chrome     --chrome --chrome-text --chrome-accent: header colour, its text and its highlight (also the
+ *              browser theme-color and the preview cards); light themes re-declare tokens inside .topbar below
+ *   Units      --unit-* fixed fleet-map colours (shared by every theme; white labels sit on them)
+ *   Type       --font-ui --font-mono --font-mono-ui --fs-floor (smallest label size a theme allows)
+ *
+ * To add a theme: copy a block, change the values, register it in src/client/theme.tsx and add its
+ * name and description to messages.ts. The unit test fails if a token is missing or a pair loses contrast.
+ */
+
+:root,
+[data-theme="aurora"] {
+  color-scheme: dark;
+
+  --ink: #061317;
+  --surface: #0a1c21;
+  --surface-2: #0e252b;
+  --surface-3: #133139;
+
+  --text: #e9f4f4;
+  --body: #dcebed;
+  --text-2: #c4d9db;
+  --text-3: #9db4b8;
+  --muted: #88a8ad;
+
+  --mint: #67e3be;
+  --mint-hi: #8ef0d0;
+  --mint-pale: #b7f0dd;
+  --cyan: #3ed6e8;
+  --cyan-hi: #9be8f2;
+  --cyan-pale: #c4f1f7;
+  --amber: #ffba63;
+  --amber-hi: #ffd166;
+  --amber-pale: #ffe3bd;
+  --red: #ff6b6f;
+  --red-hi: #ffb3b5;
+  --red-pale: #ffd6d7;
+  --blue: #67a7ff;
+  --blue-hi: #8fc2ff;
+  --blue-pale: #d0e4ff;
+  --violet: #c7a6ff;
+  --violet-hi: #dcc8ff;
+  --violet-pale: #e2d6f7;
+
+  --accent: #67e3be;
+  --accent-hi: #8ef0d0;
+
+  --line: rgba(181, 217, 220, 0.13);
+  --tint: #b5d9dc;
+  --overlay: #ffffff;
+  --shade: #000000;
+  --fill-1: color-mix(in srgb, var(--overlay) 2%, transparent);
+  --fill-2: color-mix(in srgb, var(--overlay) 3.5%, transparent);
+  --fill-3: color-mix(in srgb, var(--overlay) 6.5%, transparent);
+  --glow: rgba(62, 214, 232, 0.08);
+
+  --chrome: #07191d;
+  --chrome-text: #e9f4f4;
+  --chrome-accent: #67e3be;
+
+  --unit-ems: #146754;
+  --unit-police: #235dae;
+  --unit-fire: #b84132;
+  --unit-off: #56656d;
+
+  --font-ui: Inter, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-mono: monospace;
+  --font-mono-ui: ui-monospace, SFMono-Regular, Menlo, monospace;
+  --fs-floor: 0px;
+}
+
+/* Suomi: the look of Finnish government services (state blue on white, 112 signal yellow). */
+[data-theme="suomi"] {
+  color-scheme: light;
+
+  --ink: #eef3f9;
+  --surface: #ffffff;
+  --surface-2: #f6f9fd;
+  --surface-3: #e2eaf5;
+
+  --text: #0a1b38;
+  --body: #1a2a47;
+  --text-2: #2d3f61;
+  --text-3: #41547a;
+  --muted: #4f6283;
+
+  --mint: #066a55;
+  --mint-hi: #055644;
+  --mint-pale: #044536;
+  --cyan: #08648a;
+  --cyan-hi: #064f70;
+  --cyan-pale: #053e57;
+  --amber: #8d5200;
+  --amber-hi: #733f00;
+  --amber-pale: #573000;
+  --red: #b3261e;
+  --red-hi: #8f1d17;
+  --red-pale: #6e1612;
+  --blue: #235dae;
+  --blue-hi: #1a4a8f;
+  --blue-pale: #123a73;
+  --violet: #6b45b0;
+  --violet-hi: #55338f;
+  --violet-pale: #432875;
+
+  --accent: #0b57d0;
+  --accent-hi: #0a47a8;
+
+  --line: rgba(0, 47, 108, 0.17);
+  --tint: #1c4585;
+  --overlay: #0b2a5b;
+  --shade: #0a1b38;
+  --fill-1: rgba(255, 255, 255, 0.7);
+  --fill-2: color-mix(in srgb, var(--overlay) 4.5%, transparent);
+  --fill-3: color-mix(in srgb, var(--overlay) 8%, transparent);
+  --glow: rgba(11, 87, 208, 0.09);
+
+  --chrome: #002f6c;
+  --chrome-text: #ffffff;
+  --chrome-accent: #f9d954;
+
+  --unit-ems: #146754;
+  --unit-police: #235dae;
+  --unit-fire: #b84132;
+  --unit-off: #56656d;
+
+  --font-ui: "PT Sans", "Source Sans 3", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: var(--font-ui);
+  --font-mono-ui: var(--font-ui);
+  --fs-floor: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Kesä: Finnish summer (birch cream, spruce green, cloudberry). */
+[data-theme="kesa"] {
+  color-scheme: light;
+
+  --ink: #f4eee0;
+  --surface: #fffdf7;
+  --surface-2: #faf5ea;
+  --surface-3: #ebe2cd;
+
+  --text: #1c2a21;
+  --body: #2a3a2f;
+  --text-2: #3b4d41;
+  --text-3: #46584c;
+  --muted: #4f5f54;
+
+  --mint: #17603f;
+  --mint-hi: #114b31;
+  --mint-pale: #0b3a24;
+  --cyan: #075f72;
+  --cyan-hi: #064b5a;
+  --cyan-pale: #043a46;
+  --amber: #8d4f00;
+  --amber-hi: #733f00;
+  --amber-pale: #573000;
+  --red: #a8243a;
+  --red-hi: #861c2e;
+  --red-pale: #6a1423;
+  --blue: #2a5fa5;
+  --blue-hi: #1f4b85;
+  --blue-pale: #173b6a;
+  --violet: #6d46a8;
+  --violet-hi: #573588;
+  --violet-pale: #432a6b;
+
+  --accent: #17603f;
+  --accent-hi: #114b31;
+
+  --line: rgba(44, 62, 46, 0.18);
+  --tint: #35503f;
+  --overlay: #26382b;
+  --shade: #1c2a21;
+  --fill-1: rgba(255, 255, 255, 0.72);
+  --fill-2: color-mix(in srgb, var(--overlay) 4.5%, transparent);
+  --fill-3: color-mix(in srgb, var(--overlay) 8%, transparent);
+  --glow: rgba(240, 170, 70, 0.16);
+
+  --chrome: #1d3a2d;
+  --chrome-text: #fbf7ea;
+  --chrome-accent: #f4b860;
+
+  --unit-ems: #146754;
+  --unit-police: #235dae;
+  --unit-fire: #b84132;
+  --unit-off: #56656d;
+
+  --font-ui: "PT Sans", "Source Sans 3", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: var(--font-ui);
+  --font-mono-ui: var(--font-ui);
+  --fs-floor: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Kaamos: the polar night (midnight blue, ice blue, candle amber). */
+[data-theme="kaamos"] {
+  color-scheme: dark;
+
+  --ink: #0a1224;
+  --surface: #101b33;
+  --surface-2: #16243f;
+  --surface-3: #1e3050;
+
+  --text: #eaf1ff;
+  --body: #d6e2fb;
+  --text-2: #b9c9e8;
+  --text-3: #98abd0;
+  --muted: #93a8cd;
+
+  --mint: #62e0b0;
+  --mint-hi: #8bf0c9;
+  --mint-pale: #bff5e0;
+  --cyan: #52d4ee;
+  --cyan-hi: #8ae6f7;
+  --cyan-pale: #c2f2fa;
+  --amber: #ffc46b;
+  --amber-hi: #ffd98f;
+  --amber-pale: #ffeccb;
+  --red: #ff7b84;
+  --red-hi: #ffa6ac;
+  --red-pale: #ffd5d8;
+  --blue: #7aa7ff;
+  --blue-hi: #a3c1ff;
+  --blue-pale: #d3e1ff;
+  --violet: #c3a8ff;
+  --violet-hi: #d9c8ff;
+  --violet-pale: #e8defc;
+
+  --accent: #8ab4ff;
+  --accent-hi: #b3ceff;
+
+  --line: rgba(160, 188, 238, 0.16);
+  --tint: #a9c0ea;
+  --overlay: #ffffff;
+  --shade: #02060f;
+  --fill-1: color-mix(in srgb, var(--overlay) 2.5%, transparent);
+  --fill-2: color-mix(in srgb, var(--overlay) 4%, transparent);
+  --fill-3: color-mix(in srgb, var(--overlay) 7%, transparent);
+  --glow: rgba(138, 180, 255, 0.12);
+
+  --chrome: #0a1224;
+  --chrome-text: #eaf1ff;
+  --chrome-accent: #8ab4ff;
+
+  --unit-ems: #146754;
+  --unit-police: #235dae;
+  --unit-fire: #b84132;
+  --unit-off: #56656d;
+
+  --font-ui: Inter, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-mono: monospace;
+  --font-mono-ui: ui-monospace, SFMono-Regular, Menlo, monospace;
+  --fs-floor: 11px;
+}
+
+/*
+ * Light themes use a dark, branded header (as valtioneuvosto.fi, intermin.fi and 112.fi do).
+ * The bar re-declares the tokens it reads so nothing inside it needs a theme-specific rule.
+ */
+[data-theme="suomi"] .topbar {
+  color: var(--body);
+  --ink: var(--chrome);
+  --surface: #0a3a7e;
+  --surface-2: #0c4190;
+  --surface-3: #0f48a0;
+  --text: var(--chrome-text);
+  --body: #e8effc;
+  --text-2: #d6e2f8;
+  --text-3: #b9cdf0;
+  --muted: #a9c0ea;
+  --mint: var(--chrome-accent);
+  --mint-hi: #ffe680;
+  --cyan: #ffe9a0;
+  --accent: var(--chrome-accent);
+  --accent-hi: #ffe680;
+  --line: rgba(255, 255, 255, 0.22);
+  --tint: #d6e2f8;
+  --overlay: #ffffff;
+  --shade: #000000;
+  --fill-1: rgba(255, 255, 255, 0.04);
+  --fill-2: rgba(255, 255, 255, 0.07);
+  --fill-3: rgba(255, 255, 255, 0.11);
+}
+
+[data-theme="kesa"] .topbar {
+  color: var(--body);
+  --ink: var(--chrome);
+  --surface: #25473a;
+  --surface-2: #294d3f;
+  --surface-3: #2d5545;
+  --text: var(--chrome-text);
+  --body: #f1ecdb;
+  --text-2: #e2dcc6;
+  --text-3: #cbd8c3;
+  --muted: #bccbb6;
+  --mint: var(--chrome-accent);
+  --mint-hi: #ffd08a;
+  --cyan: #ffd9a0;
+  --accent: var(--chrome-accent);
+  --accent-hi: #ffd08a;
+  --line: rgba(251, 247, 234, 0.22);
+  --tint: #e2dcc6;
+  --overlay: #ffffff;
+  --shade: #000000;
+  --fill-1: rgba(255, 255, 255, 0.04);
+  --fill-2: rgba(255, 255, 255, 0.07);
+  --fill-3: rgba(255, 255, 255, 0.11);
+}

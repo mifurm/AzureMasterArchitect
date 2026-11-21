@@ -68,7 +68,7 @@
   flex: 1 1 280px;
   min-width: 240px;
   font-size: 12px;
-  color: #c4d9db;
+  color: var(--text-2);
 }
 
 .agt-field input {
@@ -103,13 +103,13 @@
   padding: 8px 12px;
   border: 1px solid var(--line);
   border-radius: 6px;
-  background: rgba(255, 255, 255, 0.02);
+  background: var(--fill-1);
   font-size: 13px;
 }
 
 .agt-heard-title {
   color: var(--muted);
-  font: 700 11px/1.3 monospace;
+  font: 700 11px/1.3 var(--font-mono);
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
@@ -142,18 +142,18 @@
 .agt-cand {
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.015);
+  background: var(--fill-1);
   padding: 8px 10px;
 }
 
 .agt-cand.selected {
-  border-color: rgba(103, 227, 190, 0.55);
-  background: rgba(103, 227, 190, 0.05);
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
 }
 
 .agt-cand.confirmed {
-  border-color: var(--mint);
-  box-shadow: 0 0 0 1px var(--mint);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
 }
 
 .agt-cand label {
@@ -166,7 +166,7 @@
 
 .agt-cand input[type="radio"] {
   margin-top: 4px;
-  accent-color: var(--mint);
+  accent-color: var(--accent);
 }
 
 .agt-cand-main {
@@ -238,7 +238,7 @@
   padding-left: 18px;
   display: grid;
   gap: 4px;
-  color: #c4d9db;
+  color: var(--text-2);
   line-height: 1.45;
 }
 
@@ -253,7 +253,7 @@
   width: 100%;
   height: auto;
   max-height: 380px;
-  background: rgba(255, 255, 255, 0.015);
+  background: var(--fill-1);
   border: 1px solid var(--line);
   border-radius: 8px;
 }
@@ -264,27 +264,27 @@
   line-height: 1.4;
 }
 
-.agt-zone-outer { fill: none; stroke: rgba(181, 217, 220, 0.12); stroke-dasharray: 2 4; }
-.agt-zone-conflict { fill: rgba(255, 186, 99, 0.05); stroke: none; }
-.agt-zone-agree { fill: rgba(103, 227, 190, 0.1); stroke: none; }
+.agt-zone-outer { fill: none; stroke: color-mix(in srgb, var(--tint) 12%, transparent); stroke-dasharray: 2 4; }
+.agt-zone-conflict { fill: color-mix(in srgb, var(--amber) 5%, transparent); stroke: none; }
+.agt-zone-agree { fill: color-mix(in srgb, var(--mint) 10%, transparent); stroke: none; }
 .agt-ring { fill: none; stroke-width: 1.4; stroke-dasharray: 5 4; }
 .agt-ring-agree { stroke: var(--mint); }
 .agt-ring-conflict { stroke: var(--amber); }
-.agt-ring-label { font-size: 11px; font-family: ui-monospace, monospace; }
+.agt-ring-label { font-size: 11px; font-family: var(--font-mono-ui); }
 .agt-ring-label-agree { fill: var(--mint); }
 .agt-ring-label-conflict { fill: var(--amber); }
-.agt-handset { fill: var(--cyan); stroke: #04211a; stroke-width: 2; }
+.agt-handset { fill: var(--cyan); stroke: var(--ink); stroke-width: 2; }
 .agt-handset-label { fill: var(--cyan); font-size: 11.5px; font-weight: 700; }
-.agt-dot circle { stroke-width: 2; stroke: #07181c; }
-.agt-leader { stroke: rgba(181, 217, 220, 0.4); stroke-width: 1; }
+.agt-dot circle { stroke-width: 2; stroke: var(--ink); }
+.agt-leader { stroke: color-mix(in srgb, var(--tint) 40%, transparent); stroke-width: 1; }
 .agt-dot-agrees circle { fill: var(--mint); }
 .agt-dot-unclear circle { fill: var(--amber); }
 .agt-dot-conflict circle { fill: var(--red); }
 .agt-dot-none circle { fill: var(--blue); }
 .agt-dot.selected circle { stroke: var(--text); stroke-width: 3; }
 .agt-dot.confirmed circle { stroke: var(--mint); stroke-width: 3; }
-.agt-dot-label { fill: var(--text); font-size: 11.5px; paint-order: stroke; stroke: #07181c; stroke-width: 3px; }
-.agt-dot-check { fill: #04211a; font-size: 11px; font-weight: 900; }
+.agt-dot-label { fill: var(--text); font-size: 11.5px; paint-order: stroke; stroke: var(--ink); stroke-width: 3px; }
+.agt-dot-check { fill: var(--ink); font-size: 11px; font-weight: 900; }
 .agt-empty { fill: var(--muted); font-size: 13px; }
 
 /* Proposal and evaluation */
@@ -333,7 +333,7 @@
   gap: 2px;
   padding: 6px 10px;
   border-left: 3px solid var(--line);
-  background: rgba(255, 255, 255, 0.02);
+  background: var(--fill-1);
 }
 
 .agt-limits li.ok { border-left-color: var(--mint); }
@@ -369,12 +369,12 @@
 
 .agt-line.injected {
   border-left-color: var(--red);
-  background: rgba(255, 107, 111, 0.05);
+  background: color-mix(in srgb, var(--red) 5%, transparent);
 }
 
 .agt-line-meta {
   color: var(--muted);
-  font: 600 11px/1.3 monospace;
+  font: 600 11px/1.3 var(--font-mono);
 }
 
 .agt-line-tag {
@@ -389,16 +389,16 @@
 
 mark.agt-attack {
   color: inherit;
-  background: rgba(255, 107, 111, 0.22);
+  background: color-mix(in srgb, var(--red) 22%, transparent);
   border-bottom: 2px solid var(--red);
   border-radius: 2px;
   padding: 0 1px;
   text-decoration: line-through;
-  text-decoration-color: rgba(255, 107, 111, 0.7);
+  text-decoration-color: color-mix(in srgb, var(--red) 70%, transparent);
 }
 
 .agt-line-clean {
-  color: #c4d9db;
+  color: var(--text-2);
   font-size: 12.5px;
 }
 
@@ -419,7 +419,7 @@ mark.agt-attack {
   grid-template-columns: minmax(140px, 200px) minmax(0, 1fr) 118px;
   gap: 10px;
   color: var(--muted);
-  font: 600 11px/1.3 monospace;
+  font: 600 11px/1.3 var(--font-mono);
 }
 
 .agt-wf-axis > div {
@@ -461,7 +461,7 @@ mark.agt-attack {
   min-height: 36px;
   padding: 3px 8px;
   text-align: left;
-  background: rgba(255, 255, 255, 0.02);
+  background: var(--fill-1);
   border: 1px solid var(--line);
   border-radius: 6px;
   color: var(--text);
@@ -469,18 +469,18 @@ mark.agt-attack {
 }
 
 .agt-wf-label:disabled { cursor: default; }
-.agt-wf-label:hover:not(:disabled) { background: rgba(255, 255, 255, 0.05); }
-.agt-wf-label.selected { border-color: var(--cyan); background: rgba(62, 214, 232, 0.08); }
+.agt-wf-label:hover:not(:disabled) { background: var(--fill-3); }
+.agt-wf-label.selected { border-color: var(--cyan); background: color-mix(in srgb, var(--cyan) 8%, transparent); }
 .agt-wf-label:focus-visible { outline: 2px solid var(--cyan); outline-offset: 1px; }
 .agt-wf-label b { font-size: 12.5px; }
-.agt-wf-label small { color: var(--muted); font: 11px/1.3 ui-monospace, monospace; }
+.agt-wf-label small { color: var(--muted); font: 11px/1.3 var(--font-mono-ui); }
 
 .agt-wf-track {
   position: relative;
   height: 28px;
   background:
-    linear-gradient(90deg, rgba(181, 217, 220, 0.07) 1px, transparent 1px) 0 0 / 25% 100%,
-    rgba(255, 255, 255, 0.015);
+    linear-gradient(90deg, color-mix(in srgb, var(--tint) 7%, transparent) 1px, transparent 1px) 0 0 / 25% 100%,
+    var(--fill-1);
   border-radius: 4px;
 }
 
@@ -495,14 +495,14 @@ mark.agt-attack {
 .agt-bar-measured { background: var(--mint); }
 
 .agt-bar-simulated {
-  background: repeating-linear-gradient(135deg, rgba(255, 186, 99, 0.95) 0 5px, rgba(255, 186, 99, 0.4) 5px 10px);
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--amber) 95%, transparent) 0 5px, color-mix(in srgb, var(--amber) 40%, transparent) 5px 10px);
   border: 1px solid var(--amber);
 }
 
 .agt-bar.blocked { background: var(--red); }
 
 .agt-bar.waiting {
-  background: repeating-linear-gradient(90deg, rgba(255, 186, 99, 0.3) 0 6px, transparent 6px 12px);
+  background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--amber) 30%, transparent) 0 6px, transparent 6px 12px);
   border: 1px dashed var(--amber);
 }
 
@@ -510,20 +510,20 @@ mark.agt-attack {
   position: absolute;
   top: 5px;
   padding: 0 6px;
-  font: 600 11px/18px ui-monospace, monospace;
-  color: #c4d9db;
+  font: 600 11px/18px var(--font-mono-ui);
+  color: var(--text-2);
   white-space: nowrap;
 }
 
 /* A bar that spans most of the axis carries its label inside it. */
 .agt-wf-time.inside {
-  background: rgba(7, 24, 28, 0.82);
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
   border-radius: 3px;
   color: var(--text);
 }
 
 .agt-wf-status {
-  font: 700 11px/1.3 monospace;
+  font: 700 11px/1.3 var(--font-mono);
   letter-spacing: 0.04em;
   color: var(--muted);
 }
@@ -551,7 +551,7 @@ mark.agt-attack {
 .agt-swatch.blocked { background: var(--red); }
 
 .agt-swatch.waiting {
-  background: repeating-linear-gradient(90deg, rgba(255, 186, 99, 0.3) 0 6px, transparent 6px 12px);
+  background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--amber) 30%, transparent) 0 6px, transparent 6px 12px);
   border: 1px dashed var(--amber);
 }
 
@@ -561,8 +561,8 @@ mark.agt-attack {
   border-radius: 3px;
   border: 1px solid var(--amber);
   color: var(--amber);
-  background: rgba(255, 186, 99, 0.08);
-  font: 800 11px/1.4 monospace;
+  background: color-mix(in srgb, var(--amber) 8%, transparent);
+  font: 800 11px/1.4 var(--font-mono);
   letter-spacing: 0.12em;
 }
 
@@ -582,7 +582,7 @@ mark.agt-attack {
 
 .agt-detail dt {
   color: var(--muted);
-  font: 700 11px/1.6 monospace;
+  font: 700 11px/1.6 var(--font-mono);
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -598,7 +598,7 @@ mark.agt-attack {
   padding: 1px 7px;
   border-radius: 3px;
   border: 1px solid currentColor;
-  font: 800 11px/1.5 monospace;
+  font: 800 11px/1.5 var(--font-mono);
   letter-spacing: 0.04em;
   white-space: nowrap;
 }
@@ -612,7 +612,7 @@ mark.agt-attack {
   gap: 6px;
   grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
   font-size: 12.5px;
-  color: #c4d9db;
+  color: var(--text-2);
 }
 
 .agt-autonomy {
@@ -638,7 +638,7 @@ mark.agt-attack {
 
 .agt-autonomy tr.active td,
 .agt-autonomy tr.active th[scope="row"] {
-  background: rgba(62, 214, 232, 0.08);
+  background: color-mix(in srgb, var(--cyan) 8%, transparent);
 }
 
 .agt-autonomy code { font-size: 11.5px; color: var(--cyan); }
@@ -646,10 +646,10 @@ mark.agt-attack {
 .agt-never {
   margin: 0;
   padding: 8px 12px;
-  border: 1px solid rgba(255, 107, 111, 0.4);
+  border: 1px solid color-mix(in srgb, var(--red) 40%, transparent);
   border-left-width: 3px;
   border-radius: 6px;
-  background: rgba(255, 107, 111, 0.05);
+  background: color-mix(in srgb, var(--red) 5%, transparent);
   font-size: 12.5px;
   line-height: 1.5;
 }
@@ -670,7 +670,7 @@ mark.agt-attack {
   border: 1px solid var(--line);
   border-left: 3px solid var(--blue);
   border-radius: 6px;
-  background: rgba(255, 255, 255, 0.015);
+  background: var(--fill-1);
 }
 
 .agt-passages header {
@@ -683,7 +683,7 @@ mark.agt-attack {
 
 .agt-passages header b {
   color: var(--blue);
-  font: 700 12px/1.4 ui-monospace, monospace;
+  font: 700 12px/1.4 var(--font-mono-ui);
 }
 
 .agt-passages header small {
@@ -696,7 +696,7 @@ mark.agt-attack {
   margin: 0;
   font-size: 12.5px;
   line-height: 1.5;
-  color: #c4d9db;
+  color: var(--text-2);
 }
 
 .agt-matched {
@@ -711,7 +711,7 @@ mark.agt-attack {
   padding: 14px 16px;
   border: 2px solid var(--amber);
   border-radius: 10px;
-  background: rgba(255, 186, 99, 0.07);
+  background: color-mix(in srgb, var(--amber) 7%, transparent);
   animation: agt-pulse 1.8s ease-in-out infinite;
 }
 
@@ -729,7 +729,7 @@ mark.agt-attack {
 
 .agt-gate header small {
   flex-basis: 100%;
-  color: #d8c29c;
+  color: var(--amber-pale);
   font-size: 12.5px;
 }
 
@@ -737,8 +737,8 @@ mark.agt-attack {
   padding: 3px 9px;
   border-radius: 4px;
   background: var(--amber);
-  color: #2a1a00;
-  font: 800 11px/1.4 monospace;
+  color: var(--ink);
+  font: 800 11px/1.4 var(--font-mono);
   letter-spacing: 0.12em;
 }
 
@@ -755,12 +755,12 @@ mark.agt-attack {
   display: grid;
   gap: 6px;
   padding: 10px 12px;
-  border: 1px solid rgba(255, 186, 99, 0.35);
+  border: 1px solid color-mix(in srgb, var(--amber) 35%, transparent);
   border-radius: 8px;
-  background: rgba(0, 0, 0, 0.12);
+  background: color-mix(in srgb, var(--shade) 12%, transparent);
 }
 
-.agt-gate-steps > li.done { border-color: rgba(103, 227, 190, 0.5); }
+.agt-gate-steps > li.done { border-color: color-mix(in srgb, var(--mint) 50%, transparent); }
 .agt-gate-steps > li.later { opacity: 0.6; }
 
 .agt-gate-pick {
@@ -809,8 +809,8 @@ mark.agt-attack {
 }
 
 @keyframes agt-pulse {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(255, 186, 99, 0.3); }
-  50% { box-shadow: 0 0 0 8px rgba(255, 186, 99, 0); }
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--amber) 30%, transparent); }
+  50% { box-shadow: 0 0 0 8px color-mix(in srgb, var(--amber) 0%, transparent); }
 }
 
 @media (max-width: 960px) {

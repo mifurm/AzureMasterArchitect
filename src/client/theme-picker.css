@@ -1,0 +1,294 @@
+/* Theme picker: header swatches and the "Choose a look" gallery. Colours come from the theme tokens only. */
+
+.theme-switcher {
+  display: grid;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.theme-swatches {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 29px;
+}
+
+.theme-swatch {
+  position: relative;
+  display: inline-grid;
+  cursor: pointer;
+}
+
+.theme-swatch input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.theme-swatch-ring {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 2px solid transparent;
+  border-radius: 50%;
+}
+
+.theme-swatch:hover .theme-swatch-ring {
+  border-color: color-mix(in srgb, var(--text) 45%, transparent);
+}
+
+.theme-swatch input:checked + .theme-swatch-ring {
+  border-color: var(--accent);
+}
+
+.theme-swatch input:focus-visible + .theme-swatch-ring {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+
+/* Each chip carries data-theme, so these tokens are the chip's own: page colour and accent colour. */
+.theme-swatch-chip {
+  width: 20px;
+  height: 20px;
+  border: 1px solid color-mix(in srgb, var(--text) 30%, transparent);
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--ink) 0 50%, var(--accent) 50% 100%);
+}
+
+.theme-gallery {
+  display: grid;
+  gap: 12px;
+}
+
+.theme-gallery h2,
+.theme-gallery-intro {
+  margin: 0;
+}
+
+.theme-gallery-intro {
+  max-width: 70ch;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.theme-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 14px;
+}
+
+.theme-card {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--fill-1);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.theme-card:hover {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+.theme-card[aria-pressed="true"] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+
+.theme-card:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+
+.theme-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+}
+
+.theme-card-head strong {
+  color: var(--text);
+  font-size: 16px;
+}
+
+.theme-card-head em {
+  color: var(--muted);
+  font-size: 12px;
+  font-style: normal;
+}
+
+.theme-card-head small {
+  margin-left: auto;
+  color: var(--muted);
+  font: 700 max(9.5px, var(--fs-floor, 0px)) var(--font-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.theme-card-text {
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.theme-card-action {
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.theme-dots {
+  display: flex;
+  gap: 6px;
+}
+
+.theme-dots i {
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+}
+
+.theme-dots i:nth-child(1) { background: var(--chrome); }
+.theme-dots i:nth-child(2) { background: var(--ink); }
+.theme-dots i:nth-child(3) { background: var(--surface); }
+.theme-dots i:nth-child(4) { background: var(--accent); }
+.theme-dots i:nth-child(5) { background: var(--amber); }
+.theme-dots i:nth-child(6) { background: var(--red); }
+
+/* Miniature of the real interface; every colour is the preview element's own theme token. */
+.theme-preview {
+  display: grid;
+  grid-template-rows: 26px 1fr;
+  height: 128px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--ink);
+  color: var(--body);
+  font-family: var(--font-ui);
+}
+
+.tp-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 10px;
+  background: var(--chrome);
+  color: var(--chrome-text);
+}
+
+.tp-mark {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  background: var(--chrome-accent);
+  color: var(--chrome);
+  font-size: 10px;
+  font-weight: 900;
+  clip-path: polygon(50% 0, 92% 24%, 92% 76%, 50% 100%, 8% 76%, 8% 24%);
+}
+
+.tp-nav {
+  display: flex;
+  gap: 6px;
+}
+
+.tp-nav i {
+  width: 22px;
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--chrome-text) 45%, transparent);
+}
+
+.tp-nav i.on {
+  background: var(--chrome-accent);
+}
+
+.tp-body {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr;
+  gap: 10px;
+  padding: 10px;
+}
+
+.tp-card {
+  display: grid;
+  align-content: start;
+  gap: 3px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-top: 2px solid var(--mint);
+  border-radius: 6px;
+  background: var(--surface);
+}
+
+.tp-card small {
+  color: var(--muted);
+  font-size: 9px;
+  letter-spacing: 0.1em;
+}
+
+.tp-card strong {
+  color: var(--mint);
+  font-size: 22px;
+  line-height: 1;
+}
+
+.tp-pills {
+  display: flex;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.tp-pills em {
+  width: 20px;
+  height: 8px;
+  border: 1px solid;
+  border-radius: 2px;
+}
+
+.tp-pills .m { border-color: var(--mint); background: color-mix(in srgb, var(--mint) 14%, transparent); }
+.tp-pills .a { border-color: var(--amber); background: color-mix(in srgb, var(--amber) 14%, transparent); }
+.tp-pills .b { border-color: var(--blue); background: color-mix(in srgb, var(--blue) 14%, transparent); }
+
+.tp-side {
+  display: grid;
+  align-content: start;
+  gap: 7px;
+}
+
+.tp-cta {
+  padding: 5px 0;
+  border-radius: 4px;
+  background: var(--accent);
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 800;
+  text-align: center;
+}
+
+.tp-line {
+  height: 5px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--text-3) 55%, transparent);
+}
+
+.tp-line.short {
+  width: 60%;
+}

@@ -68,7 +68,7 @@
 
 .asu-seed {
   color: var(--muted);
-  font: 700 11px/1 monospace;
+  font: 700 11px/1 var(--font-mono);
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -80,17 +80,17 @@
   padding: 1px 6px;
   border: 1px solid currentColor;
   border-radius: 3px;
-  font: 800 10px/1.5 monospace;
+  font: 800 max(10px, var(--fs-floor, 0px))/1.5 var(--font-mono);
   letter-spacing: 0.06em;
   white-space: nowrap;
   vertical-align: middle;
 }
 
-.asu-chip-pass { color: var(--mint); background: rgba(103, 227, 190, 0.08); }
-.asu-chip-fail { color: var(--red); background: rgba(255, 107, 111, 0.08); }
-.asu-chip-warn { color: var(--amber); background: rgba(255, 186, 99, 0.08); }
-.asu-chip-info { color: var(--cyan); background: rgba(62, 214, 232, 0.08); }
-.asu-chip-na { color: #9db4b8; border-style: dashed; }
+.asu-chip-pass { color: var(--mint); background: color-mix(in srgb, var(--mint) 8%, transparent); }
+.asu-chip-fail { color: var(--red); background: color-mix(in srgb, var(--red) 8%, transparent); }
+.asu-chip-warn { color: var(--amber); background: color-mix(in srgb, var(--amber) 8%, transparent); }
+.asu-chip-info { color: var(--cyan); background: color-mix(in srgb, var(--cyan) 8%, transparent); }
+.asu-chip-na { color: var(--text-3); border-style: dashed; }
 
 /* Calls table */
 .asu-calls-scroll {
@@ -142,12 +142,12 @@
 
 .asu-link {
   margin-right: 4px;
-  color: #8fc2ff;
-  font: 700 12px/1.4 monospace;
+  color: var(--blue-hi);
+  font: 700 12px/1.4 var(--font-mono);
 }
 
 .asu-link[aria-current="true"] {
-  color: var(--mint);
+  color: var(--accent);
 }
 
 .asu-sort:focus-visible,
@@ -164,11 +164,11 @@
 }
 
 .asu-row:hover td {
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--fill-2);
 }
 
 .asu-row.selected td {
-  background: rgba(103, 227, 190, 0.09);
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
 }
 
 .asu-score {
@@ -204,7 +204,7 @@
 }
 
 .asu-subhead {
-  color: #c4d9db;
+  color: var(--text-2);
 }
 
 .asu-results {
@@ -223,7 +223,7 @@
 }
 
 .asu-result.focused {
-  border-color: var(--mint);
+  border-color: var(--accent);
 }
 
 .asu-result-head {
@@ -247,7 +247,7 @@
 
 .asu-detail {
   margin-top: 4px;
-  color: #c4d9db;
+  color: var(--text-2);
   font-size: 12px;
 }
 
@@ -267,9 +267,9 @@
   overflow-wrap: anywhere;
 }
 
-.asu-ev-support { border-color: rgba(103, 227, 190, 0.5); background: rgba(103, 227, 190, 0.07); }
-.asu-ev-gap { border-color: rgba(255, 186, 99, 0.55); background: rgba(255, 186, 99, 0.08); }
-.asu-ev-warn { border-color: rgba(255, 186, 99, 0.55); color: var(--amber); }
+.asu-ev-support { border-color: color-mix(in srgb, var(--mint) 50%, transparent); background: color-mix(in srgb, var(--mint) 7%, transparent); }
+.asu-ev-gap { border-color: color-mix(in srgb, var(--amber) 55%, transparent); background: color-mix(in srgb, var(--amber) 8%, transparent); }
+.asu-ev-warn { border-color: color-mix(in srgb, var(--amber) 55%, transparent); color: var(--amber); }
 .asu-ev-log { color: var(--muted); }
 .asu-ev-absent { color: var(--muted); border-style: dashed; font-style: italic; }
 
@@ -297,17 +297,17 @@
 }
 
 .asu-turn-operator { border-left-color: var(--cyan); }
-.asu-turn-caller { border-left-color: var(--blue); background: rgba(255, 255, 255, 0.015); }
+.asu-turn-caller { border-left-color: var(--blue); background: var(--fill-1); }
 
 .asu-turn-time,
 .asu-turn-id {
   color: var(--muted);
-  font: 600 10.5px/1.9 monospace;
+  font: 600 max(10.5px, var(--fs-floor, 0px))/1.9 var(--font-mono);
 }
 
 .asu-turn-role {
   color: var(--muted);
-  font: 700 9.5px/2.2 monospace;
+  font: 700 max(9.5px, var(--fs-floor, 0px))/2.2 var(--font-mono);
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -322,8 +322,8 @@
   color: var(--text);
 }
 
-.asu-mark-support { background: rgba(103, 227, 190, 0.25); box-shadow: inset 0 -2px 0 var(--mint); }
-.asu-mark-gap { background: rgba(255, 186, 99, 0.25); box-shadow: inset 0 -2px 0 var(--amber); }
+.asu-mark-support { background: color-mix(in srgb, var(--mint) 25%, transparent); box-shadow: inset 0 -2px 0 var(--mint); }
+.asu-mark-gap { background: color-mix(in srgb, var(--amber) 25%, transparent); box-shadow: inset 0 -2px 0 var(--amber); }
 
 /* Strip chart */
 .asu-figure {
@@ -338,15 +338,15 @@
   display: block;
 }
 
-.asu-strip text { fill: #c4d9db; font: 600 11px monospace; }
-.asu-strip .tick { fill: var(--muted); font-size: 10px; }
-.asu-strip .grid { stroke: rgba(181, 217, 220, 0.12); stroke-width: 1; }
+.asu-strip text { fill: var(--text-2); font: 600 11px var(--font-mono); }
+.asu-strip .tick { fill: var(--muted); font-size: max(10px, var(--fs-floor, 0px)); }
+.asu-strip .grid { stroke: color-mix(in srgb, var(--tint) 12%, transparent); stroke-width: 1; }
 .asu-strip .overall { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 4 3; }
-.asu-strip .band { stroke: rgba(103, 227, 190, 0.35); stroke-width: 3; stroke-linecap: round; }
+.asu-strip .band { stroke: color-mix(in srgb, var(--mint) 35%, transparent); stroke-width: 3; stroke-linecap: round; }
 .asu-strip .mean { fill: var(--amber); stroke: var(--surface); stroke-width: 1; }
 .asu-strip .dot { fill: var(--cyan); fill-opacity: 0.85; stroke: var(--surface); stroke-width: 1; cursor: pointer; }
 .asu-strip .dot.critical { stroke: var(--red); stroke-width: 2; }
-.asu-strip .dot.selected { fill: var(--mint); stroke: #fff; stroke-width: 2; }
+.asu-strip .dot.selected { fill: var(--accent); stroke: var(--text); stroke-width: 2; }
 
 /* Triage heat grid */
 .asu-heat {
@@ -360,7 +360,7 @@
 .asu-heat th {
   padding: 5px 7px;
   color: var(--muted);
-  font: 700 9.5px/1.3 monospace;
+  font: 700 max(9.5px, var(--fs-floor, 0px))/1.3 var(--font-mono);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   text-align: center;
@@ -382,9 +382,9 @@
 .asu-heat .total { color: var(--muted); font-size: 13px; }
 .asu-heat .zero { color: var(--muted); font-weight: 500; }
 
-.asu-heat .cell.exact { background: rgba(103, 227, 190, 0.14); box-shadow: inset 0 0 0 1px rgba(103, 227, 190, 0.45); }
-.asu-heat .cell.over { background: rgba(255, 186, 99, 0.1); }
-.asu-heat .cell.under { background: rgba(255, 107, 111, 0.1); }
+.asu-heat .cell.exact { background: color-mix(in srgb, var(--mint) 14%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mint) 45%, transparent); }
+.asu-heat .cell.over { background: color-mix(in srgb, var(--amber) 10%, transparent); }
+.asu-heat .cell.under { background: color-mix(in srgb, var(--red) 10%, transparent); }
 
 @supports (background: color-mix(in srgb, red 50%, transparent)) {
   .asu-heat .cell.exact { background: color-mix(in srgb, var(--mint) calc(var(--asu-heat) * 62% + 8%), transparent); }
@@ -412,9 +412,9 @@
   vertical-align: -2px;
 }
 
-.asu-key .exact { background: rgba(103, 227, 190, 0.5); }
-.asu-key .over { background: rgba(255, 186, 99, 0.5); }
-.asu-key .under { background: rgba(255, 107, 111, 0.5); }
+.asu-key .exact { background: color-mix(in srgb, var(--mint) 50%, transparent); }
+.asu-key .over { background: color-mix(in srgb, var(--amber) 50%, transparent); }
+.asu-key .under { background: color-mix(in srgb, var(--red) 50%, transparent); }
 
 /* Coaching */
 .asu-coach-list {
@@ -451,7 +451,7 @@
 
 .asu-coach p {
   margin: 3px 0;
-  color: #c4d9db;
+  color: var(--text-2);
   font-size: 12.5px;
 }
 
@@ -493,14 +493,14 @@
   padding: 1px 7px;
   border: 1px solid currentColor;
   border-radius: 3px;
-  font: 800 9.5px/1.6 monospace;
+  font: 800 max(9.5px, var(--fs-floor, 0px))/1.6 var(--font-mono);
   letter-spacing: 0.1em;
   white-space: nowrap;
 }
 
-.asu-status-implemented { color: var(--mint); background: rgba(103, 227, 190, 0.08); }
-.asu-status-partially { color: var(--amber); background: rgba(255, 186, 99, 0.08); }
-.asu-status-not-started { color: var(--red); background: rgba(255, 107, 111, 0.08); }
+.asu-status-implemented { color: var(--mint); background: color-mix(in srgb, var(--mint) 8%, transparent); }
+.asu-status-partially { color: var(--amber); background: color-mix(in srgb, var(--amber) 8%, transparent); }
+.asu-status-not-started { color: var(--red); background: color-mix(in srgb, var(--red) 8%, transparent); }
 
 .asu-acc {
   margin: 0;
@@ -548,7 +548,7 @@
 .asu-acc-num {
   min-width: 78px;
   color: var(--mint);
-  font: 700 11px/1.4 monospace;
+  font: 700 11px/1.4 var(--font-mono);
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
@@ -572,8 +572,8 @@
 
 .asu-acc-body h5 {
   margin: 6px 0 0;
-  color: #c4d9db;
-  font: 700 10px/1.3 monospace;
+  color: var(--text-2);
+  font: 700 max(10px, var(--fs-floor, 0px))/1.3 var(--font-mono);
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
@@ -598,8 +598,8 @@
 .asu-evidence code {
   padding: 1px 5px;
   border-radius: 3px;
-  background: rgba(103, 167, 255, 0.1);
-  color: #a8caff;
+  background: color-mix(in srgb, var(--blue) 10%, transparent);
+  color: var(--blue-hi);
   font-size: 11.5px;
   overflow-wrap: anywhere;
 }
@@ -609,7 +609,7 @@
   border: 1px solid var(--line);
   border-radius: 3px;
   color: var(--muted);
-  font: 700 9px/1.6 monospace;
+  font: 700 max(9px, var(--fs-floor, 0px))/1.6 var(--font-mono);
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -642,7 +642,7 @@
 
 .asu-facts dt {
   color: var(--muted);
-  font: 700 9.5px/1.3 monospace;
+  font: 700 max(9.5px, var(--fs-floor, 0px))/1.3 var(--font-mono);
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
@@ -681,7 +681,7 @@
 }
 
 .asu-capability p {
-  color: #c4d9db;
+  color: var(--text-2);
   font-size: 12.5px;
 }
 
@@ -709,7 +709,7 @@
 
 .asu-milestone time {
   color: var(--muted);
-  font: 700 11px/1.9 monospace;
+  font: 700 11px/1.9 var(--font-mono);
 }
 
 .asu-milestone-upcoming { border-left-color: var(--cyan); }
@@ -752,7 +752,7 @@
 }
 
 .asu-event-proposed {
-  border-top-color: #5d7a80;
+  border-top-color: color-mix(in srgb, var(--tint) 50%, var(--ink));
   border-top-style: dashed;
 }
 
@@ -763,12 +763,12 @@
 
 .asu-event time {
   color: var(--mint);
-  font: 700 11px/1.3 monospace;
+  font: 700 11px/1.3 var(--font-mono);
   letter-spacing: 0.06em;
 }
 
 .asu-event p {
-  color: #c4d9db;
+  color: var(--text-2);
   font-size: 12px;
 }
 
@@ -797,21 +797,21 @@
 }
 
 .asu-step:hover {
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--fill-2);
 }
 
 .asu-step[aria-current="step"] {
-  border-color: var(--mint);
-  background: rgba(103, 227, 190, 0.1);
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 
 .asu-step-num {
   color: var(--muted);
-  font: 800 11px/1 monospace;
+  font: 800 11px/1 var(--font-mono);
 }
 
 .asu-step[aria-current="step"] .asu-step-num {
-  color: var(--mint);
+  color: var(--accent);
 }
 
 .asu-step-name {
@@ -821,7 +821,7 @@
 
 .asu-step small {
   color: var(--muted);
-  font-size: 10.5px;
+  font-size: max(10.5px, var(--fs-floor, 0px));
   line-height: 1.3;
 }
 
@@ -831,7 +831,7 @@
   padding: 14px;
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.015);
+  background: var(--fill-1);
 }
 
 .asu-phase header {
@@ -861,7 +861,7 @@
 
 .asu-where dt {
   color: var(--muted);
-  font: 700 9.5px/1.3 monospace;
+  font: 700 max(9.5px, var(--fs-floor, 0px))/1.3 var(--font-mono);
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
@@ -888,7 +888,7 @@
 
 .asu-gate h5 {
   margin: 0 0 6px;
-  font: 700 10px/1.3 monospace;
+  font: 700 max(10px, var(--fs-floor, 0px))/1.3 var(--font-mono);
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
@@ -951,9 +951,9 @@
   display: block;
 }
 
-.asu-curve text { fill: #c4d9db; font: 600 10px monospace; }
+.asu-curve text { fill: var(--text-2); font: 600 max(10px, var(--fs-floor, 0px)) var(--font-mono); }
 .asu-curve .tick { fill: var(--muted); }
-.asu-curve .grid { stroke: rgba(181, 217, 220, 0.12); }
+.asu-curve .grid { stroke: color-mix(in srgb, var(--tint) 12%, transparent); }
 .asu-curve .target { stroke: var(--muted); stroke-dasharray: 4 3; }
 .asu-curve .cohort { stroke: var(--cyan); stroke-width: 2; }
 .asu-curve .required { stroke: var(--mint); stroke-width: 2; }
@@ -986,8 +986,8 @@
 
 .asu-order {
   margin-left: 6px;
-  color: #c4d9db;
-  font: 600 11px/1.6 monospace;
+  color: var(--text-2);
+  font: 600 11px/1.6 var(--font-mono);
   letter-spacing: 0.04em;
 }
 
@@ -1008,7 +1008,7 @@
 
 .asu-scripts summary {
   cursor: pointer;
-  color: #8fc2ff;
+  color: var(--blue-hi);
   font-size: 12.5px;
 }
 
@@ -1045,12 +1045,12 @@
 }
 
 .asu-shared {
-  border-color: rgba(103, 227, 190, 0.4);
+  border-color: color-mix(in srgb, var(--mint) 40%, transparent);
 }
 
 .asu-diagram h5 {
   margin: 0;
-  color: #c4d9db;
+  color: var(--text-2);
   font-size: 12px;
 }
 
@@ -1074,8 +1074,8 @@
 }
 
 .asu-stack {
-  border-color: rgba(255, 107, 111, 0.4);
-  background: rgba(255, 107, 111, 0.05);
+  border-color: color-mix(in srgb, var(--red) 40%, transparent);
+  background: color-mix(in srgb, var(--red) 5%, transparent);
 }
 
 .asu-stack span,
@@ -1084,8 +1084,8 @@
 }
 
 .asu-core {
-  border-color: rgba(103, 227, 190, 0.5);
-  background: rgba(103, 227, 190, 0.08);
+  border-color: color-mix(in srgb, var(--mint) 50%, transparent);
+  background: color-mix(in srgb, var(--mint) 8%, transparent);
 }
 
 .asu-core b {
@@ -1094,8 +1094,8 @@
 }
 
 .asu-adapter {
-  border-color: rgba(62, 214, 232, 0.4);
-  background: rgba(62, 214, 232, 0.05);
+  border-color: color-mix(in srgb, var(--cyan) 40%, transparent);
+  background: color-mix(in srgb, var(--cyan) 5%, transparent);
 }
 
 .asu-adapter::before {

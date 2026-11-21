@@ -35,13 +35,13 @@
 .cap-btn:hover { background: var(--surface-3); }
 
 .cap-btn-primary {
-  background: var(--mint);
-  border-color: var(--mint);
-  color: #04201a;
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--ink);
   font-weight: 750;
 }
 
-.cap-btn-primary:hover { background: #8cf0d2; }
+.cap-btn-primary:hover { background: var(--accent-hi); }
 
 /* Scenario */
 .cap-presets {
@@ -65,9 +65,9 @@
 .cap-preset:hover { background: var(--surface-3); }
 
 .cap-preset[aria-pressed="true"] {
-  background: rgba(103, 227, 190, 0.14);
-  border-color: var(--mint);
-  color: var(--mint);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 .cap-preset-note {
@@ -82,7 +82,7 @@
   font-weight: 650;
 }
 
-.cap-preset-note a { color: #8fc2ff; }
+.cap-preset-note a { color: var(--blue-hi); }
 
 .cap-controls {
   display: grid;
@@ -103,8 +103,8 @@
 
 .cap-fieldset legend {
   padding: 0 6px;
-  color: #c4d9db;
-  font: 700 10px/1.3 monospace;
+  color: var(--text-2);
+  font: 700 max(10px, var(--fs-floor, 0px))/1.3 var(--font-mono);
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
@@ -112,7 +112,7 @@
 .cap-field {
   display: grid;
   gap: 5px;
-  color: #c4d9db;
+  color: var(--text-2);
   font-size: 12px;
 }
 
@@ -154,7 +154,7 @@
   min-width: 0;
   display: grid;
   gap: 4px;
-  color: #c4d9db;
+  color: var(--text-2);
   font-size: 12px;
 }
 
@@ -235,8 +235,8 @@
 }
 
 .cap-land {
-  fill: #0d2429;
-  stroke: #21474f;
+  fill: var(--ink);
+  stroke: color-mix(in srgb, var(--tint) 25%, var(--ink));
   stroke-width: 1;
 }
 
@@ -245,22 +245,22 @@
   transition: fill 0.2s, stroke 0.2s;
 }
 
-.cap-node-ok { fill: rgba(103, 227, 190, 0.22); stroke: var(--mint); }
-.cap-node-busy { fill: rgba(255, 186, 99, 0.26); stroke: var(--amber); }
-.cap-node-full { fill: rgba(255, 107, 111, 0.34); stroke: var(--red); }
+.cap-node-ok { fill: color-mix(in srgb, var(--mint) 22%, transparent); stroke: var(--mint); }
+.cap-node-busy { fill: color-mix(in srgb, var(--amber) 26%, transparent); stroke: var(--amber); }
+.cap-node-full { fill: color-mix(in srgb, var(--red) 34%, transparent); stroke: var(--red); }
 
 .cap-node-name {
   fill: var(--text);
-  font-size: 9.5px;
+  font-size: max(9.5px, var(--fs-floor, 0px));
   font-weight: 600;
   paint-order: stroke;
-  stroke: #0a1c21;
+  stroke: var(--ink);
   stroke-width: 2.5px;
 }
 
 .cap-node-queue {
-  fill: #fff;
-  font-size: 9px;
+  fill: var(--text);
+  font-size: max(9px, var(--fs-floor, 0px));
   font-weight: 800;
 }
 
@@ -288,13 +288,13 @@
 .cap-board td {
   padding: 4px 6px;
   text-align: right;
-  border-bottom: 1px solid rgba(181, 217, 220, 0.07);
+  border-bottom: 1px solid color-mix(in srgb, var(--tint) 7%, transparent);
   font-variant-numeric: tabular-nums;
 }
 
 .cap-board thead th {
   color: var(--muted);
-  font: 700 9px/1.3 monospace;
+  font: 700 max(9px, var(--fs-floor, 0px))/1.3 var(--font-mono);
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -351,7 +351,7 @@
   align-items: center;
   gap: 4px 14px;
   list-style: none;
-  color: #c4d9db;
+  color: var(--text-2);
   font-size: 11.5px;
 }
 
@@ -374,8 +374,8 @@
   max-width: 100%;
 }
 
-.cap-grid { stroke: rgba(181, 217, 220, 0.1); stroke-width: 1; }
-.cap-axis { fill: var(--muted); font-size: 10.5px; font-variant-numeric: tabular-nums; }
+.cap-grid { stroke: color-mix(in srgb, var(--tint) 10%, transparent); stroke-width: 1; }
+.cap-axis { fill: var(--muted); font-size: max(10.5px, var(--fs-floor, 0px)); font-variant-numeric: tabular-nums; }
 .cap-line { stroke-width: 1.8; stroke-linejoin: round; }
 .cap-line-baseline { stroke: var(--red); }
 .cap-line-assisted { stroke: var(--mint); }
@@ -392,7 +392,7 @@
   margin: 0;
   padding-bottom: 6px;
   border-bottom: 2px solid var(--line);
-  font: 700 10px/1.3 monospace;
+  font: 700 max(10px, var(--fs-floor, 0px))/1.3 var(--font-mono);
   letter-spacing: 0.12em;
   text-transform: uppercase;
 }
@@ -405,7 +405,7 @@
 .cap-tile-tag {
   display: none;
   margin-bottom: 4px;
-  font: 700 9.5px/1.3 monospace;
+  font: 700 max(9.5px, var(--fs-floor, 0px))/1.3 var(--font-mono);
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--muted);
@@ -475,7 +475,7 @@
 
 .cap-subhead {
   margin: 0 0 6px;
-  color: #c4d9db;
+  color: var(--text-2);
   font-size: 12px;
 }
 
@@ -484,8 +484,8 @@
   padding-left: 20px;
   display: grid;
   gap: 6px;
-  color: #c4d9db;
-  font: 11.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--text-2);
+  font: 11.5px/1.5 var(--font-mono-ui);
 }
 
 .cap-cal th[scope="row"],
@@ -498,7 +498,7 @@
   letter-spacing: normal;
   text-transform: none;
 }
-.cap-sensitivity .cap-current { background: rgba(103, 227, 190, 0.08); }
+.cap-sensitivity .cap-current { background: color-mix(in srgb, var(--mint) 8%, transparent); }
 
 .cap-lede {
   margin: 0;

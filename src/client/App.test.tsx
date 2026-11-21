@@ -494,4 +494,24 @@ describe("operator application", () => {
       .toHaveAttribute("role", "status");
     expect(console.warn).toHaveBeenCalled();
   });
+
+  it("lets the header switch the colour theme and keeps it after a reload", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      return new Response(JSON.stringify(
+        url.includes("evaluation") ? evaluationResponse
+          : url.includes("reporting") ? executiveResponse
+            : url.includes("/api/sessions") ? [] : scenarioResponse
+      ));
+    });
+    delete document.documentElement.dataset.theme;
+    const mounted = render(<App />);
+    expect(screen.getByRole("radio", { name: "Aurora" })).toBeChecked();
+    fireEvent.click(screen.getByRole("radio", { name: "Suomi" }));
+    expect(document.documentElement.dataset.theme).toBe("suomi");
+    mounted.unmount();
+    render(<App />);
+    expect(screen.getByRole("radio", { name: "Suomi" })).toBeChecked();
+    delete document.documentElement.dataset.theme;
+  });
 });

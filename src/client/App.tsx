@@ -33,6 +33,8 @@ import { ContinuousSpeech } from "./ContinuousSpeech";
 import { FleetMap } from "./FleetMap";
 import { EvaluationDashboard, ExecutiveDashboard } from "./ministry-reports";
 import { Showcase } from "./showcase/Showcase";
+import { ThemeProvider } from "./theme";
+import { ThemeSwitcher } from "./ThemePicker";
 
 type View = RoleView;
 
@@ -1113,6 +1115,7 @@ function Application() {
             <option value="en" lang="en">English</option>
           </select>
         </label>
+        <ThemeSwitcher />
         <div className="environment-badge">
           <span /> {t("SIMULATION · SYNTHETIC DATA")}</div>
         <label className="role-switcher">
@@ -1155,5 +1158,5 @@ function Application() {
 }
 
 export function App() {
-  return <I18nProvider><Application /></I18nProvider>;
+  return <ThemeProvider><I18nProvider><Application /></I18nProvider></ThemeProvider>;
 }

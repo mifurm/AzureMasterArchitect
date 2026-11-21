@@ -87,6 +87,19 @@ Open `http://localhost:5173`. The API is available at `http://127.0.0.1:3001/api
 The server binds to loopback by default. Set `HOST` explicitly only if another
 interface is required; the application does not authenticate clients.
 
+### UI themes
+
+Four looks ship with the app. Pick one with the colour chips next to **Interface language** in the header, or from **Choose a look** at the bottom of the Ministry showcase overview. The choice is saved in this browser, and `?theme=suomi` opens a link in a given look.
+
+| Theme | Look | Best for |
+| --- | --- | --- |
+| `aurora` (Revontuli) | the original dark teal control-room look; the default | dim wall displays |
+| `suomi` | state blue and white with the yellow of the 112 signal, as on valtioneuvosto.fi, intermin.fi and 112.fi | projectors, bright rooms, print |
+| `kesa` (Kesä, Summer) | birch cream, spruce green and cloudberry | long workshops |
+| `kaamos` (Kaamos, Polar night) | midnight blue, ice blue and candle amber | dark rooms |
+
+Every colour lives in `src/client/themes.css`, one token block per theme; components use only those tokens. `src/client/themes.test.ts` fails if a component stylesheet hard-codes a colour or if a theme loses WCAG AA contrast. [UI themes](./docs/ui-themes.md) has the review that motivated them, the measured contrast and legibility results, and how to add a theme.
+
 ### National fleet map and crew contact
 
 In **Operations → Live assist**, the **National response fleet** shows 77 illustrative
@@ -530,6 +543,7 @@ for the research, changes and remaining release gates.
 
 ```text
 src/client/            React operator, demo, evaluation, and assurance UI
+src/client/themes.css  Design tokens: one block per UI theme (see docs/ui-themes.md)
 src/client/showcase/   Ministry showcase shell, shared kit and one directory per lab
 src/server/data/       Synthetic scenarios and ground truth
 src/server/domain/     Orchestration, safety policy, and evaluation engine

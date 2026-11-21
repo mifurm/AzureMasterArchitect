@@ -40,7 +40,7 @@ function OfflineMap({ vehicles, selectedId, destination, route, onSelect, focus 
     <path d={`M${outline.map(point => project(point).join(",")).join(" L")} Z`} className="finland-outline" />
     <ellipse cx="46" cy="603" rx="8" ry="5" className="finland-outline" />
     <text x="35" y="630" className="map-geography">{t("Schematic · not for navigation")}</text>
-    {route ? <polyline points={route.map(point => project(point).join(",")).join(" ")} fill="none" stroke="#67e3be" strokeWidth="3" /> :
+    {route ? <polyline points={route.map(point => project(point).join(",")).join(" ")} className="fleet-route-line" /> :
       start && end && selected?.status === "available" && <line x1={start[0]} y1={start[1]} x2={end[0]} y2={end[1]} className="fleet-preview-line" />}
     {end && <g transform={`translate(${end.join(",")})`}><circle r="10" className="fleet-incident" /><text textAnchor="middle" dy="4">!</text></g>}
     {vehicles.map(vehicle => {

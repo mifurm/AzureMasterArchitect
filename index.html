@@ -9,6 +9,15 @@
       content="AI-assisted 112 emergency call handling proof of concept"
     />
     <title>Northstar 112 | AI Operations POC</title>
+    <script>
+      // Apply the saved (or ?theme=) look before first paint so a reload never flashes the default theme.
+      try {
+        var theme = new URLSearchParams(location.search).get("theme") || localStorage.getItem("northstar112.ui-theme");
+        if (theme && /^[a-z]{1,16}$/.test(theme)) document.documentElement.dataset.theme = theme;
+      } catch (error) {
+        /* storage blocked: the app falls back to the default theme */
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>

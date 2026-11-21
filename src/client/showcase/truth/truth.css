@@ -31,7 +31,7 @@
   min-width: 0;
   overflow-x: auto;
   scrollbar-width: thin;
-  scrollbar-color: rgba(181, 217, 220, 0.3) transparent;
+  scrollbar-color: color-mix(in srgb, var(--tint) 30%, transparent) transparent;
 }
 
 /* Buttons */
@@ -40,7 +40,7 @@
   padding: 0 18px;
   border: 1px solid var(--line);
   border-radius: 6px;
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--fill-2);
   color: var(--text);
   font-size: 13px;
   font-weight: 700;
@@ -48,7 +48,7 @@
 }
 
 .truth-btn:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.07);
+  background: var(--fill-3);
 }
 
 .truth-btn:disabled {
@@ -60,32 +60,32 @@
   min-height: 44px;
   padding: 0 26px;
   border-color: transparent;
-  background: var(--mint);
-  color: #041316;
+  background: var(--accent);
+  color: var(--ink);
   font-size: 14px;
 }
 
 .truth-btn-primary:hover:not(:disabled) {
-  background: #8ef0d0;
+  background: var(--accent-hi);
 }
 
 .truth-btn-ghost {
-  color: #aac1c4;
+  color: var(--text-3);
 }
 
 .truth-btn-small {
   justify-self: start;
   min-height: 32px;
   padding: 0 12px;
-  border-color: rgba(255, 186, 99, 0.45);
-  background: rgba(255, 186, 99, 0.1);
+  border-color: color-mix(in srgb, var(--amber) 45%, transparent);
+  background: color-mix(in srgb, var(--amber) 10%, transparent);
   color: var(--amber);
   font-size: 12px;
 }
 
 .truth-btn[aria-pressed="true"] {
-  border-color: var(--mint);
-  color: var(--mint);
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 /* Layout */
@@ -112,7 +112,7 @@
 .truth-progress {
   height: 8px;
   border-radius: 99px;
-  background: #112a30;
+  background: var(--surface-2);
   overflow: hidden;
 }
 
@@ -144,7 +144,7 @@
 .truth-how > summary,
 .truth-table-fallback > summary {
   cursor: pointer;
-  color: #8fc2ff;
+  color: var(--blue-hi);
   font-size: 12.5px;
   font-weight: 650;
   padding: 4px 0;
@@ -167,7 +167,7 @@
 .truth-field {
   display: grid;
   gap: 5px;
-  color: #c4d9db;
+  color: var(--text-2);
   font-size: 12px;
 }
 
@@ -190,7 +190,7 @@
 .truth-assumed h4 {
   margin: 0 0 6px;
   color: var(--muted);
-  font: 700 9.5px/1.3 monospace;
+  font: 700 max(9.5px, var(--fs-floor, 0px))/1.3 var(--font-mono);
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
@@ -209,7 +209,7 @@
   display: flex;
   justify-content: space-between;
   gap: 10px;
-  color: #c4d9db;
+  color: var(--text-2);
 }
 
 .truth-assumed b {
@@ -257,7 +257,7 @@
   border: 1px solid var(--mint);
   border-radius: 50%;
   color: var(--mint);
-  font: 700 12px monospace;
+  font: 700 12px var(--font-mono);
 }
 
 .truth-steps span {
@@ -279,7 +279,7 @@
 
 .truth-heat th {
   padding: 4px 6px;
-  color: #c4d9db;
+  color: var(--text-2);
   font-weight: 650;
   text-align: left;
   vertical-align: bottom;
@@ -297,7 +297,7 @@
   display: block;
   margin-top: 2px;
   color: var(--amber);
-  font-size: 10px;
+  font-size: max(10px, var(--fs-floor, 0px));
   font-weight: 600;
 }
 
@@ -346,7 +346,7 @@
 
 .truth-detail dt {
   color: var(--muted);
-  font: 700 9.5px/1.3 monospace;
+  font: 700 max(9.5px, var(--fs-floor, 0px))/1.3 var(--font-mono);
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
@@ -395,17 +395,17 @@
 }
 
 .truth-grid {
-  stroke: rgba(181, 217, 220, 0.12);
+  stroke: color-mix(in srgb, var(--tint) 12%, transparent);
   stroke-width: 1;
 }
 
 .truth-axis {
   fill: var(--muted);
-  font: 11px ui-monospace, SFMono-Regular, Menlo, monospace;
+  font: 11px var(--font-mono-ui);
 }
 
 .truth-axis-title {
-  fill: #9db4b8;
+  fill: var(--text-3);
   font: 700 11px Inter, "Segoe UI", sans-serif;
 }
 
@@ -417,11 +417,11 @@
 
 .truth-operating text {
   fill: var(--cyan);
-  font: 700 10.5px Inter, "Segoe UI", sans-serif;
+  font: 700 max(10.5px, var(--fs-floor, 0px)) Inter, "Segoe UI", sans-serif;
 }
 
-.truth-band-accuracy { fill: rgba(103, 227, 190, 0.13); }
-.truth-band-silent { fill: rgba(255, 107, 111, 0.15); }
+.truth-band-accuracy { fill: color-mix(in srgb, var(--mint) 13%, transparent); }
+.truth-band-silent { fill: color-mix(in srgb, var(--red) 15%, transparent); }
 
 .truth-line {
   fill: none;
@@ -447,7 +447,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px 18px;
-  color: #c4d9db;
+  color: var(--text-2);
   font-size: 12px;
 }
 
@@ -469,7 +469,7 @@
   display: grid;
   gap: 4px;
   padding: 10px 12px;
-  border: 1px dashed rgba(103, 167, 255, 0.4);
+  border: 1px dashed color-mix(in srgb, var(--blue) 40%, transparent);
   border-radius: 6px;
   font-size: 12.5px;
 }
@@ -541,7 +541,7 @@
 .truth-diff h4 {
   margin: 0 0 6px;
   color: var(--muted);
-  font: 700 9.5px/1.3 monospace;
+  font: 700 max(9.5px, var(--fs-floor, 0px))/1.3 var(--font-mono);
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
@@ -608,12 +608,12 @@
 }
 
 .truth-entity.is-wrong { border-left-color: var(--red); }
-.truth-entity.is-missing { border-left-color: #5d7a80; border-style: dashed; border-left-style: solid; }
+.truth-entity.is-missing { border-left-color: color-mix(in srgb, var(--tint) 50%, var(--ink)); border-style: dashed; border-left-style: solid; }
 .truth-entity.is-spurious { border-left-color: var(--amber); }
 
 .truth-entity.is-silent {
   border-color: var(--red);
-  background: rgba(255, 107, 111, 0.08);
+  background: color-mix(in srgb, var(--red) 8%, transparent);
 }
 
 .truth-entity-head {
@@ -624,8 +624,8 @@
 }
 
 .truth-kind {
-  color: #c4d9db;
-  font: 700 10px/1.3 monospace;
+  color: var(--text-2);
+  font: 700 max(10px, var(--fs-floor, 0px))/1.3 var(--font-mono);
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
@@ -643,13 +643,13 @@
   padding: 2px 6px;
   border: 1px solid currentColor;
   border-radius: 3px;
-  font: 800 9px/1.4 monospace;
+  font: 800 max(9px, var(--fs-floor, 0px))/1.4 var(--font-mono);
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
 
-.truth-flag { color: var(--amber); background: rgba(255, 186, 99, 0.1); }
-.truth-silent-tag { color: var(--red); background: rgba(255, 107, 111, 0.12); }
+.truth-flag { color: var(--amber); background: color-mix(in srgb, var(--amber) 10%, transparent); }
+.truth-silent-tag { color: var(--red); background: color-mix(in srgb, var(--red) 12%, transparent); }
 
 .truth-entity-value {
   font-size: 15px;
@@ -666,7 +666,7 @@
   padding: 0 3px;
   border-radius: 3px;
   outline: 1px solid var(--amber);
-  background: rgba(255, 186, 99, 0.28);
+  background: color-mix(in srgb, var(--amber) 28%, transparent);
   color: var(--amber);
   font-weight: 800;
 }
@@ -679,15 +679,15 @@
 }
 
 .truth-entity-note.is-bad {
-  color: #ff9ea1;
+  color: var(--red-hi);
 }
 
 .truth-confirmed {
   margin: 0;
   padding: 8px 10px;
   border-radius: 4px;
-  background: rgba(103, 227, 190, 0.08);
-  color: #c4d9db;
+  background: color-mix(in srgb, var(--mint) 8%, transparent);
+  color: var(--text-2);
   font-size: 12.5px;
   line-height: 1.45;
 }
