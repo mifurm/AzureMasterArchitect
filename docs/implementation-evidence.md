@@ -124,8 +124,8 @@ The expanded cases are exploratory fixtures, not independently authored or valid
 | Live Speech authentication | Resource-scoped Microsoft Entra tokens via managed identity in Azure; custom endpoint and SDK token credential; key-based local development remains explicit and separate |
 | Manual fallback | Operator toggle and timeout scenario |
 | Transcription recovery | Repeat, interpreter, alternative text, and audited manual-note actions |
-| Evaluation | Automated report API and dashboard |
-| Executive reporting | Thirty-day synthetic KPI, centre, pathway, language, safety, and value dataset |
+| Evaluation | Evidence ledger: replayed policy gates and an extraction benchmark (measured), call-timeline model (modelled, P10–P90), published Finnish 112 anchors, and pilot-only questions, each with a provenance badge |
+| Executive reporting | Published 2025 actuals against steering targets, modelled operator time returned (hours, FTE, gross euros, share of the 2029 productivity need), replay-measured safety and the list of what the pilot must measure; no per-centre or per-pathway tables because the Agency does not publish them |
 | Human role simulation | Twelve selectable personas with role-specific workspaces and authority |
 | AI actor simulation | Seven observable bounded actors with inputs, outputs, and explicit limits |
 | Business animation | Guided demo powered by the same API |
@@ -155,7 +155,7 @@ The expanded cases are exploratory fixtures, not independently authored or valid
 | F12-F14 | Actual timing samples, configured overrun fallback, optional durable recording linkage, and human gap closure | Approved multi-stage budgets/load evidence, operational recording integrity/access/retention |
 | F15-F19 | Explicit synthetic-only runtime boundary, isolated shadow review, narrower demo ingress and documented unapproved release stages | Legal/conformity/privacy/security/fairness/resilience owner evidence and approvals |
 | F20-F21 | Actionable conflicts, evidence, editable suggestions, challenge/rejection and review controls | Representative uncertainty tests, training and automation-bias/human-factors studies |
-| F22-F24 | Correct fixture arithmetic with business targets explicitly unvalidated | Reviewed comparable outcome measurements, denominator, correction burden and safety evidence |
+| F22-F24 | Provenance-tagged value arithmetic: modelled ranges reconcile hours, FTE and euros from one chain, business targets stay unvalidated and VH-1/3/5 read "pilot will measure" | Reviewed comparable outcome measurements, denominator, correction burden and safety evidence |
 | F25-F27 | Explicit capacity assumptions, executable demo flow, current data-flow boundaries and POC-versus-operational distinctions | Sponsor/audience/timing confirmation, rehearsal and accountable acceptance |
 
 No feature is declared operationally accepted merely because a POC implementation increment is complete. GitHub comments identify source publication, verification and remaining dependencies separately from deployment.
@@ -192,3 +192,20 @@ No feature is declared operationally accepted merely because a POC implementatio
 - An actual Azure Entra-authenticated synthetic audio test used continuous English-to-Finnish translation: **five provisional events, three final translated turns, three source-linked facts and four durable local revisions**, with no dispatch approval. The existing deployed token broker supplied credentials in memory; the new pipeline ran locally. This is not representative language-quality or operational load evidence.
 - The custom-domain translation test exposed and fixed a real SDK endpoint-discovery issue: preserve the resource root so SDK routing/redirect discovery can resolve the translation endpoint; do not invent a fixed private translation path.
 - This source increment follows `8c016e1`; the feature-index issue records its published commit and verification. No new Azure deployment, operational authorization or external acceptance is claimed.
+
+## Ministry showcase increment
+
+An independent review of the demos against the Ministry of the Interior's purpose (showing what AI can do for Finland's 112 service) found that the product showed restraint rather than capability, and that several headline numbers were fixtures presented as results. This increment replaces those numbers and adds the demonstrations the review called for.
+
+**Numbers and provenance**
+
+- Every figure on the showcase, Evaluation and Executive pages carries one of five provenance tags: MEASURED, MODELLED, PUBLISHED, TARGET or PILOT WILL MEASURE. `src/shared/ministry/core/baseline.ts` holds the cited published figures (performance agreement 2026–29, 2025 accounts, 2027 budget proposal, statistics releases); labs import them instead of retyping facts.
+- The per-scenario fixture KPIs (`ScenarioMetrics`: handling seconds, F1, protocol accuracy, cost) were removed. The evaluation is an evidence ledger of replayed policy gates, an extraction benchmark on an assumed speech-error channel, modelled call-timeline results, published anchors and pilot-only questions.
+- The executive view replaced the generated 30-day, per-centre and per-pathway tables (not published by the Agency) with published 2025 actuals, the modelled operator time returned (hours, FTE, gross euros, share of the 2029 productivity need, share of the 5,330 to 6,100 notifications-per-duty-FTE gap) with P10–P90 ranges, a cross-check from the surge twin, replay-measured safety and the pilot's measurement list.
+- Defects fixed: invented protocol identifiers renamed to `SYNTHETIC-DEMO-…`; the Swedish scenario no longer reuses the Finnish chest-pain steps; oversized offline-map icons; the unstyled live-speech panel; the hero scrubber could skip the human-approval gate (found in review, now covered by a test); a benchmark that never finished under React Strict Mode (regression test added).
+
+**New demonstrations** (ten story chapters, five deep dives; see the README): the same call handled twice with a gate at the human decision, an interpreter bridge with language identification and routing, the extraction benchmark and a break-it lab, a trust cockpit with a planted-error automation-bias challenge and autonomy ceilings, a pull-the-plug resilience lab on real circuit breakers, a calibrated six-centre surge twin, an AI Act evidence pack generated from the running system, the 2027 pilot design, a QA copilot, address resolution against handset position, a traced agent pipeline with an injection guard, non-urgent classification with false containment first, and eCall/text/device/real-time-text channels.
+
+**Honest limits carried into the product:** call-timeline durations and the surge-twin parameters are assumptions the pilot must replace; the benchmark channel is assumed, so it tests extraction and read-back logic rather than Azure recognition; every evaluation set was written by the engineers who wrote the logic and shows the cases they thought of; call scripts and translations are not validated by native speakers; Northern Sámi has no Azure speech or translation support, so no accuracy is shown for it; classification of each capability under Annex III 5(d) is left to counsel.
+
+**Verification:** `npm run typecheck`, `npm test` (109 files, 1,546 tests passed, 10 skipped live-service tests) and `npm run build` pass. Every chapter and deep-dive lab was opened in a Chromium browser against the development server (React Strict Mode) without page or console errors, checked at 390, 820 and 1,440 px without page-level horizontal overflow, and the benchmark, hero, interpreter, trust, resilience and evidence-pack flows were driven end to end. A code review of the core model, reports and hero found five issues, all fixed in this increment. No new Azure deployment, operational authorization or external acceptance is claimed.

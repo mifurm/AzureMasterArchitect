@@ -456,7 +456,7 @@ export function ContinuousSpeech(props: ContinuousSpeechProps) {
   };
 
   return (
-    <section className="panel speech-demo" aria-label={tr("Continuous live speech")}>
+    <section className="panel speech-demo continuous-speech" aria-label={tr("Continuous live speech")}>
       <h3>{tr("Continuous live speech")}</h3>
       <p>{tr("Synthetic demonstrations only. Speaker selection is manual, not automatic diarization.")}</p>
       <p>{tr("Transcript times concatenate recognition segments after the previous saved turn; they are not wall-clock timestamps.")}</p>

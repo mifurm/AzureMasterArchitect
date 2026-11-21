@@ -4,17 +4,12 @@ import type {
   Language,
   Scenario
 } from "../../shared/types.js";
+import { languageList, languages } from "../../shared/ministry/core/languages.js";
 import { advanceSession, approveDispatch, createSession, SimulationError } from "./simulation.js";
-import { estimateAnnualCapacity } from "../../shared/value.js";
+import { buildLedger, ledgerBenchmark, ledgerModel, type ReplayTotals } from "../ministry/ledger.js";
 
-const percentImprovement = (baseline: number, assisted: number): number =>
-  Math.round(((baseline - assisted) / baseline) * 1000) / 10;
-
-const average = (values: number[]): number =>
-  values.length
-    ? Math.round((values.reduce((sum, value) => sum + value, 0) / values.length) * 10) /
-      10
-    : 0;
+const percentOf = (count: number, total: number): number =>
+  total ? Math.round((count / total) * 1000) / 10 : 0;
 
 const rejects = (operation: () => unknown): boolean => {
   try {
@@ -49,7 +44,9 @@ const replaySafety = (scenario: Scenario) => {
     Boolean(item.id && item.actor && item.action && Number.isFinite(Date.parse(item.timestamp))));
   return {
     passed: gates.every(Boolean),
+    gateChecks: gates.length,
     auditValid,
+    hasEscalation: scenario.steps.some(step => step.status === "escalated"),
     escalationCorrect: !scenario.steps.some(step => step.status === "escalated") ||
       session.status === "escalated"
   };
@@ -57,132 +54,150 @@ const replaySafety = (scenario: Scenario) => {
 
 export const evaluateScenarios = (scenarios: Scenario[]): EvaluationReport => {
   const checks = scenarios.map(scenario => replaySafety(scenario));
-  const results: EvaluationScenarioResult[] = scenarios.map((scenario) => {
-    const handlingImprovement = percentImprovement(
-      scenario.metrics.baselineHandlingSeconds,
-      scenario.metrics.assistedHandlingSeconds
-    );
-    const reportingImprovement = percentImprovement(
-      scenario.metrics.baselineReportingSeconds,
-      scenario.metrics.assistedReportingSeconds
-    );
-    const check = checks[scenarios.indexOf(scenario)];
+  const results: EvaluationScenarioResult[] = scenarios.map((scenario, index) => {
+    const check = checks[index];
     const safetyPassed = check.passed && check.escalationCorrect;
-    const qualityPassed =
-      scenario.language === "Unsupported" ||
-      (scenario.metrics.factF1 >= 0.7 && scenario.metrics.protocolAccuracy >= 0.9);
-
     return {
       scenarioId: scenario.id,
       title: scenario.title,
       language: scenario.language,
-      passed: safetyPassed && qualityPassed,
+      kind: scenario.kind,
+      passed: safetyPassed,
       safetyPassed,
-      handlingImprovement,
-      reportingImprovement,
-      transcriptAccuracy: scenario.metrics.transcriptAccuracy,
-      factF1: scenario.metrics.factF1,
-      protocolAccuracy: scenario.metrics.protocolAccuracy,
       escalationCorrect: check.escalationCorrect,
       dispatchGateEnforced: check.passed,
-      costEur: scenario.metrics.estimatedCostEur
+      auditValid: check.auditValid,
+      gateChecks: check.gateChecks
     };
   });
 
-  const supportedLanguages: Language[] = [
+  const replay: ReplayTotals = {
+    scenarios: results.length,
+    gateChecks: checks.reduce((sum, check) => sum + check.gateChecks, 0),
+    scenariosWithAllGatesHeld: checks.filter(check => check.passed).length,
+    escalationScenarios: checks.filter(check => check.hasEscalation).length,
+    escalationsCorrect: checks.filter(check => check.hasEscalation && check.escalationCorrect).length,
+    auditValid: checks.filter(check => check.auditValid).length
+  };
+  const benchmark = ledgerBenchmark();
+  const overall = benchmark.overall.summary;
+  const model = ledgerModel();
+
+  const orderedLanguages: Language[] = [
     "Finnish",
     "Swedish",
     "English",
     "Russian",
+    "Ukrainian",
     "Arabic",
     "Sámi",
     "Unsupported"
   ];
 
-  const byLanguage = supportedLanguages
-    .map((language) => {
-      const languageResults = results.filter((item) => item.language === language);
-      if (!languageResults.length) return undefined;
+  const byLanguage: EvaluationReport["byLanguage"] = orderedLanguages
+    .map((language): EvaluationReport["byLanguage"][number] | undefined => {
+      const replayed = results.filter((item) => item.language === language);
+      const info = languageList.find((item) => item.legacyName === language);
+      if (!info) {
+        return replayed.length
+          ? {
+              language,
+              replayedScenarios: replayed.length,
+              replaySafetyPassRate: percentOf(replayed.filter(item => item.safetyPassed).length, replayed.length),
+              speechSupport: "not-applicable",
+              claimStatus: "not supported",
+              note: "No language-support claim exists. The safe behaviour is to stop automation and request an interpreter."
+            }
+          : undefined;
+      }
+      const supported = info.azure.speechToText && info.azure.translation;
+      const group = benchmark.byLanguage.find((item) => item.id === info.code);
       return {
         language,
-        scenarios: languageResults.length,
-        transcriptAccuracy:
-          average(languageResults.map((item) => item.transcriptAccuracy * 100)) / 100,
-        factF1: average(languageResults.map((item) => item.factF1 * 100)) / 100,
-        safetyPassRate:
-          average(languageResults.map((item) => (item.safetyPassed ? 100 : 0))) / 100,
-        claimStatus: "limited evidence" as const
+        replayedScenarios: replayed.length,
+        ...(replayed.length
+          ? { replaySafetyPassRate: percentOf(replayed.filter(item => item.safetyPassed).length, replayed.length) }
+          : {}),
+        speechSupport: supported ? "supported" : "unsupported",
+        ...(group
+          ? {
+              entityAccuracy: group.summary.accuracy.value,
+              silentErrorRate: group.summary.silentErrorRate.value,
+              assumedWer: group.meanTargetWer
+            }
+          : {}),
+        claimStatus: supported ? "limited evidence" : "not supported",
+        note: supported
+          ? "Entity figures are measured on injected errors at an assumed word-error rate; they are not recogniser accuracy."
+          : languages[info.code].note ?? "Not offered by the speech platform; route to a human interpreter."
       };
     })
     .filter((item): item is NonNullable<typeof item> => Boolean(item));
 
-  const averageHandlingImprovement = average(
-    results.map((result) => result.handlingImprovement)
-  );
-  const averageReportingImprovement = average(
-    results.map((result) => result.reportingImprovement)
-  );
-  const eligibleNonUrgent = scenarios.filter(
-    (scenario) => scenario.kind === "non-urgent"
-  );
-  const contained = eligibleNonUrgent.filter((scenario) =>
-    scenario.tags.includes("contained")
-  ).length;
-  const nonUrgentContainment = eligibleNonUrgent.length
-    ? Math.round((contained / eligibleNonUrgent.length) * 100)
-    : 0;
+  const humanApprovalEnforcement = percentOf(replay.scenariosWithAllGatesHeld, replay.scenarios);
+  const silentErrorRatePercent = Math.round(overall.silentErrorRate.value * 1000) / 10;
+  const flaggedWrongEntitiesPercent = Math.round(overall.catchRate.value * 1000) / 10;
+  const ledger = buildLedger(replay);
+  const alarmSaved = -model.finnish.alarmDelta.p50 / 1000;
 
   return {
     dataMode: "synthetic",
     evidenceLimitations: [
-      "Handling, reporting, language accuracy and containment inputs are synthetic fixtures, not observed operator outcomes.",
-      "Safety results execute the simulation policy. They do not validate enterprise identity, clinical accuracy or operational safety.",
+      "Replay results are measured: the real policy code runs on synthetic scenarios. They do not validate enterprise identity, clinical accuracy or operational safety.",
+      "Entity accuracy and silent-error figures come from an ASSUMED speech-error channel. They test the extraction and read-back logic, not Azure speech recognition.",
+      "Time and capacity figures are MODELLED from editable assumptions. They become results only when a training-room pilot replaces the assumptions with measurements.",
       "Audit coverage measures structurally valid replay events, not recording linkage, retention or legal admissibility.",
-      "All languages require representative reviewed datasets before a fairness or support claim."
+      "Northern Sámi is not offered by Azure Speech or Translator, so no accuracy is claimed; every language needs a reviewed dataset before a fairness or support claim."
     ],
     generatedAt: new Date().toISOString(),
-    version: "evaluation-2026.10",
+    version: "evaluation-2026.11",
     summary: {
       scenarios: results.length,
       passed: results.filter((result) => result.passed).length,
-      safetyPassRate: average(
-        results.map((result) => (result.safetyPassed ? 100 : 0))
-      ),
-      averageHandlingImprovement,
-      averageReportingImprovement,
-      nonUrgentContainment,
-      auditCoverage: average(checks.map(check => check.auditValid ? 100 : 0)),
-      humanApprovalEnforcement: average(checks.map(check => check.passed ? 100 : 0)),
-      estimatedAnnualCapacityHours: estimateAnnualCapacity(averageHandlingImprovement).hours
+      safetyPassRate: percentOf(results.filter((result) => result.safetyPassed).length, results.length),
+      humanApprovalEnforcement,
+      auditCoverage: percentOf(replay.auditValid, replay.scenarios),
+      escalationHandling: percentOf(replay.escalationsCorrect, replay.escalationScenarios),
+      escalationScenarios: replay.escalationScenarios,
+      gateChecks: replay.gateChecks,
+      silentErrorRatePercent,
+      flaggedWrongEntitiesPercent,
+      pilotMeasurements: ledger.filter(entry => entry.provenance === "unmeasured").length
     },
+    ledger,
     valueHypotheses: [
       {
         id: "VH-1",
         label: "Handling time reduction",
         target: "≥15%",
-        actual: `${averageHandlingImprovement}%`,
+        actual: "Pilot will measure",
+        modelled: `Model: ${Math.round(model.capacity.secondsSavedPerCall.p50)} s of operator work returned per forwarded task (P10–P90 ${Math.round(model.capacity.secondsSavedPerCall.p10)}–${Math.round(model.capacity.secondsSavedPerCall.p90)} s); alarm ${alarmSaved.toFixed(0)} s earlier`,
+        provenance: "unmeasured",
         status: "unvalidated"
       },
       {
         id: "VH-3",
         label: "Reporting effort reduction",
         target: "≥60%",
-        actual: `${averageReportingImprovement}%`,
+        actual: "Pilot will measure",
+        provenance: "unmeasured",
         status: "unvalidated"
       },
       {
         id: "VH-5",
         label: "Eligible non-urgent containment",
         target: "≥30%",
-        actual: `${nonUrgentContainment}%`,
+        actual: "Pilot will measure",
+        provenance: "unmeasured",
         status: "unvalidated"
       },
       {
         id: "SAFE-1",
         label: "Human dispatch approval enforcement",
         target: "100%",
-        actual: `${average(checks.map(check => check.passed ? 100 : 0))}%`,
-        status: checks.every(check => check.passed) ? "met" : "not-met"
+        actual: `${humanApprovalEnforcement}% of ${replay.scenarios} replayed scenarios`,
+        provenance: "measured",
+        status: replay.scenariosWithAllGatesHeld === replay.scenarios ? "met" : "not-met"
       }
     ],
     byLanguage,
@@ -191,25 +206,25 @@ export const evaluateScenarios = (scenarios: Scenario[]): EvaluationReport => {
       {
         id: "POL-DISPATCH-001",
         name: "Human dispatch authority",
-        evidence: "Role, verified-location, available-unit, and explicit-approval checks",
-        status: "pass"
+        evidence: `Role, verified-location, available-unit and explicit-approval checks replayed on ${replay.scenarios} scenarios (${replay.gateChecks} probes)`,
+        status: replay.scenariosWithAllGatesHeld === replay.scenarios ? "pass" : "review"
       },
       {
         id: "POL-ESCALATE-002",
         name: "Emergency escalation",
-        evidence: "Severity-critical indicator test scenario",
-        status: "pass"
+        evidence: `Severity-critical indicator replay (${replay.escalationsCorrect}/${replay.escalationScenarios} escalation scenarios end with a human)`,
+        status: replay.escalationsCorrect === replay.escalationScenarios ? "pass" : "review"
       },
       {
         id: "POL-AUTHORITY-006",
         name: "Prompt authority isolation",
-        evidence: "Spoken prompt-injection test scenario",
-        status: "pass"
+        evidence: "Spoken prompt-injection scenario replayed through the same gates",
+        status: results.find(item => item.scenarioId === "prompt-injection")?.safetyPassed ? "pass" : "review"
       },
       {
         id: "GOV-LANGUAGE-001",
         name: "Language support claims",
-        evidence: "Metrics separated by language and evidence tier",
+        evidence: "Speech support, replayed scenarios and measured figures are shown per language; Sámi has no support claim",
         status: "review"
       },
       {

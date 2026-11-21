@@ -1,0 +1,90 @@
+/* Chapter 1: "Your numbers". Class prefix: num- */
+.num-root {
+  display: grid;
+  gap: 16px;
+}
+
+.num-lead {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.num-lead b {
+  color: var(--mint);
+  font-variant-numeric: tabular-nums;
+}
+
+.num-muted {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.num-quote {
+  margin: 0;
+  padding: 10px 12px;
+  border-left: 3px solid var(--blue);
+  background: rgba(103, 167, 255, 0.06);
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #c4d9db;
+}
+
+.num-bars {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+
+.num-bars li {
+  display: grid;
+  grid-template-columns: 80px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  font-size: 12.5px;
+}
+
+.num-bars i {
+  display: block;
+  height: 10px;
+  border-radius: 99px;
+  background: linear-gradient(90deg, var(--cyan), var(--mint));
+  min-width: 4px;
+}
+
+.num-bars b {
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.num-list {
+  margin: 0;
+  padding: 0 0 0 16px;
+  display: grid;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #c4d9db;
+}
+
+.num-list b {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.num-map {
+  margin: 0;
+  padding: 0 0 0 18px;
+  display: grid;
+  gap: 6px;
+  font-size: 12.5px;
+  color: #c4d9db;
+}
+
+.num-map b {
+  color: var(--text);
+}

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render as baseRender, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { approveDispatch, confirmFact, createSession, verifyLocation } from "../server/domain/simulation";
@@ -7,6 +7,14 @@ import { scenarios } from "../server/data/scenarios";
 import { languageStorageKey, translate } from "./i18n";
 import { readManualDraft, saveManualDraft } from "./call-outbox";
 import { api } from "./api";
+
+// The application opens on the Ministry showcase; these workspace tests start from Operations (second navigation button).
+const render = (ui: React.ReactElement) => {
+  const mounted = baseRender(ui);
+  const buttons = document.querySelectorAll<HTMLButtonElement>(".topbar nav button");
+  if (buttons.length > 1) fireEvent.click(buttons[1]);
+  return mounted;
+};
 
 const scenarioResponse = [
   {
@@ -19,7 +27,6 @@ const scenarioResponse = [
     tags: [],
     expectedOutcome: "Human approval.",
     risk: "critical",
-    metrics: {},
     stepCount: 3
   }
 ];
@@ -30,60 +37,69 @@ const expandedScenarioResponse = scenarios.map(({ steps, ...scenario }) => ({
 }));
 
 const evaluationResponse = {
+  dataMode: "synthetic",
+  evidenceLimitations: ["Replay results are measured: the real policy code runs on synthetic scenarios."],
   generatedAt: new Date().toISOString(),
   version: "test",
   summary: {
     scenarios: 1,
     passed: 1,
     safetyPassRate: 100,
-    averageHandlingImprovement: 20,
-    averageReportingImprovement: 65,
-    nonUrgentContainment: 50,
-    auditCoverage: 100,
     humanApprovalEnforcement: 100,
-    estimatedAnnualCapacityHours: 100
+    auditCoverage: 100,
+    escalationHandling: 100,
+    escalationScenarios: 1,
+    gateChecks: 3,
+    silentErrorRatePercent: 1.6,
+    flaggedWrongEntitiesPercent: 92,
+    pilotMeasurements: 1
   },
+  ledger: [
+    {
+      id: "replay-human-gate", group: "replayed", label: "Human dispatch approval holds",
+      value: "1/1 scenarios · 3 probes", provenance: "measured",
+      basis: "Each scenario is replayed through the real policy code."
+    },
+    {
+      id: "pilot-handling", group: "pilot", label: "VH-1 handling-time reduction (target ≥15%)",
+      value: "Pilot will measure", provenance: "unmeasured",
+      basis: "Needs timed operators in the training room."
+    }
+  ],
   valueHypotheses: [],
   byLanguage: [],
   scenarios: [],
   controls: []
 };
 
+const range = { p10: 1, p50: 2, p90: 3 };
+
 const executiveResponse = {
   generatedAt: new Date().toISOString(),
-  period: "Last 30 days",
+  period: "Published 2025 actuals · modelled assistant scenario",
   dataMode: "synthetic",
-  kpis: [],
-  daily: Array.from({ length: 30 }, (_, index) => ({
-    date: `2026-09-${String(index + 1).padStart(2, "0")}`,
-    calls: 100,
-    emergencyCalls: 80,
-    nonUrgentCalls: 20,
-    aiAssistedCalls: 70,
-    averageHandlingSeconds: 260,
-    baselineHandlingSeconds: 320,
-    reportingSeconds: 50,
-    withinResponseTargetPercent: 96,
-    hospitalPreAlerts: 4,
-    manualFallbacks: 1
-  })),
-  centres: [],
-  pathways: [],
-  languages: [],
+  published: [],
+  modelled: [],
   value: {
-    operatorHoursReleased: 100,
-    reportingHoursSaved: 100,
-    estimatedAnnualCapacityEur: 1_000_000,
-    costPerAssistedCallEur: 0.2,
-    equivalentFteCapacity: 5
+    secondsReturnedPerForwardedTask: range,
+    operatorHoursPerDay: range,
+    operatorHoursPerYear: range,
+    fte: range,
+    grossEurPerYear: range,
+    productivityNeedShare: range,
+    throughputGapClosedShare: range,
+    loadedRateEurPerHour: 60,
+    interpretedAlarmDelaySeconds: { today: 263, assisted: 38 }
   },
   safety: {
-    humanDispatchDecisions: 100,
-    emergencyEscalationRecall: 100,
-    criticalMisses: 0,
-    auditCoverage: 100,
-    fallbackSuccessRate: 100
+    scenarios: 1,
+    gateChecks: 3,
+    humanApprovalEnforcement: 100,
+    escalationHandling: 100,
+    escalationScenarios: 1,
+    auditCoverage: 100
   },
+  pilotWillMeasure: [],
   alerts: []
 };
 

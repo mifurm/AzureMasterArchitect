@@ -1,6 +1,7 @@
 import type { Actor, HumanRole } from "../shared/types";
 
 export type RoleView =
+  | "showcase"
   | "operations"
   | "demo"
   | "executive"

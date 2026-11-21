@@ -1,6 +1,7 @@
 import type { Language, Scenario, ScenarioStep, TranscriptLine } from "../../shared/types.js";
 
-type SupportedLanguage = Exclude<Language, "Unsupported">;
+// Ukrainian is covered by the interpreter-bridge lab; the templated catalog keeps its six original languages.
+type SupportedLanguage = Exclude<Language, "Unsupported" | "Ukrainian">;
 type PhraseSet = Partial<Record<SupportedLanguage, string>>;
 type Complication = {
   label: string;
@@ -508,7 +509,7 @@ const makeLine = (
 });
 
 const sourceLanguage = (language: Language): SupportedLanguage | undefined =>
-  language === "Unsupported" ? undefined : language;
+  language === "Unsupported" || language === "Ukrainian" ? undefined : language;
 
 export const createExpandedScenarios = (seedScenarios: Scenario[]): Scenario[] => {
   const seedIds = [
@@ -669,8 +670,7 @@ export const createExpandedScenarios = (seedScenarios: Scenario[]): Scenario[] =
               status: "manual",
               events: [event]
             }
-          ],
-          metrics: { ...seed.metrics }
+          ]
         });
       }
     }

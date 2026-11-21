@@ -3385,3 +3385,83 @@ td small {
 .business-context li {
   margin-block: 8px;
 }
+
+.lab-drawer > summary {
+  padding: 12px 16px;
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.lab-drawer[open] > summary {
+  border-bottom: 1px solid var(--line);
+}
+
+/* Continuous speech: a tidy control grid instead of a stack of bare controls. */
+.continuous-speech {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 10px 14px;
+  align-items: end;
+  padding: 14px 16px;
+}
+
+.continuous-speech > h3,
+.continuous-speech > p,
+.continuous-speech > output,
+.continuous-speech > ul {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.continuous-speech > h3 {
+  font-size: 14px;
+}
+
+.continuous-speech > p {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.continuous-speech > label {
+  display: grid;
+  gap: 5px;
+  color: #c4d9db;
+  font-size: 12px;
+}
+
+.continuous-speech > label:has(input[type="checkbox"]) {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  grid-column: 1 / -1;
+  line-height: 1.4;
+}
+
+.continuous-speech > output {
+  min-height: 30px;
+  font-size: 12px;
+}
+
+.continuous-speech > ul {
+  padding-left: 18px;
+  font-size: 12.5px;
+}
+
+.continuous-speech > button {
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: rgba(103, 227, 190, 0.1);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.continuous-speech > button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

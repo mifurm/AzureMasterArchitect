@@ -21,11 +21,11 @@ An Azure-ready, fully interactive proof of concept for safe AI assistance in a s
 - manual fallback and failure scenarios
 - transactional, persistent session and audit evidence
 - saved-call history, resume, and JSON evidence export
-- value, safety, quality, fairness, and cost evaluation dashboard
+- evidence-ledger evaluation: replayed safety gates and the extraction benchmark are measured, time and capacity figures are modelled with ranges, published Finnish 112 figures are cited, and pilot-only questions are listed as "pilot will measure"
 - searchable synthetic example library with longer multi-turn cases that retain uncertainty and end in human review
-- 30-day synthetic executive reporting for hospital and emergency-network leadership
+- executive view built from published Finnish 112 figures, a transparent call-timeline model (P10–P90) and replay-measured safety, with a provenance badge on every number
 - gathered-session activity analytics, read-only Fabric ingestion views, Lakehouse/Power BI deployment assets and optional authenticated report embedding
-- centre, clinical-pathway, language, safety, workforce-capacity, and financial KPIs
+- language coverage shown per platform support (Northern Sámi has no Azure speech or translation support, so no accuracy is claimed)
 - audited transcription fallback with repeat, interpreter, alternative-text, and manual-note paths
 - role simulation for every human stakeholder and bounded AI actor
 - guided animated business demonstration using the functional API
@@ -36,12 +36,38 @@ An Azure-ready, fully interactive proof of concept for safe AI assistance in a s
 - bounded browser transcript outbox, retained operator-note drafts, measured processing latency, and an explicit human gap-resolution loop
 - live Azure neural-voice playback (text to speech)
 - demo container and Azure Container Apps infrastructure
+- a **Ministry showcase** (the default landing view): a guided story of ten chapters and five deep-dive labs built on the Agency's published figures, with a provenance badge on every number (see [Ministry showcase](#ministry-showcase))
+
+## Ministry showcase
+
+The application opens on the **Ministry showcase**, a guided story of about 15 minutes for the Ministry of the Interior and the Emergency Response Centre Agency. It is built on the Agency's own published figures (performance agreement 2026–29, annual accounts 2025, budget proposal 2027). Every number carries a provenance badge, explained in [Executive and evaluation evidence](#executive-and-evaluation-evidence). All calls, voices and results are synthetic; nothing is a real emergency call and a human decides every dispatch.
+
+Keys: `←` / `→` change chapter, `N` shows presenter notes, `Esc` returns to the overview. Every chapter also works on its own. Only **Pull the plug** needs the API: `GET /api/ministry/resilience/state` and `POST …/chaos`, `…/turn`, `…/transfer`, `…/correction` (scripted synthetic text only, validated with strict schemas, bounded in-memory sessions, one shared simulation per server process, behind the same authentication and rate limiting as the rest of `/api`). The other chapters run in the browser. The evidence pack reads `/api/health` and `/api/evaluation` when you press *Generate*.
+
+| # | Chapter | What it demonstrates | Evidence |
+|---|---|---|---|
+| 1 | Your numbers | Speed is green (6 s mean answer time); efficiency, language access and unneeded load are not | PUBLISHED, TARGET |
+| 2 | The same call, twice | One synthetic call handled as today and with AI assist; the alarm moves earlier, the clock stops at the human-approval gate | MODELLED (editable durations, P10–P90) |
+| 3 | A language nobody on shift speaks | Language identification, routing and a live translation bridge while the interpreter connects; Northern Sámi routes straight to a human | MEASURED (241 held-out sentences), MODELLED (alarm delay) |
+| 4 | Run the benchmark | A synthetic multilingual corpus through an assumed speech-error channel: silent errors versus read-back burden | MEASURED on an ASSUMED channel |
+| 5 | Break it on purpose | One call at a time: which facts survive, which are wrong, which a human catches | MEASURED |
+| 6 | Who is in charge? | Experience automation bias on yourself with planted errors; autonomy ceilings and instant take-back | MEASURED on your own decisions, DESIGN controls |
+| 7 | Pull the plug | Kill ASR, translation, a hub or the WAN mid-call; the operational plane never depends on the AI | Real breakers and failover, simulated model endpoints |
+| 8 | The surge twin | A calibrated six-centre queue simulation: the Ministry's own KPIs with and without AI under surges and sick leave | MODELLED, calibrated to published answer times |
+| 9 | AI Act evidence pack | An Annex III 5(d) dossier generated from the running system, gaps included | MEASURED (counts and checks), classification left to counsel |
+| 10 | The 2027 pilot design | Mittari 5 as a measurable plan with gates, a power calculator and a crossover schedule | TARGET, PILOT WILL MEASURE |
+
+More labs: **Quality at 100% coverage** (QA copilot), **Where is the caller?** (address resolution against handset position), **Inside the agents** (traced, bounded agents and a prompt-injection guard), **The calls that do not belong** (non-urgent classification with false containment first) and **eCall, text, devices and real-time text**.
+
+Code layout: shared logic and tests live in `src/shared/ministry/<area>/` (`core`, `truth`, `language`, `resilience`, `capacity`, `assurance`, `agents`, `channels`, `trust`), the UI in `src/client/showcase/<area>/` with the shared kit in `core/`, and the resilience simulation API in `src/server/ministry/resilience/`. `src/shared/ministry/core/baseline.ts` holds every cited published figure with its source; labs import from it instead of retyping facts.
+
+Honest limits, stated in the product as well: the call-timeline durations are assumptions that the training-room pilot must replace; the benchmark's speech channel is assumed, so it tests extraction and read-back logic, not Azure recognition; language-identification, address, retrieval and non-urgent evaluation sets were written by the same engineers who built the logic and show the cases they thought of; translations and call scripts are not validated by native speakers; Northern Sámi has no Azure speech or translation support, so no accuracy is shown for it.
 
 ## Local operation
 
 ### Interface languages and UI assessment
 
-Use **Interface language** in the header to select **Suomi**, **Svenska**, or **English**. English is the default; the choice is saved in this browser. All six views and speech-demo controls use the selected interface language, with Finnish/Finland-Swedish date and number conventions where appropriate.
+Use **Interface language** in the header to select **Suomi**, **Svenska**, or **English**. English is the default; the choice is saved in this browser. The operator, business, executive, evaluation, assurance and role views and the speech-demo controls use the selected interface language, with Finnish/Finland-Swedish date and number conventions where appropriate. The Ministry showcase translates its navigation, chapter titles, headline numbers and provenance vocabulary; long explanatory prose inside the labs falls back to English.
 
 This changes interface text, not the recorded language of caller statements, clinical/protocol content, incident records, or audit evidence. Speech-recognition language is a separate control. The translations are demo terminology and require qualified Finnish/Swedish domain review before operational use; they are not evidence of clinical or language-fairness validation.
 
@@ -92,8 +118,8 @@ human-approval workflow governs only the simulated outcome.
 
 ### Fabric analytics and Power BI
 
-The **Executive** workspace now separates measured activity from the generated
-30-day benchmark. `/api/analytics` reads persisted synthetic sessions, manual-mode
+The **Executive** workspace now separates measured activity from the evidence-based
+value view above it. `/api/analytics` reads persisted synthetic sessions, manual-mode
 state, human approvals, unresolved gaps and latency samples directly from
 PostgreSQL. Missing latency is displayed as **Not measured**, not zero.
 
@@ -236,8 +262,8 @@ The **Customer context and value hypothesis** panel presents the [supplied case-
 4. Review the transcript, structured facts, protocol evidence, verified location, and response proposal.
 5. Explicitly approve the simulated unit as the human operator.
 6. Review/edit the incident record, acknowledge every remaining uncertainty with a note, and separately approve it. Dispatch approval never approves the record.
-7. Open **Evaluation** to review replayed policy checks and explicitly unvalidated synthetic value estimates.
-8. Open **Executive** for the hospital and emergency-network KPI command view.
+7. Open **Evaluation** to review the evidence ledger: replayed policy checks, the extraction benchmark, modelled expectations, published anchors and the questions only a pilot can answer.
+8. Open **Executive** for the evidence-based value view and the activity gathered from this instance.
 9. Open **Assurance** to review policy controls and the POC boundary.
 10. Use **Operations** to replay adversarial and degraded-mode scenarios.
 
@@ -504,10 +530,13 @@ for the research, changes and remaining release gates.
 
 ```text
 src/client/            React operator, demo, evaluation, and assurance UI
+src/client/showcase/   Ministry showcase shell, shared kit and one directory per lab
 src/server/data/       Synthetic scenarios and ground truth
 src/server/domain/     Orchestration, safety policy, and evaluation engine
+src/server/ministry/   Evidence ledger and the pull-the-plug resilience simulation API
 src/server/            Express API and production host
 src/shared/            Shared domain contracts
+src/shared/ministry/   Pure logic and tests for the showcase labs; core/baseline.ts holds the cited published figures
 infra/                 Azure Container Apps infrastructure
 docs/                  Assurance and handover evidence
 ```
@@ -556,10 +585,22 @@ Before a controlled live pilot, replace simulated adapters with approved service
 - statistically adequate multilingual evaluation; and
 - EU AI Act high-risk conformity planning.
 
-## Reporting data
+## Executive and evaluation evidence
 
-The executive dashboard is backed by a typed `/api/reporting/executive` endpoint with 30 days of deterministic synthetic sample data. It includes six response centres, five clinical pathways, six language categories, value calculations, safety controls, and management alerts. Every view is labelled synthetic; these figures demonstrate the reporting contract and presentation, not observed hospital or emergency-service performance.
+Both pages are built from the same three kinds of evidence and never mix them. Every number carries a provenance badge:
 
-Business targets remain **unvalidated**, even when fixture arithmetic exceeds them. Annual capacity uses 2.7 million calls, a 320-second baseline, 2,000 productive hours per FTE/year, and an explicitly illustrative EUR 60/hour. At 15% handling improvement this is 36,000 hours / 18 FTE / EUR 2.16 million, not measured staffing or financial savings. Reporting savings are shown separately and are **not added** to handling savings. Synthetic language figures are not evidence of parity or operational support.
+| Badge | Meaning |
+|---|---|
+| **MEASURED** | Computed by running the code in this session on synthetic inputs (policy-gate replay, extraction and read-back benchmark). |
+| **MODELLED** | Produced by a transparent model from editable assumptions, shown with P10–P90 ranges. Not a result until a pilot replaces the assumptions. |
+| **PUBLISHED** | A figure published by the Finnish authorities, read from the cited primary source (see `src/shared/ministry/core/baseline.ts`). |
+| **TARGET** | A steering target or legal deadline, not an observed result. |
+| **PILOT WILL MEASURE** | Cannot be measured on synthetic data; listed as a pilot acceptance question. |
+
+`GET /api/evaluation` returns the evidence ledger: scenarios replayed through the real policy code, an extraction benchmark on an **assumed** speech-error channel (it tests the extraction and read-back logic, not Azure speech recognition), the modelled alarm-delay and capacity figures, published anchors, and the pilot questions. The retired per-scenario fixture metrics (handling seconds, F1, cost) no longer exist.
+
+`GET /api/reporting/executive` returns the executive view: published 2025 actuals against the steering targets, the modelled operator time returned (hours per day, FTE, gross euros, share of the 2029 productivity adjustment, share of the 5,330 to 6,100 notifications-per-duty-FTE gap), replay-measured safety, and what the pilot must measure. The call model lives in `src/shared/ministry/core/call-model.ts`; every default duration is an editable assumption, the hero demo and both reports use one seeded run (`canonicalSummary`), and the modelled value is gross of AI running cost.
+
+There are no per-centre, per-pathway or daily series: the Agency does not publish them and fabricated tables are not evidence. Northern Sámi has no Azure Speech or Translator support (checked on Microsoft Learn, 21 Nov 2026), so no accuracy is shown for it.
 
 See [POC scope](./poc-scope.md), [implementation evidence](./docs/implementation-evidence.md), [assurance register](./docs/assurance-register.md), [regulatory findings and solution requirements](./docs/regulatory-requirements.md), and the [resilience, scale, and framework-alignment roadmap](./docs/resilience-scale-roadmap.md) for a prioritized backlog of not-yet-implemented capabilities.

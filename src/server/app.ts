@@ -10,7 +10,8 @@ import type {
   SpeechTokenResponse
 } from "../shared/types.js";
 import { evaluationScenarios, getScenario, scenarios } from "./data/scenarios.js";
-import { executiveReport } from "./data/reporting.js";
+import { buildExecutiveReport } from "./data/reporting.js";
+import { registerResilienceRoutes } from "./ministry/resilience/routes.js";
 import { evaluateScenarios } from "./domain/evaluation.js";
 import type { SessionStore } from "./data/session-store.js";
 import {
@@ -108,8 +109,8 @@ const liveTurnSchema = z.object({
   id: z.string().uuid(),
   original: z.string().min(1).max(2000).refine(value => value.trim().length > 0),
   translated: z.string().min(1).max(2000).optional(),
-  translationLanguage: z.enum(["Finnish", "Swedish", "English", "Russian", "Arabic", "Sámi", "Unsupported"]).optional(),
-  language: z.enum(["Finnish", "Swedish", "English", "Russian", "Arabic", "Sámi", "Unsupported"]),
+  translationLanguage: z.enum(["Finnish", "Swedish", "English", "Russian", "Ukrainian", "Arabic", "Sámi", "Unsupported"]).optional(),
+  language: z.enum(["Finnish", "Swedish", "English", "Russian", "Ukrainian", "Arabic", "Sámi", "Unsupported"]),
   speaker: z.enum(["Caller", "Operator"]),
   confidence: z.number().min(0).max(1),
   atSeconds: z.number().min(0).max(86400),
@@ -492,7 +493,7 @@ export const createApp = (sessions: SessionStore) => {
     const { role, ...review } = z.object({
       id: z.string().uuid(),
       referenceId: z.string().trim().min(1).max(200),
-      referenceLanguage: z.enum(["Finnish", "Swedish", "English", "Russian", "Arabic", "Sámi", "Unsupported"]),
+      referenceLanguage: z.enum(["Finnish", "Swedish", "English", "Russian", "Ukrainian", "Arabic", "Sámi", "Unsupported"]),
       sourceLineId: z.string().min(1).max(200).optional(),
       area: z.enum(["transcript", "translation", "facts", "draft"]),
       finding: z.string().trim().min(1).max(200),
@@ -624,12 +625,14 @@ export const createApp = (sessions: SessionStore) => {
     response.status(204).send();
   });
 
+  registerResilienceRoutes(app);
+
   app.get("/api/evaluation", (_request, response) => {
     response.json(evaluateScenarios(evaluationScenarios));
   });
 
   app.get("/api/reporting/executive", (_request, response) => {
-    response.json(executiveReport);
+    response.json(buildExecutiveReport(evaluateScenarios(evaluationScenarios)));
   });
 
   const moduleDirectory = path.dirname(fileURLToPath(import.meta.url));

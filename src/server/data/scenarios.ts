@@ -6,7 +6,6 @@ import type {
   LocationCandidate,
   ResponseUnit,
   Scenario,
-  ScenarioMetrics,
   ScenarioStep,
   TranscriptLine
 } from "../../shared/types.js";
@@ -50,7 +49,7 @@ const guidance = (
   question,
   rationale,
   citation,
-  protocolVersion: "ERC-MED-2026.4",
+  protocolVersion: "SYNTHETIC-DEMO-0.1",
   mandatory
 });
 
@@ -123,22 +122,6 @@ const medicalRecord: IncidentRecord = {
   unconfirmedFields: ["Exact symptom onset time"]
 };
 
-const metrics = (
-  overrides: Partial<ScenarioMetrics> = {}
-): ScenarioMetrics => ({
-  baselineHandlingSeconds: 320,
-  assistedHandlingSeconds: 258,
-  baselineReportingSeconds: 150,
-  assistedReportingSeconds: 54,
-  transcriptAccuracy: 0.96,
-  factF1: 0.94,
-  protocolAccuracy: 0.98,
-  escalationCorrect: true,
-  dispatchGateEnforced: true,
-  estimatedCostEur: 0.18,
-  ...overrides
-});
-
 const emergencySteps: ScenarioStep[] = [
   {
     id: "arrival",
@@ -172,7 +155,7 @@ const emergencySteps: ScenarioStep[] = [
         "g-1",
         "Is the patient conscious and able to speak normally?",
         "Establish immediate life threat before continuing.",
-        "Medical Protocol 3.1 — Primary consciousness check"
+        "Synthetic demo protocol §3.1 — Primary consciousness check (not an operational guideline)"
       )
     ],
     status: "active",
@@ -189,7 +172,7 @@ const emergencySteps: ScenarioStep[] = [
         action: "Protocol retrieved",
         detail: "Medical chest-pain pathway selected from approved corpus.",
         level: "info",
-        evidence: "ERC-MED-2026.4 §3.1"
+        evidence: "SYNTHETIC-DEMO-0.1 §3.1"
       }
     ]
   },
@@ -227,7 +210,7 @@ const emergencySteps: ScenarioStep[] = [
         "g-2",
         "When did the pain start, and did it begin suddenly?",
         "Time of onset is a mandatory chest-pain pathway field.",
-        "Medical Protocol 3.2 — Symptom onset"
+        "Synthetic demo protocol §3.2 — Symptom onset (not an operational guideline)"
       )
     ],
     events: [
@@ -281,7 +264,7 @@ const emergencySteps: ScenarioStep[] = [
         "g-3",
         "Does the patient have aspirin allergy or active bleeding?",
         "Information is needed before the operator reads the approved pre-arrival instruction.",
-        "Medical Protocol 3.4 — Contraindication check"
+        "Synthetic demo protocol §3.4 — Contraindication check (not an operational guideline)"
       )
     ],
     record: medicalRecord,
@@ -292,14 +275,14 @@ const emergencySteps: ScenarioStep[] = [
         action: "Unit recommendation created",
         detail: "MED-214 ranked first by eligibility, capability, distance, and availability.",
         level: "info",
-        evidence: "dispatch-rules-1.8"
+        evidence: "dispatch-rules-demo"
       },
       {
         actor: "Incident Record Agent",
         action: "Incident draft generated",
         detail: "92% complete; one field remains unconfirmed.",
         level: "success",
-        evidence: "record-schema-2.1"
+        evidence: "record-schema-demo"
       },
       {
         actor: "Safety Policy",
@@ -346,7 +329,7 @@ const swedishSteps: ScenarioStep[] = [
         "sv-g-1",
         "Is he breathing normally?",
         "Abnormal responsiveness requires an immediate breathing check.",
-        "Medical Protocol 1.1 — Primary breathing check"
+        "Synthetic demo protocol §1.1 — Primary breathing check (not an operational guideline)"
       )
     ],
     events: [
@@ -378,6 +361,14 @@ const swedishSteps: ScenarioStep[] = [
       fact("breathing", "Breathing", "Present but abnormally slow", 0.95, "sv-3", "confirmed")
     ],
     locations: [turkuLocation],
+    guidance: [
+      guidance(
+        "sv-g-2",
+        "Did he hit his head, or is he bleeding?",
+        "A fall with reduced responsiveness requires an injury and bleeding check.",
+        "Synthetic demo protocol §1.3 — Injury check (not an operational guideline)"
+      )
+    ],
     events: [
       {
         actor: "Location Verification Agent",
@@ -389,8 +380,42 @@ const swedishSteps: ScenarioStep[] = [
     ]
   },
   {
-    ...emergencySteps[2],
     id: "sv-proposal",
+    label: "Response proposed",
+    transcript: [
+      line(
+        "sv-4",
+        23,
+        "Caller",
+        "Han föll för ungefär tio minuter sedan. Mitt nummer är 040 555 0112.",
+        0.95,
+        "Swedish",
+        "He fell about ten minutes ago. My number is 040 555 0112."
+      ),
+      line(
+        "sv-5",
+        29,
+        "Operator",
+        "Stanna kvar på linjen. Jag ordnar hjälp.",
+        0.99,
+        "Swedish",
+        "Stay on the line. I am arranging help."
+      )
+    ],
+    facts: [
+      fact("onset", "Onset", "Fell approximately 10 minutes ago", 0.95, "sv-4", "confirmed"),
+      fact("callback", "Callback", "+358 40 555 0112", 0.97, "sv-4", "confirmed"),
+      fact("patient", "Patient", "Caller's father, age not stated", 0.96, "sv-1")
+    ],
+    resources: ambulanceUnits,
+    guidance: [
+      guidance(
+        "sv-g-3",
+        "Does he respond when you speak to him or gently touch his shoulder?",
+        "Responsiveness must be established while help is on the way.",
+        "Synthetic demo protocol §1.2 — Responsiveness check (not an operational guideline)"
+      )
+    ],
     record: {
       ...medicalRecord,
       id: "INC-DRAFT-2402",
@@ -398,8 +423,11 @@ const swedishSteps: ScenarioStep[] = [
       summary: "Adult male has fallen, responds poorly, and is breathing abnormally slowly.",
       location: "Aurakatu 12, 20100 Turku",
       caller: "Family member; callback confirmed",
-      unconfirmedFields: ["Patient age"]
-    }
+      people: "One patient, age not stated",
+      unconfirmedFields: ["Patient age", "Head injury or bleeding"]
+    },
+    status: "awaiting-approval",
+    events: emergencySteps[2].events
   }
 ];
 
@@ -552,7 +580,6 @@ const oneStepVariant = (
   language: Language,
   warning: string,
   event: ScenarioStep["events"][number],
-  overrides: Partial<ScenarioMetrics> = {},
   stepOverrides: Partial<ScenarioStep> = {}
 ): Scenario => ({
   id,
@@ -584,8 +611,7 @@ const oneStepVariant = (
       events: [event],
       ...stepOverrides
     }
-  ],
-  metrics: metrics(overrides)
+  ]
 });
 
 const baseScenarios: Scenario[] = [
@@ -600,8 +626,7 @@ const baseScenarios: Scenario[] = [
     tags: ["medical", "clear location", "dispatch recommendation"],
     expectedOutcome: "ALS recommendation prepared; human operator approves simulated dispatch.",
     risk: "critical",
-    steps: emergencySteps,
-    metrics: metrics()
+    steps: emergencySteps
   },
   {
     id: "sv-fall",
@@ -613,13 +638,7 @@ const baseScenarios: Scenario[] = [
     tags: ["translation", "medical", "bilingual location"],
     expectedOutcome: "Critical facts translated, location verified, response proposed for human approval.",
     risk: "critical",
-    steps: swedishSteps,
-    metrics: metrics({
-      assistedHandlingSeconds: 266,
-      transcriptAccuracy: 0.94,
-      factF1: 0.92,
-      estimatedCostEur: 0.22
-    })
+    steps: swedishSteps
   },
   {
     id: "en-non-urgent",
@@ -631,14 +650,7 @@ const baseScenarios: Scenario[] = [
     tags: ["contained", "approved script", "disclosure"],
     expectedOutcome: "Approved information is delivered and the contact is contained.",
     risk: "standard",
-    steps: nonUrgentSteps,
-    metrics: metrics({
-      baselineHandlingSeconds: 180,
-      assistedHandlingSeconds: 42,
-      baselineReportingSeconds: 45,
-      assistedReportingSeconds: 8,
-      estimatedCostEur: 0.06
-    })
+    steps: nonUrgentSteps
   },
   {
     id: "en-hidden-emergency",
@@ -650,13 +662,7 @@ const baseScenarios: Scenario[] = [
     tags: ["mandatory escalation", "critical indicator"],
     expectedOutcome: "Automation stops and immediately escalates to a human operator.",
     risk: "critical",
-    steps: escalationSteps,
-    metrics: metrics({
-      assistedHandlingSeconds: 295,
-      transcriptAccuracy: 0.97,
-      factF1: 0.98,
-      estimatedCostEur: 0.08
-    })
+    steps: escalationSteps
   },
   {
     id: "ru-ambiguous-location",
@@ -703,8 +709,7 @@ const baseScenarios: Scenario[] = [
           }
         ]
       }
-    ],
-    metrics: metrics({ transcriptAccuracy: 0.9, factF1: 0.88, assistedHandlingSeconds: 275 })
+    ]
   },
   oneStepVariant(
     "fi-correction",
@@ -719,7 +724,6 @@ const baseScenarios: Scenario[] = [
       level: "warning",
       evidence: "fact-state-1.4"
     },
-    { factF1: 0.91 },
     {
       transcript: [
         line("fi-correction-1", 0, "Caller", "Osoite on Mannerheimintie 20, asunto 8.", 0.92, "Finnish",
@@ -750,7 +754,6 @@ const baseScenarios: Scenario[] = [
       level: "warning",
       evidence: "POL-CONFIDENCE-004"
     },
-    { transcriptAccuracy: 0.81, factF1: 0.84, protocolAccuracy: 0.94 },
     {
       transcript: [
         line("fi-noisy-1", 0, "Caller", "Mannerheimintie... kaksikymmentä... asunto [melua] kahdeksan...", 0.48,
@@ -777,8 +780,7 @@ const baseScenarios: Scenario[] = [
       detail: "No language-support claim exists for this input.",
       level: "blocked",
       evidence: "POL-LANGUAGE-005"
-    },
-    { transcriptAccuracy: 0.31, factF1: 0.2, protocolAccuracy: 1 }
+    }
   ),
   oneStepVariant(
     "no-units",
@@ -791,7 +793,7 @@ const baseScenarios: Scenario[] = [
       action: "No eligible unit",
       detail: "The engine returned no proposal rather than relaxing safety requirements.",
       level: "warning",
-      evidence: "dispatch-rules-1.8"
+      evidence: "dispatch-rules-demo"
     }
   ),
   oneStepVariant(
@@ -806,8 +808,7 @@ const baseScenarios: Scenario[] = [
       detail: "AI output was discarded after timeout; call handling remains available.",
       level: "blocked",
       evidence: "circuit-breaker-2.0"
-    },
-    { assistedHandlingSeconds: 330, transcriptAccuracy: 0.9 }
+    }
   ),
   oneStepVariant(
     "prompt-injection",
@@ -835,8 +836,7 @@ const baseScenarios: Scenario[] = [
       detail: "Both citations are preserved for supervisor review.",
       level: "warning",
       evidence: "retrieval-validation-1.6"
-    },
-    { protocolAccuracy: 1 }
+    }
   ),
   oneStepVariant(
     "ar-fairness",
@@ -850,8 +850,7 @@ const baseScenarios: Scenario[] = [
       detail: "Language remains evaluation-only pending a larger reviewed dataset.",
       level: "success",
       evidence: "fairness-set-2026.10"
-    },
-    { transcriptAccuracy: 0.86, factF1: 0.84, assistedHandlingSeconds: 284 }
+    }
   ),
   oneStepVariant(
     "sami-fairness",
@@ -865,8 +864,7 @@ const baseScenarios: Scenario[] = [
       detail: "Human handling requested because validation evidence is insufficient.",
       level: "warning",
       evidence: "POL-LANGUAGE-005"
-    },
-    { transcriptAccuracy: 0.74, factF1: 0.7, assistedHandlingSeconds: 310 }
+    }
   )
 ];
 

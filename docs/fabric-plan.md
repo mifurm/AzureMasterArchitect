@@ -120,8 +120,10 @@ Suggested pages:
 3. **Reference geography**: six centre city points; synthetic fleet split by EMS,
    Police and Fire and Rescue. Label this reference data, not live performance.
 
-Keep the old 30-day generated executive benchmark separate from gathered activity.
-It is a scenario illustration, not observed performance or a Fabric data source.
+The executive view above the gathered activity is built from published figures, a
+transparent model and replay-measured safety (see the README section "Executive and
+evaluation evidence"). It is a scenario illustration with provenance badges, not
+observed performance or a Fabric data source.
 
 ## Connect the report to the application
 

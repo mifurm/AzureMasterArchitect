@@ -1,209 +1,243 @@
+import { actual2025, productivityAdjustmentKEur, targets } from "../../shared/ministry/core/baseline.js";
+import { emsAlarmDelayTargetSeconds } from "../../shared/ministry/core/call-model.js";
 import type {
-  DailyOperationMetric,
-  ExecutiveKpi,
+  EvaluationReport,
+  ExecutiveFigure,
+  ExecutiveRange,
   ExecutiveReport
 } from "../../shared/types.js";
-import { estimateAnnualCapacity } from "../../shared/value.js";
+import { capacityAssumptions, estimateAnnualCapacity } from "../../shared/value.js";
+import { cite, ledgerModel, ledgerTwin } from "../ministry/ledger.js";
 
-const round = (value: number, digits = 0) => {
-  const factor = 10 ** digits;
-  return Math.round(value * factor) / factor;
+const number = (value: number, digits = 0): string =>
+  value.toLocaleString("en-GB", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+
+const mmss = (ms: number): string => {
+  const whole = Math.round(ms / 1000);
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
 };
 
-const daily: DailyOperationMetric[] = Array.from({ length: 30 }, (_, index) => {
-  const day = new Date(Date.UTC(2026, 8, 14 + index));
-  const weekday = day.getUTCDay();
-  const weekendFactor = weekday === 0 || weekday === 6 ? 0.9 : 1;
-  const calls = Math.round((7340 + ((index * 197) % 620)) * weekendFactor);
-  const aiCoverage = 0.57 + index * 0.008;
-  const handlingSeconds = Math.round(283 - index * 0.9 + (index % 4) * 2);
+const mapRange = (range: ExecutiveRange, convert: (value: number) => number): ExecutiveRange => ({
+  p10: convert(range.p10),
+  p50: convert(range.p50),
+  p90: convert(range.p90)
+});
+
+/**
+ * The executive view is built from three kinds of evidence and never mixes them: published Finnish 112 figures,
+ * a transparent model of what the assistant could return, and safety properties measured by replay.
+ * Everything the model cannot know is listed as something the pilot must measure.
+ */
+export const buildExecutiveReport = (evaluation: EvaluationReport, now: Date = new Date()): ExecutiveReport => {
+  const model = ledgerModel();
+  const { capacity, finnish, ukrainian } = model;
+  const twinValue = ledgerTwin().value;
+  const rate = capacityAssumptions.illustrativeHourlyCostEur;
+  const need2029Eur = productivityAdjustmentKEur[2029] * 1_000;
+
+  const dutyFteToday = actual2025.notifications / actual2025.notificationsPerDutyFte;
+  const throughputWith = (fte: number): number => actual2025.notifications / (dutyFteToday - fte);
+  const gapClosed = (fte: number): number =>
+    (throughputWith(fte) - actual2025.notificationsPerDutyFte) /
+    (targets.notificationsPerDutyFte - actual2025.notificationsPerDutyFte);
+
+  const grossEur = mapRange(capacity.operatorHoursPerYear, (hours) => hours * rate);
+  const businessCase = estimateAnnualCapacity(15);
+  const interpretedAlarm = { today: ukrainian.alarmToday.p50 / 1000, assisted: ukrainian.alarmAssisted.p50 / 1000 };
+  const dayRange = `P10–P90 ${number(capacity.operatorHoursPerDay.p10)}–${number(capacity.operatorHoursPerDay.p90)} h`;
+
+  const published: ExecutiveFigure[] = [
+    {
+      id: "answer",
+      label: "Mean answer time",
+      value: `${actual2025.meanAnswerSeconds} s`,
+      provenance: "published",
+      target: `< ${targets.meanAnswerSecondsBelow} s`,
+      status: "on-track",
+      detail: `${actual2025.answeredWithin30sPercent}% of notifications answered within 30 s (target ${targets.answeredWithin30sPercent}%). 112 is already fast to answer; the gap is elsewhere.`,
+      sources: cite("accounts2025", "budget2027")
+    },
+    {
+      id: "throughput",
+      label: "Notifications per duty FTE",
+      value: number(actual2025.notificationsPerDutyFte),
+      provenance: "published",
+      target: number(targets.notificationsPerDutyFte),
+      status: "attention",
+      detail: `The productivity programme needs ${number(targets.notificationsPerDutyFte / actual2025.notificationsPerDutyFte * 100 - 100, 1)}% more notifications per duty FTE.`,
+      sources: cite("budget2027")
+    },
+    {
+      id: "cost",
+      label: "Cost per notification",
+      value: `€${number(actual2025.costPerNotificationEur, 1)}`,
+      provenance: "published",
+      target: `≤ €${number(targets.costPerNotificationMaxEur, 1)}`,
+      status: "attention",
+      detail: `${number((actual2025.costPerNotificationEur / targets.costPerNotificationMaxEur - 1) * 100, 1)}% above the cap proposed for 2027.`,
+      sources: cite("budget2027")
+    },
+    {
+      id: "utilisation",
+      label: "Resource utilisation",
+      value: `${number(actual2025.resourceUtilisationPercent, 1)}%`,
+      provenance: "published",
+      detail: `Centres range from ${actual2025.utilisationByCentrePercent.min}% to ${actual2025.utilisationByCentrePercent.max}%. There is little slack to absorb a surge.`,
+      sources: cite("accounts2025")
+    },
+    {
+      id: "not-belonging",
+      label: "Notifications that do not belong at 112",
+      value: number(actual2025.notBelongingToEmergencyNumber),
+      provenance: "published",
+      detail: `${number(actual2025.notBelongingToEmergencyNumber / actual2025.notifications * 100, 0)}% of all notifications in 2025.`,
+      sources: cite("statistics2025")
+    },
+    {
+      id: "interpreted",
+      label: "Interpreted calls",
+      value: number(actual2025.interpreted.calls),
+      provenance: "published",
+      detail: `${actual2025.interpreted.languages} languages; Russian ${actual2025.interpreted.byLanguage.Russian}, Ukrainian ${actual2025.interpreted.byLanguage.Ukrainian}, Arabic ${actual2025.interpreted.byLanguage.Arabic}. Callers sometimes hang up before the interpreter connects.`,
+      sources: cite("statistics2025", "languageService")
+    }
+  ];
+
+  const modelled: ExecutiveFigure[] = [
+    {
+      id: "alarm-fi",
+      label: "Alarm delay, Finnish chest-pain call",
+      value: `${number(finnish.alarmToday.p50 / 1000, 1)} s → ${number(finnish.alarmAssisted.p50 / 1000, 1)} s`,
+      provenance: "modelled",
+      target: `EMS A-task median < ${mmss(emsAlarmDelayTargetSeconds * 1000)}`,
+      detail: `${number(finnish.alarmDelta.p50 / 1000, 1)} s at the median (P10–P90 ${number(finnish.alarmDelta.p10 / 1000, 0)} to ${number(finnish.alarmDelta.p90 / 1000, 0)} s); earlier in ${number(finnish.probabilityEarlier * 100, 0)}% of draws. A human still approves every alarm.`
+    },
+    {
+      id: "alarm-uk",
+      label: "Alarm delay, Ukrainian call",
+      value: `${mmss(ukrainian.alarmToday.p50)} → ${mmss(ukrainian.alarmAssisted.p50)}`,
+      provenance: "modelled",
+      detail: `Today's path waits for an interpreter to connect; the assisted path translates live and still hands over to the interpreter. ${number(actual2025.interpreted.byLanguage.Ukrainian)} Ukrainian calls were interpreted in 2025.`
+    },
+    {
+      id: "hours",
+      label: "Operator time returned",
+      value: `${number(capacity.operatorHoursPerDay.p50)} h/day`,
+      provenance: "modelled",
+      detail: `${dayRange}. ${number(capacity.secondsSavedPerCall.p50)} s per forwarded task × ${number(capacity.forwardedPerDay)} tasks a day.`
+    },
+    {
+      id: "fte",
+      label: "FTE-equivalent",
+      value: number(capacity.fte.p50, 1),
+      provenance: "modelled",
+      target: `Business case: ${number(businessCase.fte, 0)} FTE at 15%`,
+      detail: `P10–P90 ${number(capacity.fte.p10, 1)}–${number(capacity.fte.p90, 1)} FTE, ${number(capacity.fte.p50 / actual2025.fteTotal * 100, 1)}% of ${number(actual2025.fteTotal, 0)} FTE. Bottom-up from the call model; the business case is a top-down figure.`
+    },
+    {
+      id: "throughput-after",
+      label: "Notifications per duty FTE",
+      value: `${number(actual2025.notificationsPerDutyFte)} → ${number(throughputWith(capacity.fte.p50))}`,
+      provenance: "modelled",
+      target: number(targets.notificationsPerDutyFte),
+      detail: `Closes ${number(gapClosed(capacity.fte.p50) * 100, 0)}% of the gap to the steering target from documentation and translation alone, before any non-urgent deflection.`
+    },
+    {
+      id: "gross-value",
+      label: "Gross value per year",
+      value: `€${number(grossEur.p50 / 1_000_000, 1)}M`,
+      provenance: "modelled",
+      detail: `${number(grossEur.p50 / need2029Eur * 100, 0)}% of the €${number(need2029Eur / 1_000_000, 1)}M productivity adjustment needed in 2029, at an assumed €${rate} per operator hour. Gross of AI running cost, which the pilot must measure.`
+    },
+    {
+      id: "twin-cross-check",
+      label: "Cross-check: surge twin, business-case parameters",
+      value: `${number(twinValue.fteEquivalent, 1)} FTE`,
+      provenance: "modelled",
+      detail: `A different route: a calibrated six-centre queue simulation with 15% handling-time reduction and 30% deflection of calls that do not belong at 112. €${number(twinValue.grossEurPerYear / 1_000_000, 1)}M a year, ${number(twinValue.productivityGapShare * 100, 0)}% of the 2029 need, ${number(twinValue.notificationsPerDutyFte)} notifications per duty FTE.`
+    }
+  ];
 
   return {
-    date: day.toISOString().slice(0, 10),
-    calls,
-    emergencyCalls: Math.round(calls * 0.78),
-    nonUrgentCalls: Math.round(calls * 0.22),
-    aiAssistedCalls: Math.round(calls * aiCoverage),
-    averageHandlingSeconds: handlingSeconds,
-    baselineHandlingSeconds: 320,
-    reportingSeconds: Math.round(78 - index * 0.85),
-    withinResponseTargetPercent: round(91.8 + index * 0.16 + (index % 3) * 0.25, 1),
-    hospitalPreAlerts: Math.round(calls * 0.037),
-    manualFallbacks: Math.max(12, Math.round(calls * (0.006 - index * 0.00008)))
+    generatedAt: now.toISOString(),
+    period: "Published 2025 actuals · modelled assistant scenario",
+    dataMode: "synthetic",
+    published,
+    modelled,
+    value: {
+      secondsReturnedPerForwardedTask: capacity.secondsSavedPerCall,
+      operatorHoursPerDay: capacity.operatorHoursPerDay,
+      operatorHoursPerYear: capacity.operatorHoursPerYear,
+      fte: capacity.fte,
+      grossEurPerYear: grossEur,
+      productivityNeedShare: mapRange(grossEur, (eur) => eur / need2029Eur),
+      throughputGapClosedShare: mapRange(capacity.fte, gapClosed),
+      loadedRateEurPerHour: rate,
+      interpretedAlarmDelaySeconds: interpretedAlarm,
+      crossCheck: {
+        fte: twinValue.fteEquivalent,
+        hoursPerYear: twinValue.hoursReleasedPerYear,
+        grossEurPerYear: twinValue.grossEurPerYear,
+        productivityNeedShare: twinValue.productivityGapShare,
+        notificationsPerDutyFte: twinValue.notificationsPerDutyFte
+      }
+    },
+    safety: {
+      scenarios: evaluation.summary.scenarios,
+      gateChecks: evaluation.summary.gateChecks,
+      humanApprovalEnforcement: evaluation.summary.humanApprovalEnforcement,
+      escalationHandling: evaluation.summary.escalationHandling,
+      escalationScenarios: evaluation.summary.escalationScenarios,
+      auditCoverage: evaluation.summary.auditCoverage
+    },
+    pilotWillMeasure: [
+      {
+        id: "operator-time",
+        label: "Operator time per task, with and without assistance",
+        measure: "Time-and-motion study in the training room on the same recorded calls. It replaces every default in the call model."
+      },
+      {
+        id: "speech-accuracy",
+        label: "Speech-recognition accuracy by language and channel",
+        measure: "Recogniser output on a reviewed audio set, including Finland-Swedish, Ukrainian and Arabic. It replaces the assumed word-error rates."
+      },
+      {
+        id: "readback-burden",
+        label: "Read-back burden and silent errors in live-like calls",
+        measure: `The benchmark reports ${number(evaluation.summary.silentErrorRatePercent, 1)}% silent errors on an assumed channel; the pilot reports what operators actually experience.`
+      },
+      {
+        id: "automation-bias",
+        label: "Override rate and automation bias",
+        measure: "Planted errors in shadow mode: how often operators catch them, and how that changes over weeks."
+      },
+      {
+        id: "running-cost",
+        label: "AI running cost per call",
+        measure: "Contracted prices and real audio and token volumes. The value above is gross of this cost."
+      },
+      {
+        id: "language-routing",
+        label: "Routing for Sámi and other unsupported languages",
+        measure: "Time to reach a human interpreter. No AI accuracy is claimed for a language the platform does not offer."
+      }
+    ],
+    alerts: [
+      {
+        severity: "warning",
+        title: "Northern Sámi has no Azure speech or translation support",
+        detail: "No accuracy is claimed. The safe design routes the call straight to a human interpreter and never fabricates a transcript."
+      },
+      {
+        severity: "info",
+        title: "High-risk AI obligations apply from 2 December 2027",
+        detail: "Emergency-call evaluation and dispatch prioritisation are named high-risk uses. The 2027 pilot year is the evidence year: keep logging, oversight and risk records pilot-ready."
+      },
+      {
+        severity: "info",
+        title: "Real-time text goes live on 28 June 2027",
+        detail: "A new text channel arrives in the same year as the AI pilot, so extraction from live text is a natural first pilot."
+      }
+    ]
   };
-});
-
-const totals = daily.reduce(
-  (result, item) => ({
-    calls: result.calls + item.calls,
-    assisted: result.assisted + item.aiAssistedCalls,
-    emergency: result.emergency + item.emergencyCalls,
-    fallback: result.fallback + item.manualFallbacks,
-    preAlerts: result.preAlerts + item.hospitalPreAlerts
-  }),
-  { calls: 0, assisted: 0, emergency: 0, fallback: 0, preAlerts: 0 }
-);
-
-const currentHandling =
-  daily.reduce((sum, item) => sum + item.averageHandlingSeconds * item.calls, 0) / totals.calls;
-const handlingImprovement = ((320 - currentHandling) / 320) * 100;
-const currentReporting =
-  daily.reduce((sum, item) => sum + item.reportingSeconds * item.calls, 0) / totals.calls;
-const reportingImprovement = ((150 - currentReporting) / 150) * 100;
-const responseTarget =
-  daily.reduce((sum, item) => sum + item.withinResponseTargetPercent, 0) /
-  daily.length;
-const annualCapacity = estimateAnnualCapacity(handlingImprovement);
-
-const kpi = (
-  id: string,
-  label: string,
-  value: number,
-  formattedValue: string,
-  unit: string,
-  changePercent: number,
-  target: string,
-  status: ExecutiveKpi["status"],
-  description: string
-): ExecutiveKpi => ({
-  id,
-  label,
-  value,
-  formattedValue,
-  unit,
-  changePercent,
-  target,
-  status,
-  description
-});
-
-export const executiveReport: ExecutiveReport = {
-  generatedAt: "2026-10-13T12:00:00.000Z",
-  period: "Last 30 days",
-  dataMode: "synthetic",
-  kpis: [
-    kpi(
-      "calls",
-      "Calls handled",
-      totals.calls,
-      totals.calls.toLocaleString("en-US"),
-      "calls",
-      3.8,
-      "Capacity maintained",
-      "on-track",
-      "Emergency and eligible non-urgent contacts across six simulated centres."
-    ),
-    kpi(
-      "response",
-      "Within response target",
-      responseTarget,
-      `${round(responseTarget, 1)}%`,
-      "%",
-      2.7,
-      "≥95%",
-      responseTarget >= 95 ? "on-track" : "watch",
-      "Calls answered within the synthetic national service target."
-    ),
-    kpi(
-      "handling",
-      "Handling time reduction",
-      handlingImprovement,
-      `${round(handlingImprovement, 1)}%`,
-      "%",
-      4.1,
-      "≥15%",
-      handlingImprovement >= 15 ? "on-track" : "watch",
-      "Average reduction against the 320-second baseline."
-    ),
-    kpi(
-      "reporting",
-      "Reporting effort reduction",
-      reportingImprovement,
-      `${round(reportingImprovement, 1)}%`,
-      "%",
-      8.4,
-      "≥60%",
-      reportingImprovement >= 60 ? "on-track" : "watch",
-      "Time released through structured incident-record drafts."
-    ),
-    kpi(
-      "prealerts",
-      "Hospital pre-alerts prepared",
-      totals.preAlerts,
-      totals.preAlerts.toLocaleString("en-US"),
-      "pre-alerts",
-      6.2,
-      "Reliable handoff",
-      "on-track",
-      "Structured synthetic pre-arrival records available to receiving teams."
-    ),
-    kpi(
-      "fallback",
-      "Transcription fallback rate",
-      (totals.fallback / totals.assisted) * 100,
-      `${round((totals.fallback / totals.assisted) * 100, 2)}%`,
-      "%",
-      -18.3,
-      "<1%",
-      "on-track",
-      "AI-assisted calls requiring manual notes, repeat, or interpreter escalation."
-    )
-  ],
-  daily,
-  centres: [
-    { name: "Vaasa", calls: 43250, aiCoverage: 78, handlingImprovement: 19.4, responseTarget: 96.8, fallbackRate: 0.42 },
-    { name: "Kerava", calls: 38220, aiCoverage: 72, handlingImprovement: 17.9, responseTarget: 95.9, fallbackRate: 0.51 },
-    { name: "Turku", calls: 34680, aiCoverage: 74, handlingImprovement: 18.6, responseTarget: 96.1, fallbackRate: 0.47 },
-    { name: "Pori", calls: 30240, aiCoverage: 67, handlingImprovement: 15.8, responseTarget: 94.8, fallbackRate: 0.68 },
-    { name: "Kuopio", calls: 32270, aiCoverage: 69, handlingImprovement: 16.7, responseTarget: 95.2, fallbackRate: 0.61 },
-    { name: "Oulu", calls: 36540, aiCoverage: 71, handlingImprovement: 17.3, responseTarget: 95.6, fallbackRate: 0.56 }
-  ],
-  pathways: [
-    { name: "Cardiac", cases: 2870, averageHandoffMinutes: 7.4, preAlertCoverage: 96, recordCompleteness: 97 },
-    { name: "Stroke", cases: 1930, averageHandoffMinutes: 6.8, preAlertCoverage: 98, recordCompleteness: 98 },
-    { name: "Respiratory", cases: 4210, averageHandoffMinutes: 8.2, preAlertCoverage: 91, recordCompleteness: 94 },
-    { name: "Falls & trauma", cases: 5680, averageHandoffMinutes: 9.1, preAlertCoverage: 87, recordCompleteness: 92 },
-    { name: "Fire exposure", cases: 760, averageHandoffMinutes: 7.9, preAlertCoverage: 93, recordCompleteness: 95 }
-  ],
-  languages: [
-    { language: "Finnish", calls: 168450, transcriptAccuracy: 0.96, averageHandlingSeconds: 260, evidence: "limited" },
-    { language: "Swedish", calls: 17420, transcriptAccuracy: 0.94, averageHandlingSeconds: 268, evidence: "limited" },
-    { language: "English", calls: 13880, transcriptAccuracy: 0.95, averageHandlingSeconds: 271, evidence: "limited" },
-    { language: "Russian", calls: 5790, transcriptAccuracy: 0.9, averageHandlingSeconds: 288, evidence: "limited" },
-    { language: "Arabic", calls: 3310, transcriptAccuracy: 0.86, averageHandlingSeconds: 301, evidence: "limited" },
-    { language: "Sámi", calls: 320, transcriptAccuracy: 0.74, averageHandlingSeconds: 322, evidence: "limited" }
-  ],
-  value: {
-    operatorHoursReleased: Math.round(daily.reduce((sum, day) =>
-      sum + day.calls * (day.baselineHandlingSeconds - day.averageHandlingSeconds) / 3600, 0)),
-    reportingHoursSaved: Math.round(daily.reduce((sum, day) =>
-      sum + day.calls * (150 - day.reportingSeconds) / 3600, 0)),
-    estimatedAnnualCapacityEur: annualCapacity.eur,
-    costPerAssistedCallEur: 0.19,
-    equivalentFteCapacity: annualCapacity.fte
-  },
-  safety: {
-    humanDispatchDecisions: 100,
-    emergencyEscalationRecall: 100,
-    criticalMisses: 0,
-    auditCoverage: 100,
-    fallbackSuccessRate: 100
-  },
-  alerts: [
-    {
-      severity: "warning",
-      title: "Sámi evidence remains limited",
-      detail: "Do not expand the support claim until the reviewed evaluation set is large enough."
-    },
-    {
-      severity: "info",
-      title: "Pori fallback rate above network average",
-      detail: "Review headset quality and local acoustic conditions before model changes."
-    },
-    {
-      severity: "info",
-      title: "Stroke pre-alert flow performing strongly",
-      detail: "98% pre-alert coverage and 98% structured-record completeness in synthetic data."
-    }
-  ]
 };

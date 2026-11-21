@@ -9,19 +9,21 @@ const wheels = "M8 18a2 2 0 1 1-4 0 2 2 0 0 1 4 0M20 18a2 2 0 1 1-4 0 2 2 0 0 1 
 export const centreSymbolPath = "M3 21V8l9-5 9 5v13H3M8 21v-6h8v6M7 10h2M15 10h2M11 7h2M12 6v3";
 
 export function VehicleSymbol({ type }: { type: FleetVehicle["type"] }) {
-  return <svg className="vehicle-symbol" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round">
+  return <svg className="vehicle-symbol" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round">
     {[...vehiclePaths[type], wheels].map((d, index) => <path key={index} d={d} />)}
   </svg>;
 }
 
 export function CentreSymbol() {
-  return <svg className="vehicle-symbol" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7"><path d={centreSymbolPath} /></svg>;
+  return <svg className="vehicle-symbol" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7"><path d={centreSymbolPath} /></svg>;
 }
 
 export const createMapSymbol = (type: FleetVehicle["type"] | "centre"): SVGSVGElement => {
   const namespace = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(namespace, "svg");
   svg.setAttribute("class", "vehicle-symbol");
+  svg.setAttribute("width", "24");
+  svg.setAttribute("height", "24");
   svg.setAttribute("viewBox", "0 0 24 24");
   svg.setAttribute("aria-hidden", "true");
   svg.setAttribute("fill", "none");

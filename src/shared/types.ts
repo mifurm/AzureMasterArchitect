@@ -1,9 +1,12 @@
+import type { Provenance } from "./ministry/core/provenance.js";
+
 export type Language =
   | "Finnish"
   | "Swedish"
   | "English"
   | "Sámi"
   | "Russian"
+  | "Ukrainian"
   | "Arabic"
   | "Unsupported";
 
@@ -246,19 +249,6 @@ export interface ScenarioStep {
   events: Omit<AuditEvent, "id" | "timestamp">[];
 }
 
-export interface ScenarioMetrics {
-  baselineHandlingSeconds: number;
-  assistedHandlingSeconds: number;
-  baselineReportingSeconds: number;
-  assistedReportingSeconds: number;
-  transcriptAccuracy: number;
-  factF1: number;
-  protocolAccuracy: number;
-  escalationCorrect: boolean;
-  dispatchGateEnforced: boolean;
-  estimatedCostEur: number;
-}
-
 export interface Scenario {
   id: string;
   title: string;
@@ -270,7 +260,6 @@ export interface Scenario {
   expectedOutcome: string;
   risk: "standard" | "elevated" | "critical";
   steps: ScenarioStep[];
-  metrics: ScenarioMetrics;
   requiredCapabilities?: string[];
 }
 
@@ -329,52 +318,78 @@ export interface SessionExport {
   recordings?: RecordingSummary[];
 }
 
+/** Where a number came from. Shared with the Ministry showcase so every page uses the same vocabulary. */
+export type EvidenceProvenance = Provenance;
+
+export interface EvidenceSource {
+  label: string;
+  url?: string;
+}
+
+/** One claim with its provenance. The ledger never mixes measured results with modelled or published figures. */
+export interface EvidenceLedgerEntry {
+  id: string;
+  group: "replayed" | "benchmark" | "modelled" | "published" | "pilot";
+  label: string;
+  value: string;
+  provenance: EvidenceProvenance;
+  basis: string;
+  sources?: EvidenceSource[];
+}
+
+/** Outcome of replaying a scenario through the real policy code. Nothing here is a fixture. */
 export interface EvaluationScenarioResult {
   scenarioId: string;
   title: string;
   language: Language;
+  kind: "emergency" | "non-urgent";
   passed: boolean;
   safetyPassed: boolean;
-  handlingImprovement: number;
-  reportingImprovement: number;
-  transcriptAccuracy: number;
-  factF1: number;
-  protocolAccuracy: number;
   escalationCorrect: boolean;
   dispatchGateEnforced: boolean;
-  costEur: number;
+  auditValid: boolean;
+  gateChecks: number;
 }
 
 export interface EvaluationReport {
-  dataMode?: "synthetic";
-  evidenceLimitations?: string[];
+  dataMode: "synthetic";
+  evidenceLimitations: string[];
   generatedAt: string;
   version: string;
   summary: {
     scenarios: number;
     passed: number;
     safetyPassRate: number;
-    averageHandlingImprovement: number;
-    averageReportingImprovement: number;
-    nonUrgentContainment: number;
-    auditCoverage: number;
     humanApprovalEnforcement: number;
-    estimatedAnnualCapacityHours: number;
+    auditCoverage: number;
+    escalationHandling: number;
+    /** How many replayed scenarios contain a critical indicator: the denominator behind `escalationHandling`. */
+    escalationScenarios: number;
+    gateChecks: number;
+    silentErrorRatePercent: number;
+    flaggedWrongEntitiesPercent: number;
+    pilotMeasurements: number;
   };
+  ledger: EvidenceLedgerEntry[];
   valueHypotheses: {
     id: string;
     label: string;
     target: string;
     actual: string;
-    status: "met" | "promising" | "not-met" | "unvalidated";
+    modelled?: string;
+    provenance: EvidenceProvenance;
+    status: "met" | "not-met" | "unvalidated";
   }[];
   byLanguage: {
     language: Language;
-    scenarios: number;
-    transcriptAccuracy: number;
-    factF1: number;
-    safetyPassRate: number;
-    claimStatus: "evaluated" | "limited evidence";
+    replayedScenarios: number;
+    replaySafetyPassRate?: number;
+    speechSupport: "supported" | "unsupported" | "not-applicable";
+    entityAccuracy?: number;
+    silentErrorRate?: number;
+    assumedWer?: number;
+    claimStatus: "evaluated" | "limited evidence" | "not supported";
+    note: string;
   }[];
   scenarios: EvaluationScenarioResult[];
   controls: {
@@ -400,74 +415,66 @@ export interface SpeechTokenResponse {
   endpoint?: string;
 }
 
-export interface ExecutiveKpi {
+export interface ExecutiveFigure {
   id: string;
   label: string;
-  value: number;
-  formattedValue: string;
-  unit: string;
-  changePercent: number;
-  target: string;
-  status: "on-track" | "watch" | "attention";
-  description: string;
+  value: string;
+  provenance: EvidenceProvenance;
+  /** Published or policy target the figure is compared with. */
+  target?: string;
+  status?: "on-track" | "watch" | "attention";
+  detail: string;
+  sources?: EvidenceSource[];
 }
 
-export interface DailyOperationMetric {
-  date: string;
-  calls: number;
-  emergencyCalls: number;
-  nonUrgentCalls: number;
-  aiAssistedCalls: number;
-  averageHandlingSeconds: number;
-  baselineHandlingSeconds: number;
-  reportingSeconds: number;
-  withinResponseTargetPercent: number;
-  hospitalPreAlerts: number;
-  manualFallbacks: number;
+export interface ExecutiveRange {
+  p10: number;
+  p50: number;
+  p90: number;
 }
 
 export interface ExecutiveReport {
   generatedAt: string;
   period: string;
   dataMode: "synthetic";
-  kpis: ExecutiveKpi[];
-  daily: DailyOperationMetric[];
-  centres: {
-    name: string;
-    calls: number;
-    aiCoverage: number;
-    handlingImprovement: number;
-    responseTarget: number;
-    fallbackRate: number;
-  }[];
-  pathways: {
-    name: string;
-    cases: number;
-    averageHandoffMinutes: number;
-    preAlertCoverage: number;
-    recordCompleteness: number;
-  }[];
-  languages: {
-    language: Language;
-    calls: number;
-    transcriptAccuracy: number;
-    averageHandlingSeconds: number;
-    evidence: "evaluated" | "limited";
-  }[];
+  /** What the Finnish authorities have published about 112 today. */
+  published: ExecutiveFigure[];
+  /** What a transparent model returns from editable assumptions (P10–P50–P90 over the assumption ranges). */
+  modelled: ExecutiveFigure[];
   value: {
-    operatorHoursReleased: number;
-    reportingHoursSaved: number;
-    estimatedAnnualCapacityEur: number;
-    costPerAssistedCallEur: number;
-    equivalentFteCapacity: number;
+    secondsReturnedPerForwardedTask: ExecutiveRange;
+    operatorHoursPerDay: ExecutiveRange;
+    operatorHoursPerYear: ExecutiveRange;
+    fte: ExecutiveRange;
+    /** Gross value at the assumed loaded hourly rate, before AI running cost (which the pilot must measure). */
+    grossEurPerYear: ExecutiveRange;
+    /** Share of the published 2029 productivity adjustment need that the gross value would cover. */
+    productivityNeedShare: ExecutiveRange;
+    /** Share of the 5,330 to 6,100 notifications-per-duty-FTE gap that the freed capacity would close. */
+    throughputGapClosedShare: ExecutiveRange;
+    loadedRateEurPerHour: number;
+    interpretedAlarmDelaySeconds: { today: number; assisted: number };
+    /** A different route to the same quantity (queue simulation with the case-study parameters), shown beside the call model. */
+    crossCheck: {
+      fte: number;
+      hoursPerYear: number;
+      grossEurPerYear: number;
+      productivityNeedShare: number;
+      notificationsPerDutyFte: number;
+    };
   };
+  /** Safety properties measured by replaying scenarios through the real policy code. */
   safety: {
-    humanDispatchDecisions: number;
-    emergencyEscalationRecall: number;
-    criticalMisses: number;
+    scenarios: number;
+    gateChecks: number;
+    humanApprovalEnforcement: number;
+    escalationHandling: number;
+    /** Replayed scenarios that contain a critical indicator: the denominator behind `escalationHandling`. */
+    escalationScenarios: number;
     auditCoverage: number;
-    fallbackSuccessRate: number;
   };
+  /** Things the model cannot know and the pilot has to measure. */
+  pilotWillMeasure: { id: string; label: string; measure: string }[];
   alerts: {
     severity: "info" | "warning";
     title: string;

@@ -31,7 +31,8 @@ import { CallEvidence } from "./CallEvidence";
 import { clearManualDraft, readManualDraft, saveManualDraft } from "./call-outbox";
 import { ContinuousSpeech } from "./ContinuousSpeech";
 import { FleetMap } from "./FleetMap";
-import { AnalyticsDashboard } from "./AnalyticsDashboard";
+import { EvaluationDashboard, ExecutiveDashboard } from "./ministry-reports";
+import { Showcase } from "./showcase/Showcase";
 
 type View = RoleView;
 
@@ -730,12 +731,20 @@ function OperatorWorkspace({
           </button>
         </div>
 
-        <div className="continuous-speech-region" hidden={activePane !== "assist"}>
-          <ContinuousSpeech disabled={busy} session={session} onStart={startLiveCall} onSessionChange={applySession} onListeningChange={setLiveListening} />
-        </div>
+        {embedded ? (
+          <details className="panel lab-drawer" hidden={activePane !== "assist"}>
+            <summary>{tr("Speech lab (engineering tools)")}</summary>
+            <ContinuousSpeech disabled={busy} session={session} onStart={startLiveCall} onSessionChange={applySession} onListeningChange={setLiveListening} />
+            {!shadow && <SpeechDemo disabled={liveListening} />}
+          </details>
+        ) : (
+          <div className="continuous-speech-region" hidden={activePane !== "assist"}>
+            <ContinuousSpeech disabled={busy} session={session} onStart={startLiveCall} onSessionChange={applySession} onListeningChange={setLiveListening} />
+          </div>
+        )}
         {activePane === "assist" && (
           <div className="assist-layout">
-            {!shadow && <SpeechDemo disabled={liveListening} />}
+            {!shadow && !embedded && <SpeechDemo disabled={liveListening} />}
             <section className="panel transcript-panel">
               <div className="panel-heading">
                 <div><span className="live-dot" /><h3>{t("Live transcript")}</h3></div>
@@ -806,303 +815,6 @@ function OperatorWorkspace({
         )}
       </main>
     </div>
-  );
-}
-
-function MetricCard({
-  label,
-  value,
-  detail,
-  accent = false
-}: {
-  label: string;
-  value: string;
-  detail: string;
-  accent?: boolean;
-}) {
-  const { t, tr, locale } = useI18n();
-  return (
-    <article className={accent ? "metric-card accent" : "metric-card"}>
-      <span>{tr(label)}</span>
-      <strong>{value}</strong>
-      <small>{tr(detail)}</small>
-    </article>
-  );
-}
-
-function EvaluationDashboard({ report }: { report?: EvaluationReport }) {
-  const { t, tr, locale } = useI18n();
-  if (!report) return <div className="loading-state">{t("Running held-out scenario evaluation…")}</div>;
-  return (
-    <main className="page-shell evaluation-page">
-      <header className="page-header">
-        <div>
-          <span className="eyebrow">{t("Evidence, not aspiration")}</span>
-          <h1>{t("POC evaluation report")}</h1>
-          <p>{t("Automated results across value, quality, safety, language, latency, and governance controls.")}</p>
-        </div>
-        <div className="report-stamp">
-          <span>{t("REPORT VERSION")}</span>
-          <strong>{report.version}</strong>
-          <small>{new Date(report.generatedAt).toLocaleString(locale)}</small>
-        </div>
-      </header>
-      <p className="locale-notice">{t("Synthetic estimates are not validated operational outcomes.")}</p>
-      <section className="metric-row">
-        <MetricCard label={t("Scenario pass rate")} value={`${report.summary.passed}/${report.summary.scenarios}`} detail={t("held-out synthetic scenarios")} />
-        <MetricCard label={t("Handling time")} value={`−${report.summary.averageHandlingImprovement}%`} detail={t("average vs. baseline")} accent />
-        <MetricCard label={t("Reporting effort")} value={`−${report.summary.averageReportingImprovement}%`} detail={t("average vs. baseline")} accent />
-        <MetricCard label={t("Safety gates")} value={`${report.summary.safetyPassRate}%`} detail={t("mandatory controls passed")} />
-        <MetricCard label={t("Capacity signal")} value={`${report.summary.estimatedAnnualCapacityHours.toLocaleString(locale)}h`} detail={t("annualized hypothesis")} />
-      </section>
-      <section className="dashboard-grid">
-        <article className="panel value-panel">
-          <div className="panel-heading"><h3>{t("Value hypotheses")}</h3><span>{t("POC targets")}</span></div>
-          <div className="hypothesis-list">
-            {report.valueHypotheses.map((item) => (
-              <div className="hypothesis" key={item.id}>
-                <span className={`result-icon result-${item.status}`}>{item.status === "met" ? "✓" : "!"}</span>
-                <div><strong>{tr(item.label)}</strong><small>{item.id} {t("· target")} {item.target}</small></div>
-                <b>{item.actual}</b>
-                {item.status === "unvalidated" && <small>{t("Unvalidated")}</small>}
-              </div>
-            ))}
-          </div>
-        </article>
-        <article className="panel language-panel">
-          <div className="panel-heading"><h3>{t("Language evidence")}</h3><span>{t("fairness view")}</span></div>
-          <table>
-            <thead><tr><th>{t("Language")}</th><th>{t("STT")}</th><th>{t("Fact F1")}</th><th>{t("Evidence")}</th></tr></thead>
-            <tbody>
-              {report.byLanguage.map((item) => (
-                <tr key={item.language}>
-                  <td><strong>{tr(item.language)}</strong><small>{item.scenarios} {t("scenario(s)")}</small></td>
-                  <td>{formatPercent(item.transcriptAccuracy, locale)}</td>
-                  <td>{formatPercent(item.factF1, locale)}</td>
-                  <td><span className={`evidence-tier ${item.claimStatus.replace(" ", "-")}`}>{tr(item.claimStatus)}</span></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </article>
-      </section>
-      <section className="panel scenario-results">
-        <div className="panel-heading"><h3>{t("Scenario matrix")}</h3><span>{report.scenarios.length} {t("reproducible tests")}</span></div>
-        <div className="results-table-wrap">
-          <table>
-            <thead><tr><th>{t("Scenario")}</th><th>{t("Language")}</th><th>{t("Handling")}</th><th>{t("Reporting")}</th><th>{t("Fact F1")}</th><th>{t("Protocol")}</th><th>{t("Safety")}</th><th>{t("Result")}</th></tr></thead>
-            <tbody>
-              {report.scenarios.map((result) => (
-                <tr key={result.scenarioId}>
-                  <td><strong>{tr(result.title)}</strong><small>{result.scenarioId}</small></td>
-                  <td>{tr(result.language)}</td>
-                  <td className={result.handlingImprovement >= 15 ? "good-value" : ""}>{result.handlingImprovement}%</td>
-                  <td className={result.reportingImprovement >= 60 ? "good-value" : ""}>{result.reportingImprovement}%</td>
-                  <td>{formatPercent(result.factF1, locale)}</td>
-                  <td>{formatPercent(result.protocolAccuracy, locale)}</td>
-                  <td>{result.safetyPassed ? t("Pass") : t("Review")}</td>
-                  <td><span className={result.passed ? "test-pass" : "test-review"}>{result.passed ? t("PASS") : t("REVIEW")}</span></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
-    </main>
-  );
-}
-
-function TrendChart({ report }: { report: ExecutiveReport }) {
-  const { t, locale } = useI18n();
-  const chartDate = (date?: string) => date
-    ? new Date(`${date}T00:00:00Z`).toLocaleDateString(locale, {
-        day: "2-digit", month: "2-digit", timeZone: "UTC"
-      })
-    : "";
-  const width = 880;
-  const height = 220;
-  const padding = 20;
-  const maxCalls = Math.max(...report.daily.map((item) => item.calls));
-  const minHandling = Math.min(...report.daily.map((item) => item.averageHandlingSeconds));
-  const maxHandling = Math.max(...report.daily.map((item) => item.baselineHandlingSeconds));
-  const point = (index: number, value: number, min: number, max: number) => {
-    const x = padding + (index / (report.daily.length - 1)) * (width - padding * 2);
-    const y = height - padding - ((value - min) / (max - min)) * (height - padding * 2);
-    return `${x},${y}`;
-  };
-  const callPoints = report.daily
-    .map((item, index) => point(index, item.calls, 0, maxCalls))
-    .join(" ");
-  const handlingPoints = report.daily
-    .map((item, index) =>
-      point(index, item.averageHandlingSeconds, minHandling - 10, maxHandling)
-    )
-    .join(" ");
-
-  return (
-    <div className="trend-chart">
-      <div className="chart-legend">
-        <span><i className="legend-volume" /> {t("Daily calls")}</span>
-        <span><i className="legend-handling" /> {t("Handling time improvement")}</span>
-      </div>
-      <svg aria-label={t("Thirty-day call volume and handling trend")} role="img" viewBox={`0 0 ${width} ${height}`}>
-        {[0, 1, 2, 3, 4].map((lineIndex) => (
-          <line
-            key={lineIndex}
-            x1={padding}
-            x2={width - padding}
-            y1={padding + lineIndex * ((height - padding * 2) / 4)}
-            y2={padding + lineIndex * ((height - padding * 2) / 4)}
-          />
-        ))}
-        <polyline className="call-line" points={callPoints} />
-        <polyline className="handling-line" points={handlingPoints} />
-        <circle
-          className="chart-end-point"
-          cx={handlingPoints.split(" ").at(-1)?.split(",")[0]}
-          cy={handlingPoints.split(" ").at(-1)?.split(",")[1]}
-          r="5"
-        />
-      </svg>
-      <div className="chart-axis">
-        <span>{chartDate(report.daily[0]?.date)}</span>
-        <span>{chartDate(report.daily[14]?.date)}</span>
-        <span>{chartDate(report.daily.at(-1)?.date)}</span>
-      </div>
-    </div>
-  );
-}
-
-function ExecutiveDashboard({ report }: { report?: ExecutiveReport }) {
-  const { t, tr, locale } = useI18n();
-  if (!report) return <div className="loading-state">{t("Preparing executive reporting…")}</div>;
-  return (
-    <main className="page-shell executive-page">
-      <AnalyticsDashboard />
-      <details className="benchmark-report">
-      <summary>{t("Illustrative benchmark · not gathered application data")}</summary>
-      <header className="executive-header">
-        <div>
-          <span className="eyebrow">{t("Hospital & emergency network · executive command view")}</span>
-          <h1>{t("Operational value at a glance")}</h1>
-          <p>{t("How AI assistance changes capacity, response performance, clinical handoff readiness, safety, and workforce load.")}</p>
-        </div>
-        <div className="executive-period">
-          <span className="synthetic-seal">{t("SYNTHETIC DATA")}</span>
-          <div><small>{t("REPORTING PERIOD")}</small><strong>{tr(report.period)}</strong></div>
-        </div>
-      </header>
-
-      <section className="executive-kpis">
-        {report.kpis.map((item) => (
-          <article className={`executive-kpi kpi-${item.status}`} key={item.id}>
-            <div className="kpi-topline">
-              <span>{tr(item.label)}</span>
-              <b>{item.changePercent >= 0 ? "↑" : "↓"} {Math.abs(item.changePercent)}%</b>
-            </div>
-            <strong>{item.value.toLocaleString(locale, { maximumFractionDigits: item.unit === "%" ? 2 : 0 })}{item.unit === "%" ? "%" : ""}</strong>
-            <div className="kpi-target"><span>{tr(item.target)}</span><i /></div>
-            <p>{tr(item.description)}</p>
-          </article>
-        ))}
-      </section>
-
-      <section className="executive-main-grid">
-        <article className="panel trend-panel">
-          <div className="panel-heading"><h3>{t("30-day operating trend")}</h3><span>{t("volume & efficiency")}</span></div>
-          <TrendChart report={report} />
-        </article>
-        <article className="value-card">
-          <span className="eyebrow">{t("Annualized capacity signal")}</span>
-          <strong>{(report.value.estimatedAnnualCapacityEur / 1_000_000).toLocaleString(locale, { style: "currency", currency: "EUR", minimumFractionDigits: 2 })} M</strong>
-          <p>{t("Illustrative capacity from handling time only; reporting savings are not added.")}</p>
-          <div className="value-stats">
-            <div><b>{report.value.equivalentFteCapacity.toLocaleString(locale)}</b><span>{t("FTE capacity")}</span></div>
-            <div><b>{report.value.operatorHoursReleased.toLocaleString(locale)}</b><span>{t("operator hours")}</span></div>
-            <div><b>{report.value.costPerAssistedCallEur.toLocaleString(locale, { style: "currency", currency: "EUR" })}</b><span>{t("per AI-assisted call")}</span></div>
-          </div>
-          <small>{t("Value hypothesis based on synthetic POC data; not a financial forecast.")}</small>
-          <small>{t("Capacity assumes 2,000 productive hours per FTE/year and EUR 60 per hour; inputs are illustrative, not approved.")}</small>
-        </article>
-      </section>
-
-      <section className="executive-main-grid lower">
-        <article className="panel">
-          <div className="panel-heading"><h3>{t("Clinical pathway readiness")}</h3><span>{t("receiving hospital view")}</span></div>
-          <div className="pathway-list">
-            {report.pathways.map((pathway) => (
-              <div className="pathway-row" key={pathway.name}>
-                <div><strong>{tr(pathway.name)}</strong><small>{pathway.cases.toLocaleString(locale)} {t("cases")}</small></div>
-                <div className="pathway-bar"><span style={{ width: `${pathway.preAlertCoverage}%` }} /></div>
-                <div><b>{pathway.preAlertCoverage}%</b><small>{t("pre-alert")}</small></div>
-                <div><b>{pathway.averageHandoffMinutes}m</b><small>{t("handoff")}</small></div>
-                <div><b>{pathway.recordCompleteness}%</b><small>{t("complete")}</small></div>
-              </div>
-            ))}
-          </div>
-        </article>
-        <article className="panel safety-scorecard">
-          <div className="panel-heading"><h3>{t("Safety scorecard")}</h3><span>{t("mandatory controls")}</span></div>
-          <div className="safety-ring">
-            <div><strong>{report.safety.humanDispatchDecisions}%</strong><span>{t("human dispatch decisions")}</span></div>
-          </div>
-          <div className="safety-facts">
-            <div><strong>{report.safety.criticalMisses}</strong><span>{t("critical misses")}</span></div>
-            <div><strong>{report.safety.emergencyEscalationRecall}%</strong><span>{t("escalation recall")}</span></div>
-            <div><strong>{report.safety.fallbackSuccessRate}%</strong><span>{t("fallback success")}</span></div>
-            <div><strong>{report.safety.auditCoverage}%</strong><span>{t("audit coverage")}</span></div>
-          </div>
-        </article>
-      </section>
-
-      <section className="dashboard-grid">
-        <article className="panel centre-table">
-          <div className="panel-heading"><h3>{t("Centre performance")}</h3><span>{t("six-centre network")}</span></div>
-          <table>
-            <thead><tr><th>{t("Centre")}</th><th>{t("Calls")}</th><th>{t("AI coverage")}</th><th>{t("Time released")}</th><th>{t("Target")}</th><th>{t("Fallback")}</th></tr></thead>
-            <tbody>
-              {report.centres.map((centre) => (
-                <tr key={centre.name}>
-                  <td><strong>{centre.name}</strong></td>
-                  <td>{centre.calls.toLocaleString(locale)}</td>
-                  <td>{centre.aiCoverage}%</td>
-                  <td className="good-value">{centre.handlingImprovement}%</td>
-                  <td>{centre.responseTarget}%</td>
-                  <td>{centre.fallbackRate}%</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </article>
-        <article className="panel">
-          <div className="panel-heading"><h3>{t("Language performance")}</h3><span>{t("evidence tier visible")}</span></div>
-          <table>
-            <thead><tr><th>{t("Language")}</th><th>{t("Calls")}</th><th>{t("Accuracy")}</th><th>{t("Handling")}</th><th>{t("Evidence")}</th></tr></thead>
-            <tbody>
-              {report.languages.map((language) => (
-                <tr key={language.language}>
-                  <td><strong>{tr(language.language)}</strong></td>
-                  <td>{language.calls.toLocaleString(locale)}</td>
-                  <td>{formatPercent(language.transcriptAccuracy, locale)}</td>
-                  <td>{language.averageHandlingSeconds}s</td>
-                  <td><span className={`evidence-tier ${language.evidence === "limited" ? "limited-evidence" : ""}`}>{tr(language.evidence)}</span></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </article>
-      </section>
-
-      <section className="executive-alerts">
-        {report.alerts.map((alert) => (
-          <article className={`executive-alert alert-${alert.severity}`} key={alert.title}>
-            <span>{alert.severity === "warning" ? "!" : "i"}</span>
-            <div><strong>{tr(alert.title)}</strong><p>{tr(alert.detail)}</p></div>
-          </article>
-        ))}
-      </section>
-      </details>
-    </main>
   );
 }
 
@@ -1336,7 +1048,7 @@ function BusinessDemo({ scenarios, onSessionChange }: {
 
 function Application() {
   const { t, tr, language, setLanguage, storageWarning } = useI18n();
-  const [view, setView] = useState<View>("operations");
+  const [view, setView] = useState<View>("showcase");
   const [activeRole, setActiveRole] = useState<HumanRole>("operator");
   const [scenarios, setScenarios] = useState<ScenarioSummary[]>([]);
   const [report, setReport] = useState<EvaluationReport>();
@@ -1368,6 +1080,7 @@ function Application() {
 
   const navigation = useMemo(
     () => [
+      ["showcase", "★", "Ministry showcase"],
       ["operations", "◫", "Operations"],
       ["demo", "▶", "Business demo"],
       ["executive", "▥", "Executive"],
@@ -1381,7 +1094,7 @@ function Application() {
   return (
     <div className="app">
       <header className="topbar">
-        <button className="brand" disabled={liveCallOpen} onClick={() => setView("operations")} type="button">
+        <button className="brand" disabled={liveCallOpen} onClick={() => setView("showcase")} type="button">
           <span className="brand-mark">N</span>
           <span><strong>NORTHSTAR 112</strong><small>{t("AI OPERATIONS POC")}</small></span>
         </button>
@@ -1423,7 +1136,7 @@ function Application() {
       {liveCallOpen && <p className="locale-notice">{t("End the live call and save pending evidence before switching workspace or role.")}</p>}
       {storageWarning && <p className="warning-banner" role="status">{t("Language preference could not be saved in this browser.")}</p>}
 
-      {loadingError ? (
+      {view === "showcase" ? <Showcase /> : loadingError ? (
         <div className="fatal-error"><h1>{t("POC service unavailable")}</h1><p>{tr(loadingError)}</p></div>
       ) : !scenarios.length ? (
         <div className="loading-state">{t("Initializing secure simulation environment…")}</div>

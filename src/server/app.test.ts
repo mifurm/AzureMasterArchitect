@@ -296,12 +296,30 @@ describe("simulation API", () => {
     expect(evaluation.body.summary.scenarios).toBe(14);
   });
 
-  it("serves executive sample reporting and audited fallback actions", async () => {
+  it("mounts the pull-the-plug simulation and still answers a turn when every AI hub has failed", async () => {
+    const state = await request(app).get("/api/ministry/resilience/state").expect(200);
+    expect(state.body.dependencies.length).toBeGreaterThan(0);
+    await request(app)
+      .post("/api/ministry/resilience/chaos")
+      .send({ dependency: "all", hub: "both", mode: "fail" })
+      .expect(200);
+    await request(app)
+      .post("/api/ministry/resilience/turn")
+      .send({ callId: "APP-1", centre: "vaasa", text: "Test", lang: "fi" })
+      .expect(200);
+    await request(app).post("/api/ministry/resilience/chaos").send({ reset: true }).expect(200);
+  });
+
+  it("serves the evidence-based executive view and audited fallback actions", async () => {
     const report = await request(app)
       .get("/api/reporting/executive")
       .expect(200);
     expect(report.body.dataMode).toBe("synthetic");
-    expect(report.body.daily).toHaveLength(30);
+    expect(report.body.published.length).toBeGreaterThanOrEqual(5);
+    expect(report.body.modelled.every((item: { provenance: string }) => item.provenance === "modelled")).toBe(true);
+    expect(report.body.value.fte.p10).toBeLessThan(report.body.value.fte.p90);
+    expect(report.body.safety.humanApprovalEnforcement).toBe(100);
+    expect(report.body).not.toHaveProperty("daily");
 
     const created = await request(app)
       .post("/api/sessions")
