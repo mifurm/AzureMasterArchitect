@@ -406,7 +406,7 @@ The supplied infrastructure deploys the application to Azure Container Apps with
 
 - HTTPS-only application ingress, internal to the Container Apps environment by default;
 - system-assigned managed identity;
-- liveness and readiness probes;
+- liveness and readiness probes on `GET /api/health/live` (no dependency checks, see [When the database is stopped](#when-the-database-is-stopped));
 - Log Analytics;
 - Azure Container Registry with a user-assigned managed identity authorized for image pulls before Container App provisioning;
 - an Azure AI Speech S0 account for speech recognition and neural speech synthesis;
@@ -497,6 +497,27 @@ If `deploy-web` fails with `databaseAdminPassword.minLength`, check `DATABASE_AD
 
 Select the intended environment and configure its **existing** database administrator password (at least 16 characters) through your approved secret-handling workflow, then rerun `azd deploy web`. Do not print the password, commit the local `.azure` directory, weaken the template constraint, or generate a replacement for an already-provisioned database merely to bypass validation. Changing an existing database credential requires a coordinated rotation of the database password and application connection secret.
 
+### When the database is stopped
+
+The PostgreSQL server in the demonstration subscription is **stopped every night at about 23:05 UTC (01:05 Finnish time)** by the tenant's `MCAPSGovernance-AutomationApp`; its morning attempt at about 08:37 UTC to write `require_secure_transport` and `ssl_min_protocol_version` fails with `ServerIsBusy` while the server is stopped. Azure also restarts a server that has been stopped for seven days, so it runs again briefly before the next stop. Nothing in this repository controls that automation. The Activity Log on the server shows each stop with that caller.
+
+The application is built to survive it:
+
+- the container probes call `GET /api/health/live`, which checks nothing but the process, so a stopped database neither restarts the replica nor removes it from rotation;
+- if the database is unreachable at start-up the server still starts, serves the web client, the Ministry showcase, the scenario library, the evaluation and executive reports and the pull-the-plug lab, and keeps connecting in the background (2 s, doubling to 30 s);
+- anything that saves or reads a call (`/api/sessions/**`, `/api/analytics`) answers `503` with `Retry-After` and a message that nothing was saved; no call is accepted without durable storage and nothing falls back to embedded storage;
+- `GET /api/health` is the deep check: `200` with `database.status: "ok"`, or `503` with `status: "degraded"` and `database.status: "unavailable"`;
+- when the database returns the server reconnects without a restart. A wrong password or missing database is not an outage, so start-up still fails fast.
+
+To bring saved-call features back after the nightly stop:
+
+```bash
+az postgres flexible-server start -g rg-northstart-v1 --name northstar112-db-f5gwrzjnjo6hy   # about 2 minutes
+curl https://<app-fqdn>/api/health      # status "ok" once the server has reconnected (within about 30 s)
+```
+
+Starting the server only lasts until the next 23:05 UTC. A lasting change has to come from the governance owner, for example an exemption for this synthetic demonstration, or a compliant design (Microsoft Entra-only authentication, which the tenant's audit policy asks for and this POC does not use). A scheduled morning start would respect the nightly stop but adds an automation that this repository does not provide.
+
 ## Architecture
 
 ```text
@@ -578,8 +599,10 @@ what each does and does not cover.
 `GET /api/sessions/:id/audit/verify` recomputes the session's audit hash
 chain and reports whether it still matches the stored head — a tamper
 check, not legal non-repudiation evidence. `GET /api/health` additionally
-reports each wrapped dependency's circuit-breaker state and the live-turn
-queue's current depth. `POST /api/incidents` and related endpoints track
+reports each wrapped dependency's circuit-breaker state, the live-turn
+queue's current depth and whether the database is reachable (`503` and
+`status: "degraded"` when it is not); `GET /api/health/live` is the
+dependency-free probe endpoint. `POST /api/incidents` and related endpoints track
 operational incidents (security/privacy/AI-safety/availability) with
 Cybersecurity Act 124/2025 (NIS2)-style 24-hour/72-hour/1-month milestone
 timers; this register is in-memory only and does not survive a restart.

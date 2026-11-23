@@ -14,6 +14,7 @@ import { buildExecutiveReport } from "./data/reporting.js";
 import { registerResilienceRoutes } from "./ministry/resilience/routes.js";
 import { evaluateScenarios } from "./domain/evaluation.js";
 import type { SessionStore } from "./data/session-store.js";
+import { StoreUnavailableError, isTransientStoreError } from "./data/resilient-store.js";
 import {
   SimulationError,
   addManualTranscript,
@@ -179,6 +180,16 @@ export const createApp = (sessions: SessionStore) => {
   // allow-list. See docs/resilience-scale-roadmap.md (observability/ops
   // maturity) for the remaining work to add one.
   app.use(helmet({ contentSecurityPolicy: false, crossOriginEmbedderPolicy: false }));
+  // Liveness and readiness for the platform probes. It checks no dependency on purpose: a stopped or
+  // restarting database must not get the replica restarted or pulled from rotation, because the showcase
+  // and most views work without it. GET /api/health is the deep check that reports the database.
+  app.get("/api/health/live", (_request, response) => {
+    response.set("Cache-Control", "no-store").json({
+      status: "ok",
+      service: "northstar-112-poc",
+      timestamp: new Date().toISOString()
+    });
+  });
   app.use(express.json({ limit: "256kb" }));
   app.use(
     "/api",
@@ -200,20 +211,30 @@ export const createApp = (sessions: SessionStore) => {
   });
 
   app.get("/api/health", async (_request, response) => {
-    await sessions.ping();
-    const body: HealthResponse & {
+    let databaseAvailable = true;
+    try {
+      await sessions.ping();
+    } catch (error) {
+      // A reachable-but-unknown failure stays a 500 with a log line; only a known outage degrades health.
+      if (!(error instanceof StoreUnavailableError) && !isTransientStoreError(error)) throw error;
+      databaseAvailable = false;
+    }
+    const body: Omit<HealthResponse, "status"> & {
+      status: HealthResponse["status"] | "degraded";
+      database: { status: "ok" | "unavailable" };
       dependencies: ReturnType<typeof resilience.snapshots>;
       liveTurnQueue: { inFlight: number; waiting: number };
     } = {
-      status: "ok",
+      status: databaseAvailable ? "ok" : "degraded",
       service: "northstar-112-poc",
       version: "0.1.0",
       mode: "simulation",
       timestamp: new Date().toISOString(),
+      database: { status: databaseAvailable ? "ok" : "unavailable" },
       dependencies: resilience.snapshots(),
       liveTurnQueue: { inFlight: liveTurnQueue.inFlight, waiting: liveTurnQueue.waiting }
     };
-    response.json(body);
+    response.status(databaseAvailable ? 200 : 503).json(body);
   });
 
   app.post("/api/auth/dev-token", async (request, response) => {
@@ -666,6 +687,7 @@ export const createApp = (sessions: SessionStore) => {
         return;
       }
       if (error instanceof SimulationError) {
+        if (error instanceof StoreUnavailableError) response.set("Retry-After", String(error.retryAfterSeconds));
         response.status(error.statusCode).json({ error: error.message });
         return;
       }

@@ -46,7 +46,9 @@ var speechLocation = empty(aiServicesLocation) ? location : aiServicesLocation
 var bootstrapImage = 'mcr.microsoft.com/azuredocs/containerapps-helloworld:latest'
 var isBootstrap = empty(containerImage) || containerImage == bootstrapImage
 var containerPort = isBootstrap ? 80 : 3001
-var healthPath = isBootstrap ? '/' : '/api/health'
+// Probes use the dependency-free liveness endpoint: a stopped database must not restart the replica or pull
+// it from rotation, because the showcase works without it. GET /api/health is the deep check.
+var healthPath = isBootstrap ? '/' : '/api/health/live'
 var uniqueSuffix = uniqueString(resourceGroup().id)
 var logName = '${namePrefix}-logs-${uniqueSuffix}'
 var managedEnvironmentName = '${namePrefix}-env-${uniqueSuffix}'

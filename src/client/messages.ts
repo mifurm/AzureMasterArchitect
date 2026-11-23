@@ -935,6 +935,7 @@ export const messages = {
   "Inside the agents": ["Agenttien sisällä", "Inuti agenterna"],
   "The calls that do not belong": ["Puhelut, jotka eivät kuulu 112:een", "Samtalen som inte hör hemma"],
   "eCall, text, devices and real-time text": ["eCall, tekstiviesti, laitteet ja reaaliaikateksti", "eCall, text, enheter och realtidstext"],
+  "Saved-call storage is temporarily unavailable. Nothing was saved. Try again shortly; the showcase and the views that do not save calls are not affected.": ["Tallennettujen puheluiden tallennus ei ole hetkellisesti käytettävissä. Mitään ei tallennettu. Yritä hetken kuluttua uudelleen; esittelyosio ja puheluita tallentamattomat näkymät toimivat normaalisti.", "Lagringen av sparade samtal är tillfälligt otillgänglig. Inget sparades. Försök igen om en stund; showcasen och de vyer som inte sparar samtal påverkas inte."],
   "Theme": ["Teema", "Tema"],
   "Choose a look": ["Valitse ulkoasu", "Välj utseende"],
   "Pick the colours that suit the room: a projector, a dark operations room or a printout. Your choice is remembered in this browser.": ["Valitse väriteema tilan mukaan: projektori, pimeä valvomo tai tuloste. Valinta muistetaan tässä selaimessa.", "Välj färgtema efter rummet: projektor, mörk ledningscentral eller utskrift. Valet kommer ihåg i den här webbläsaren."],

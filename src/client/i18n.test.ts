@@ -3,6 +3,7 @@ import { messages } from "./messages";
 import { translate } from "./i18n";
 import { automatedActors, humanRoles } from "./roles";
 import { scenarios } from "../server/data/scenarios";
+import { StoreUnavailableError } from "../server/data/resilient-store";
 
 describe("interface localization", () => {
   it("provides nonempty Finnish and Swedish text with matching interpolation placeholders", () => {
@@ -28,6 +29,10 @@ describe("interface localization", () => {
       ...scenarios.flatMap((scenario) => [scenario.shortTitle, scenario.title, scenario.description])
     ];
     for (const label of labels) expect(Object.hasOwn(messages, label), label).toBe(true);
+  });
+
+  it("translates the message the server sends when saved-call storage is unavailable", () => {
+    expect(Object.hasOwn(messages, new StoreUnavailableError(5).message)).toBe(true);
   });
 
   it("interpolates translated labels while retaining English as the default catalog", () => {
