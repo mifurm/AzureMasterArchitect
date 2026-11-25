@@ -80,7 +80,12 @@ group_location="$(az group show --name "$resource_group" --query location --outp
 
 identity_group="${resource_group}-cicd"
 identity_name="id-github-$(printf '%s' "${github_repo#*/}" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9\n-' '-')"
-subject="repo:${github_repo}:environment:${environment}"
+# The prefix of the OIDC token's subject is whatever the repository is configured to emit. Newer repositories use the
+# immutable form repo:<owner>@<owner id>/<repo>@<repo id> (it survives renames and cannot be claimed by a re-created
+# repository); older ones use repo:<owner>/<repo>. A credential that does not match exactly is rejected at sign-in.
+subject_prefix="$(gh api "repos/$github_repo/actions/oidc/customization/sub" --jq '.sub_claim_prefix // empty' 2>/dev/null || true)"
+subject_prefix="${subject_prefix:-repo:${github_repo}}"
+subject="${subject_prefix}:environment:${environment}"
 
 log "Repository            $github_repo (environment $environment)"
 log "Azure                 subscription $subscription_id, resource group $resource_group ($group_location)"
@@ -105,9 +110,13 @@ fi
 credential="github-${environment}"
 existing_subject="$(az identity federated-credential show --identity-name "$identity_name" --resource-group "$identity_group" \
   --name "$credential" --query subject --output tsv 2>/dev/null || true)"
-if [[ "$existing_subject" != "$subject" ]]; then
+if [[ -z "$existing_subject" ]]; then
   run az identity federated-credential create --identity-name "$identity_name" --resource-group "$identity_group" --name "$credential" \
     --issuer https://token.actions.githubusercontent.com --subject "$subject" --audiences api://AzureADTokenExchange --output none
+elif [[ "$existing_subject" != "$subject" ]]; then
+  log "Federated credential $credential trusted $existing_subject; changing it to $subject."
+  run az identity federated-credential update --identity-name "$identity_name" --resource-group "$identity_group" --name "$credential" \
+    --subject "$subject" --output none
 else
   log "Federated credential $credential already trusts $subject."
 fi

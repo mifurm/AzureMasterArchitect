@@ -73,8 +73,10 @@ It is idempotent and creates:
 
 1. a **user-assigned managed identity** `id-github-<repository>` in its own resource group `<environment resource group>-cicd`.
    The pipeline holds no rights on that group, so it can never edit the identity or its trust;
-2. a **federated credential** that trusts only the subject `repo:<owner>/<repo>:environment:production`: a workflow run in
-   this repository, on a branch the `production` environment allows (`main`);
+2. a **federated credential** that trusts only this repository's `production` environment (OpenID Connect, no secret). The
+   subject must match the token exactly, and GitHub issues the immutable form `repo:<owner>@<owner id>/<repo>@<repo id>:environment:production`
+   for newer repositories (it survives a rename and cannot be claimed by a re-created repository); the script reads the right
+   prefix from the repository's OIDC settings, and a wrong subject fails at sign-in with `AADSTS700213`;
 3. **Contributor** on the environment's resource group, and **Role Based Access Control Administrator** on it limited by a
    condition to the three role assignments `infra/main.bicep` itself creates (AcrPull, Speech User, Maps Data Reader, to
    service principals only). The pipeline cannot grant itself or anyone else Owner. The condition was tested as the identity
