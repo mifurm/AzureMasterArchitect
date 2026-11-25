@@ -1,11 +1,10 @@
-node_modules
-.npm-cache
-dist
-coverage
-.git
-.azure
-.env
-goal-runs
-scope.png
-*.log
-data
+# Allowlist: only what the Dockerfile copies reaches the build context, so documents, local azd state
+# (.azure/*/.env holds the database password), decks and workflow files can never end up in an image layer.
+*
+!package.json
+!package-lock.json
+!index.html
+!tsconfig.json
+!tsconfig.server.json
+!vite.config.ts
+!src
