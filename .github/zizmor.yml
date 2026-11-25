@@ -1,0 +1,6 @@
+# zizmor configuration (https://docs.zizmor.sh/configuration/). Every other audit runs at its default level.
+rules:
+  # actionlint (also a gate) does not accept GitHub's newer "$/path" form, and "./path" resolves to the same commit as the
+  # calling workflow, so the local reusable-workflow references stay as they are.
+  self-repository:
+    disable: true

@@ -1,0 +1,18 @@
+# PSRule for Azure options (https://azure.github.io/PSRule.Rules.Azure/). Run by scripts/ci/psrule.ps1.
+#
+# The accepted risks of the synthetic, public demonstration deployment live in .ps-rule/accepted-risks.Rule.yaml.
+# Every rule that is not listed there fails the pipeline, so a new resource or setting cannot weaken the baseline
+# unnoticed. Each risk is explained, with the production-readiness work that would remove it, in
+# docs/cicd.md ("Infrastructure risk register").
+include:
+  module:
+    - PSRule.Rules.Azure
+
+configuration:
+  AZURE_BICEP_FILE_EXPANSION: true
+  AZURE_BICEP_CHECK_TOOL: true
+  AZURE_BICEP_MINIMUM_VERSION: 0.40.0
+
+output:
+  culture:
+    - en-US

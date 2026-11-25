@@ -1,0 +1,6 @@
+# Accepted findings for `trivy config` (Dockerfile and Kubernetes manifests). Every entry needs a statement.
+misconfigurations:
+  - id: KSV-0013
+    paths:
+      - deploy/azure-local/aks/deployment.yaml
+    statement: The image tag is set when the manifests are rendered, by images.newTag in deploy/azure-local/aks/kustomization.yaml.

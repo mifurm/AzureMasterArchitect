@@ -1,0 +1,218 @@
+name: Deploy
+
+# Delivery pipeline for the Azure Container Apps environment. Every push to main runs:
+#
+#   ci + security  ->  build (image built, booted, scanned, SBOM)  ->  deploy
+#
+# deploy authenticates to Azure with OpenID Connect (no stored secret), provisions the infrastructure when infra/ changed
+# since the last successful deployment, pushes the image that was scanned, releases it as a new revision, runs the smoke
+# test against it and restores the previous image if the revision is not healthy.
+#
+# One-time setup: scripts/ci/bootstrap-azure.sh (see docs/cicd.md). Without it the pipeline still runs the gates and stops
+# with a warning instead of deploying.
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**/*.md"
+      - "**/*.pptx"
+      - "**/*.png"
+      - "docs/**"
+      - "PPT/**"
+      - "goal-runs/**"
+      - ".github/dependabot.yml"
+  workflow_dispatch:
+    inputs:
+      infrastructure:
+        description: "auto: provision when infra/ changed since the last deployment. always: provision now. never: release the image only."
+        type: choice
+        options: [auto, always, never]
+        default: auto
+
+permissions: {}
+
+# Deployments never overlap and a running one is never cancelled halfway.
+concurrency:
+  group: azure-production
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    name: CI
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
+  security:
+    name: Security
+    uses: ./.github/workflows/security.yml
+    with:
+      skip-image-scan: true
+    permissions:
+      contents: read
+
+  not-configured:
+    name: Azure deployment is not configured
+    needs: [ci, security]
+    if: ${{ vars.AZURE_CLIENT_ID == '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - run: echo "::warning title=Nothing was deployed::The gates passed, but the repository variable AZURE_CLIENT_ID is not set. Run scripts/ci/bootstrap-azure.sh once (docs/cicd.md) to enable deployment."
+
+  build:
+    name: Build and verify the image
+    needs: [ci, security]
+    if: ${{ vars.AZURE_CLIENT_ID != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      IMAGE_TAG: northstar-112-poc:${{ github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Trivy
+        run: scripts/ci/install-tools.sh trivy
+      - name: Build, boot and scan the image
+        run: scripts/ci/verify-image.sh "$IMAGE_TAG"
+      - name: Software bill of materials
+        run: trivy image --quiet --format cyclonedx --output sbom-image.cdx.json "$IMAGE_TAG"
+      - name: Export the verified image
+        run: docker save "$IMAGE_TAG" | gzip --fast > image.tar.gz
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image
+          path: image.tar.gz
+          retention-days: 1
+          compression-level: 0 # already gzipped
+          overwrite: true # a re-run of all jobs uploads the same name again
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom-image
+          path: sbom-image.cdx.json
+          retention-days: 90
+          overwrite: true
+
+  deploy:
+    name: Deploy to Azure
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment:
+      name: production
+      url: ${{ steps.release.outputs.url }}
+    permissions:
+      contents: read
+      id-token: write # OpenID Connect token that azure/login exchanges for an Azure access token (no stored secret)
+    env:
+      DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: "1"
+      IMAGE_TAG: northstar-112-poc:${{ github.sha }}
+      AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+      AZURE_ENV_NAME: ${{ vars.AZURE_ENV_NAME }}
+      AZURE_LOCATION: ${{ vars.AZURE_LOCATION }}
+      AZURE_AI_SERVICES_LOCATION: ${{ vars.AZURE_AI_SERVICES_LOCATION }}
+      PUBLIC_DEMO_INGRESS: ${{ vars.PUBLIC_DEMO_INGRESS }}
+      FABRIC_WORKSPACE_ID: ${{ vars.FABRIC_WORKSPACE_ID }}
+      FABRIC_REPORT_ID: ${{ vars.FABRIC_REPORT_ID }}
+      FABRIC_TENANT_ID: ${{ vars.FABRIC_TENANT_ID }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image
+      - name: Prepare the Azure CLI and Bicep
+        run: |
+          scripts/ci/install-tools.sh bicep
+          az config set bicep.use_binary_from_path=true
+          az extension add --name containerapp --yes --only-show-errors
+      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Decide whether the infrastructure must be provisioned
+        id: infra
+        env:
+          MODE: ${{ inputs.infrastructure || 'auto' }}
+        run: |
+          changed=true
+          reason="the environment does not exist yet"
+          app_id="$(az containerapp list --resource-group "$AZURE_RESOURCE_GROUP" --query "[?tags.\"azd-service-name\"=='web'].id | [0]" --output tsv 2>/dev/null || true)"
+          deployed="$(az resource show --ids "${app_id:-/missing}" --query 'tags."deployed-commit"' --output tsv 2>/dev/null || true)"
+          if [[ -z "$app_id" ]]; then
+            :
+          elif [[ -z "$deployed" || "$deployed" == "None" ]]; then
+            reason="no earlier deployment by this pipeline is recorded"
+          elif ! git cat-file -e "${deployed}^{commit}" 2>/dev/null; then
+            reason="the last deployed commit $deployed is unknown to this clone"
+          elif ! git diff --quiet "$deployed" "$GITHUB_SHA" -- infra/; then
+            reason="infra/ changed since $deployed"
+          else
+            changed=false
+            reason="infra/ is unchanged since the last successful deployment"
+          fi
+          case "$MODE" in
+            always) provision=true ;;
+            never) provision=false ;;
+            *) provision="$changed" ;;
+          esac
+          # A release that skipped needed infrastructure work must not move the marker, or later runs would never catch up.
+          record=true
+          if [[ "$provision" == false && "$changed" == true ]]; then record=false; fi
+          { echo "provision=$provision"; echo "record=$record"; } >> "$GITHUB_OUTPUT"
+          message="Infrastructure: **provision=$provision** (mode $MODE; $reason)"
+          if [[ "$record" == false ]]; then message="$message. The deployed-commit tag will not advance, so the next run provisions it."; fi
+          echo "$message"
+          echo "$message" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Provision the infrastructure
+        if: ${{ steps.infra.outputs.provision == 'true' }}
+        env:
+          # Optional. Without it the password is read from the Container App's own secret (docs/cicd.md).
+          DATABASE_ADMIN_PASSWORD: ${{ secrets.DATABASE_ADMIN_PASSWORD }}
+        run: scripts/ci/provision-infra.sh
+
+      - name: Push the verified image to the registry
+        id: push
+        run: |
+          gzip --decompress --stdout image.tar.gz | docker load
+          registry="$(az acr list --resource-group "$AZURE_RESOURCE_GROUP" --query '[0].loginServer' --output tsv)"
+          if [[ -z "$registry" ]]; then echo "::error::No container registry in $AZURE_RESOURCE_GROUP. Provision the infrastructure first."; exit 1; fi
+          repository="northstar-112-poc/web-${AZURE_ENV_NAME}"
+          az acr login --name "${registry%%.*}"
+          docker tag "$IMAGE_TAG" "$registry/$repository:$GITHUB_SHA"
+          docker push "$registry/$repository:$GITHUB_SHA"
+          digest="$(az acr repository show --name "${registry%%.*}" --image "$repository:$GITHUB_SHA" --query digest --output tsv)"
+          echo "image=$registry/$repository:$GITHUB_SHA@$digest" >> "$GITHUB_OUTPUT"
+
+      - name: Move a new environment off the bootstrap image
+        env:
+          SERVICE_WEB_IMAGE_NAME: ${{ steps.push.outputs.image }}
+        run: |
+          app="$(az containerapp list --resource-group "$AZURE_RESOURCE_GROUP" --query "[?tags.\"azd-service-name\"=='web'].name | [0]" --output tsv)"
+          if [[ -z "$app" ]]; then echo "::error::No Container App tagged azd-service-name=web in $AZURE_RESOURCE_GROUP. Provision the infrastructure first."; exit 1; fi
+          current="$(az containerapp show --resource-group "$AZURE_RESOURCE_GROUP" --name "$app" --query 'properties.template.containers[0].image' --output tsv)"
+          if [[ "$current" == mcr.microsoft.com/azuredocs/containerapps-helloworld* ]]; then
+            echo "The app still runs the bootstrap image; applying the template with the real image (port, probes, environment)."
+            scripts/ci/provision-infra.sh
+          fi
+
+      - name: Release, verify and roll back on failure
+        id: release
+        env:
+          IMAGE: ${{ steps.push.outputs.image }}
+        run: scripts/ci/deploy-app.sh "$IMAGE"
+
+      - name: Record the deployed commit
+        if: ${{ steps.infra.outputs.record == 'true' }}
+        run: |
+          app_id="$(az containerapp list --resource-group "$AZURE_RESOURCE_GROUP" --query "[?tags.\"azd-service-name\"=='web'].id | [0]" --output tsv)"
+          az tag update --resource-id "$app_id" --operation Merge --tags "deployed-commit=$GITHUB_SHA" --output none ||
+            echo "::warning::The deployed commit could not be recorded as a tag; the next run will provision the infrastructure again."

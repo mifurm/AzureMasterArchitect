@@ -1,0 +1,14 @@
+# Pinned, checksum-verified tooling for the pipelines (linux/amd64 release artifacts), installed by scripts/ci/install-tools.sh.
+# A tool is only ever installed if the SHA-256 below matches, so a re-tagged or replaced upstream release cannot reach a runner
+# (the March 2026 Trivy action and release compromise is the reason these are not installed through third-party actions).
+#
+# To update: bump the version and URL, take the digest from the release page (the GitHub API shows it as "digest"),
+# confirm it by hashing the download yourself, and let the Security workflow prove the new version still passes.
+#
+# name        version  sha256                                                            kind  member      url
+gitleaks      8.30.1   551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  tgz   gitleaks    https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+trivy         0.76.2   bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf  tgz   trivy       https://github.com/aquasecurity/trivy/releases/download/v0.76.2/trivy_0.76.2_Linux-64bit.tar.gz
+hadolint      2.15.1   c7187db94eeeeca956519a6af171adc31453941a1e777961f6e680f697c8c507  bin   -           https://github.com/hadolint/hadolint/releases/download/v2.15.1/hadolint-linux-x86_64
+actionlint    1.7.12   8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  tgz   actionlint  https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
+zizmor        1.33.1   3e6a301c7a820a2501915f5a9de8c0486da82bdec7965f068477538a98743d43  tgz   zizmor      https://github.com/zizmorcore/zizmor/releases/download/v1.33.1/zizmor-x86_64-unknown-linux-gnu.tar.gz
+bicep         0.49.2   0ab9de90c2493f206f8281bae74f9ee2d5ed3605548dab1adf41fef185e1f7c5  bin   -           https://github.com/Azure/bicep/releases/download/v0.49.2/bicep-linux-x64
