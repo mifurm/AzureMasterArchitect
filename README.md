@@ -261,6 +261,10 @@ npm run build
 npm start
 ```
 
+`npm run verify` runs the first three. `npm run test:integration` runs the DocumentDB integration tests against an in-memory
+MongoDB replica set (the first run downloads a MongoDB binary), and `npm run security` runs the security gates
+([CI/CD](#cicd-and-shift-left-security)).
+
 The server serves both the API and compiled web application. `HOST` defaults to
 `127.0.0.1` and `PORT` to `3001`; the container explicitly binds `0.0.0.0` inside
 its network namespace.
@@ -518,6 +522,29 @@ curl https://<app-fqdn>/api/health      # status "ok" once the server has reconn
 
 Starting the server only lasts until the next 23:05 UTC. A lasting change has to come from the governance owner, for example an exemption for this synthetic demonstration, or a compliant design (Microsoft Entra-only authentication, which the tenant's audit policy asks for and this POC does not use). A scheduled morning start would respect the nightly stop but adds an automation that this repository does not provide.
 
+## CI/CD and shift-left security
+
+GitHub Actions gates every pull request and every push to `main`, and deploys `main` to Azure Container Apps. See
+[docs/cicd.md](./docs/cicd.md) for the design, the one-time Azure setup and the operating notes.
+
+| Workflow | What it does |
+|---|---|
+| **CI** | Types, unit tests and build on Node 22 and 24, the DocumentDB integration tests, Bicep lint. |
+| **Security** | gitleaks over the full history, Semgrep, `npm audit` and Trivy, hadolint, PSRule for Azure over the Bicep, actionlint and zizmor over the pipelines, and an image build that must boot, pass the smoke test and scan clean. Also runs weekly. |
+| **Deploy** | After the gates: verifies the image, provisions the infrastructure when `infra/` changed, pushes the scanned image, releases it as a new revision, smoke-tests it and rolls back if it is unhealthy. Signs in to Azure with OpenID Connect; no secret is stored. |
+| **Infrastructure** | On demand: show the plan, or apply without releasing an image. |
+
+Run the same gates locally before pushing:
+
+```bash
+npm run hooks:install   # pre-commit: gitleaks on staged changes, shellcheck, actionlint, hadolint
+npm run security        # secrets, dependencies, SAST, infrastructure, pipelines (tools: docs/cicd.md)
+npm run verify:image    # build the image, boot it, smoke-test it and scan it (needs Docker)
+```
+
+Once the pipeline owns the environment, deploy through it rather than `azd deploy`: azd builds whatever is in your working tree
+without the gates, and `azd provision` re-applies the template with the image name it remembers, which rolls the app back to it.
+
 ## Architecture
 
 ```text
@@ -572,8 +599,10 @@ src/server/ministry/   Evidence ledger and the pull-the-plug resilience simulati
 src/server/            Express API and production host
 src/shared/            Shared domain contracts
 src/shared/ministry/   Pure logic and tests for the showcase labs; core/baseline.ts holds the cited published figures
-infra/                 Azure Container Apps infrastructure
-docs/                  Assurance and handover evidence
+infra/                 Azure Container Apps infrastructure (main.bicep, env.bicepparam for pipelines, bicepconfig.json)
+.github/               Workflows (CI, Security, Deploy, Infrastructure) and Dependabot
+scripts/ci/            Pipeline scripts: tool installer, smoke test, provision, release, Azure bootstrap, image verification
+docs/                  Assurance and handover evidence; cicd.md describes the pipelines
 ```
 
 ## Resilience, scale, and security hardening
