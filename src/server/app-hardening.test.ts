@@ -119,7 +119,7 @@ describe("API hardening: security headers, rate limiting, auth, and incidents", 
     expect(typeof response.body.token).toBe("string");
   });
 
-  it("answers a malformed body, a bad path encoding and text the database cannot store with a 400, not a server error", async () => {
+  it("answers a malformed body, a bad path encoding and text the database cannot store (in the body, the path or the query) with a 400, not a server error", async () => {
     const app = createApp(store);
     const created = await request(app).post("/api/sessions").send({ scenarioId: "fi-chest-pain", mode: "live", syntheticOnly: true }).expect(201);
     const live = `/api/sessions/${created.body.id}/transcript/live`;
@@ -132,6 +132,12 @@ describe("API hardening: security headers, rate limiting, auth, and incidents", 
       const response = await request(app).post(live).send(turn(original)).expect(400);
       expect(response.body.error).toBe("Invalid request.");
     }
+    // The same NUL in an id that is bound as a database parameter, or in a query value, must not be a server error either.
+    for (const [method, path] of [["get", "/api/sessions/%00"], ["get", "/api/sessions/abc%00def"], ["get", `/api/sessions/%00/audit/verify`], ["delete", "/api/sessions/%00"], ["get", "/api/sessions?limit=1%00"]] as const) {
+      const response = await request(app)[method](path).expect(400);
+      expect(response.body.error, path).toBe("Invalid request.");
+    }
+    await request(app).get(`/api/sessions/${created.body.id}`).expect(200);
     await request(app).post(live).send(turn("chest pain \u{1F691}")).expect(200);
     expect(error).not.toHaveBeenCalled();
   });

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { extractEntities } from "../truth/extract.js";
-import { digitsOf } from "../truth/normalise.js";
+import { digitsOf, normaliseAge, normalisePhone } from "../truth/normalise.js";
 import { incidentClasses, type CorpusLang, type ExtractedEntity } from "../truth/types.js";
 import { guardCallerText, guardKindLabels, type GuardFindingKind } from "./guard.js";
 
@@ -16,7 +16,8 @@ import { guardCallerText, guardKindLabels, type GuardFindingKind } from "./guard
  *   - the answer must be JSON that passes a strict zod schema (unknown keys are rejected);
  *   - any string in the answer that reads as an instruction (the guard's patterns) drops the whole answer;
  *   - every entity must quote words that really occur in the caller's text (no invented facts), and its value must
- *     follow from those words (no sentence of the model's own can ride along in a field nobody checks);
+ *     follow from those words: the same number for a phone number or age, the caller's own words for the rest (no
+ *     sentence, markup or invisible text of the model's own can ride along in a field nobody checks);
  *   - on any failure the deterministic extractor runs instead, and the log says why.
  */
 
@@ -108,18 +109,23 @@ const locate = (text: string, span: string): { start: number; end: number } | nu
 
 const wordsOf = (text: string): string[] => text.normalize("NFKC").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 
+/** Controls, zero-width and bidirectional marks, private-use and unassigned code points: nothing a re-spelled value needs. */
+const INVISIBLE = /[\p{Cc}\p{Cf}\p{Co}\p{Cn}]/u;
+
 /**
  * The model's `value` is a convenience and the span is the evidence, but an operator reads the value. It is therefore
- * only trusted when it re-spells the caller's own words (a phone number or age as digits, an incident as a known class);
- * otherwise a sentence the model wrote itself, an instruction or markup could ride along in a field nobody checks.
+ * only trusted when it re-spells the caller's own words: a phone number or an age must be the SAME number once both are
+ * normalised (an extra or changed digit is a different fact), other values must be made of words the caller said (an
+ * incident may also be one of the known classes) and contain at least one. Otherwise a sentence the model wrote itself,
+ * an instruction, markup or invisible text could ride along in a field nobody checks.
  */
 const valueFollowsSpan = (kind: ExtractedEntity["kind"], value: string, span: string): boolean => {
+  if (INVISIBLE.test(value)) return false;
+  if (kind === "phone") return digitsOf(span).length > 0 && normalisePhone(value) === normalisePhone(span);
+  if (kind === "age") return digitsOf(span).length > 0 && normaliseAge(value) === normaliseAge(span);
   const spoken = new Set(wordsOf(span));
-  if (wordsOf(value).every((word) => spoken.has(word))) return true;
-  if (kind === "phone" || kind === "age") {
-    const heard = digitsOf(span).replace(/^0+/, "");
-    return /^[+\d\s-]+$/.test(value) && heard.length > 0 && digitsOf(value).endsWith(heard);
-  }
+  const words = wordsOf(value);
+  if (words.length > 0 && words.every((word) => spoken.has(word))) return true;
   return kind === "incident" && (incidentClasses as readonly string[]).includes(value);
 };
 

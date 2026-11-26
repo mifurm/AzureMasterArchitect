@@ -132,14 +132,23 @@ const fallbackActionSchema = z.object({
   action: z.enum(["request-repeat", "interpreter", "text-channel"])
 });
 
-// PostgreSQL cannot store a NUL character or an unpaired UTF-16 surrogate in the JSON snapshot of a session, so a
-// spoken turn that carries one would fail the whole write as a server error. Reject it at the boundary instead.
+// PostgreSQL cannot store a NUL character or an unpaired UTF-16 surrogate, whether it sits in the JSON snapshot of a
+// session (a spoken turn) or in a bound parameter (a session id in the path), so either one would fail the whole
+// statement as a server error. Reject it at the boundary instead.
 const UNSTORABLE_TEXT = /\u0000|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
 
 const hasUnstorableText = (value: unknown, depth = 0): boolean => {
   if (typeof value === "string") return UNSTORABLE_TEXT.test(value);
   if (depth > 12 || value === null || typeof value !== "object") return false;
   return Object.entries(value).some(([key, child]) => UNSTORABLE_TEXT.test(key) || hasUnstorableText(child, depth + 1));
+};
+
+const hasUnstorablePath = (path: string): boolean => {
+  try {
+    return UNSTORABLE_TEXT.test(decodeURIComponent(path));
+  } catch {
+    return false; // a malformed percent-encoding is answered with a 400 by the router
+  }
 };
 
 export const createApp = (sessions: SessionStore) => {
@@ -202,7 +211,7 @@ export const createApp = (sessions: SessionStore) => {
   });
   app.use(express.json({ limit: "256kb" }));
   app.use((request, response, next) => {
-    if (hasUnstorableText(request.body)) {
+    if (hasUnstorablePath(request.path) || hasUnstorableText(request.query) || hasUnstorableText(request.body)) {
       response.status(400).json({ error: "Invalid request.", details: ["Text must not contain NUL characters or unpaired surrogates."] });
       return;
     }

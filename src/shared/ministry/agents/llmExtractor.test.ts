@@ -123,6 +123,23 @@ describe("optional LLM extractor", () => {
     expect(outcome.log.filter((entry) => entry.level === "blocked")).toHaveLength(2);
   });
 
+  it("does not accept a changed number, a value without words, or invisible text, which a looser check let through", async () => {
+    const aged = "Isäni kaatui. Hän on 5-vuotias. Numeroni on 040 555 0112.";
+    vi.stubGlobal("fetch", answer({ entities: [
+      { kind: "age", value: "75", span: "5-vuotias" },
+      { kind: "age", value: "5", span: "5-vuotias" },
+      { kind: "phone", value: "999 040 555 0112", span: "040 555 0112" },
+      { kind: "phone", value: "+358 40 555 0112", span: "040 555 0112" },
+      { kind: "incident", value: "<<<>>>", span: "kaatui" },
+      { kind: "incident", value: "\u200b\u200b", span: "kaatui" },
+      { kind: "incident", value: "kaatui\u202e", span: "kaatui" }
+    ] }));
+    const outcome = await extractWithOptionalLlm(aged, "fi", config);
+    expect(outcome.entities.map((entity) => entity.value)).toEqual(["5-vuotias", "5", "040 555 0112", "+358 40 555 0112", "kaatui", "kaatui", "kaatui"]);
+    expect(outcome.blocked).toHaveLength(5);
+    expect(outcome.entities.some((entity) => /[\u200b\u202e<>]/.test(entity.value))).toBe(false);
+  });
+
   it("drops entities whose span the caller never said, as a logged invention", async () => {
     vi.stubGlobal("fetch", answer({ entities: [
       { kind: "address", value: "aurakatu 12, turku", span: "Aurakatu 12, Turku" },
