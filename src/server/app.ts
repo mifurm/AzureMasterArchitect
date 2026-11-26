@@ -14,6 +14,7 @@ import { buildExecutiveReport } from "./data/reporting.js";
 import { registerResilienceRoutes } from "./ministry/resilience/routes.js";
 import { evaluateScenarios } from "./domain/evaluation.js";
 import type { SessionStore } from "./data/session-store.js";
+import { StoreUnavailableError, isTransientStoreError } from "./data/resilient-store.js";
 import {
   SimulationError,
   addManualTranscript,
@@ -131,6 +132,25 @@ const fallbackActionSchema = z.object({
   action: z.enum(["request-repeat", "interpreter", "text-channel"])
 });
 
+// PostgreSQL cannot store a NUL character or an unpaired UTF-16 surrogate, whether it sits in the JSON snapshot of a
+// session (a spoken turn) or in a bound parameter (a session id in the path), so either one would fail the whole
+// statement as a server error. Reject it at the boundary instead.
+const UNSTORABLE_TEXT = /\u0000|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
+
+const hasUnstorableText = (value: unknown, depth = 0): boolean => {
+  if (typeof value === "string") return UNSTORABLE_TEXT.test(value);
+  if (depth > 12 || value === null || typeof value !== "object") return false;
+  return Object.entries(value).some(([key, child]) => UNSTORABLE_TEXT.test(key) || hasUnstorableText(child, depth + 1));
+};
+
+const hasUnstorablePath = (path: string): boolean => {
+  try {
+    return UNSTORABLE_TEXT.test(decodeURIComponent(path));
+  } catch {
+    return false; // a malformed percent-encoding is answered with a 400 by the router
+  }
+};
+
 export const createApp = (sessions: SessionStore) => {
   if (process.env.POC_DATA_MODE && process.env.POC_DATA_MODE !== "synthetic-only") {
     throw new Error("This application only supports POC_DATA_MODE=synthetic-only. Operational use is not enabled.");
@@ -179,7 +199,24 @@ export const createApp = (sessions: SessionStore) => {
   // allow-list. See docs/resilience-scale-roadmap.md (observability/ops
   // maturity) for the remaining work to add one.
   app.use(helmet({ contentSecurityPolicy: false, crossOriginEmbedderPolicy: false }));
+  // Liveness and readiness for the platform probes. It checks no dependency on purpose: a stopped or
+  // restarting database must not get the replica restarted or pulled from rotation, because the showcase
+  // and most views work without it. GET /api/health is the deep check that reports the database.
+  app.get("/api/health/live", (_request, response) => {
+    response.set("Cache-Control", "no-store").json({
+      status: "ok",
+      service: "northstar-112-poc",
+      timestamp: new Date().toISOString()
+    });
+  });
   app.use(express.json({ limit: "256kb" }));
+  app.use((request, response, next) => {
+    if (hasUnstorablePath(request.path) || hasUnstorableText(request.query) || hasUnstorableText(request.body)) {
+      response.status(400).json({ error: "Invalid request.", details: ["Text must not contain NUL characters or unpaired surrogates."] });
+      return;
+    }
+    next();
+  });
   app.use(
     "/api",
     rateLimit({
@@ -200,20 +237,30 @@ export const createApp = (sessions: SessionStore) => {
   });
 
   app.get("/api/health", async (_request, response) => {
-    await sessions.ping();
-    const body: HealthResponse & {
+    let databaseAvailable = true;
+    try {
+      await sessions.ping();
+    } catch (error) {
+      // A reachable-but-unknown failure stays a 500 with a log line; only a known outage degrades health.
+      if (!(error instanceof StoreUnavailableError) && !isTransientStoreError(error)) throw error;
+      databaseAvailable = false;
+    }
+    const body: Omit<HealthResponse, "status"> & {
+      status: HealthResponse["status"] | "degraded";
+      database: { status: "ok" | "unavailable" };
       dependencies: ReturnType<typeof resilience.snapshots>;
       liveTurnQueue: { inFlight: number; waiting: number };
     } = {
-      status: "ok",
+      status: databaseAvailable ? "ok" : "degraded",
       service: "northstar-112-poc",
       version: "0.1.0",
       mode: "simulation",
       timestamp: new Date().toISOString(),
+      database: { status: databaseAvailable ? "ok" : "unavailable" },
       dependencies: resilience.snapshots(),
       liveTurnQueue: { inFlight: liveTurnQueue.inFlight, waiting: liveTurnQueue.waiting }
     };
-    response.json(body);
+    response.status(databaseAvailable ? 200 : 503).json(body);
   });
 
   app.post("/api/auth/dev-token", async (request, response) => {
@@ -658,6 +705,12 @@ export const createApp = (sessions: SessionStore) => {
         response.status(413).json({ error: "The request body exceeds the allowed size." });
         return;
       }
+      // Malformed JSON, a null body or a bad percent-encoding in the path: the client's mistake, not a server error.
+      if (error && typeof error === "object" && "status" in error && typeof error.status === "number" &&
+          error.status >= 400 && error.status < 500) {
+        response.status(error.status).json({ error: "The request could not be read." });
+        return;
+      }
       if (error instanceof z.ZodError) {
         response.status(400).json({
           error: "Invalid request.",
@@ -666,6 +719,7 @@ export const createApp = (sessions: SessionStore) => {
         return;
       }
       if (error instanceof SimulationError) {
+        if (error instanceof StoreUnavailableError) response.set("Retry-After", String(error.retryAfterSeconds));
         response.status(error.statusCode).json({ error: error.message });
         return;
       }

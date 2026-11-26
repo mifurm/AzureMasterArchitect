@@ -1,5 +1,6 @@
 import { createApp } from "./app.js";
 import { createSessionStore } from "./data/session-store.js";
+import { createResilientStore } from "./data/resilient-store.js";
 import { createDocumentDbStore } from "./data/documentdb-store.js";
 import { createOfflineOutboxStore } from "./data/offline-outbox.js";
 
@@ -25,18 +26,22 @@ try {
   if (process.env.REQUIRE_EXTERNAL_DATABASE === "true" && !databaseUrl && !documentDbUri) {
     throw new Error("DATABASE_URL or DOCUMENTDB_URI is required for this deployment; embedded storage is disabled.");
   }
-  const sessions = documentDbUri
-    ? await createDocumentDbStore(documentDbUri, process.env.DOCUMENTDB_DATABASE ?? "northstar", {
+  const openStore = () => documentDbUri
+    ? createDocumentDbStore(documentDbUri, process.env.DOCUMENTDB_DATABASE ?? "northstar", {
         maxPoolSize: positiveInt("DOCUMENTDB_POOL_MAX", 1),
         minPoolSize: positiveInt("DOCUMENTDB_POOL_MIN", 0)
       })
-    : await createSessionStore({
+    : createSessionStore({
         databaseUrl,
         dataDir: process.env.SESSION_DATA_DIR ?? "./data/sessions",
         poolMax: positiveInt("DATABASE_POOL_MAX", 1),
         poolMin: positiveInt("DATABASE_POOL_MIN", 0),
         poolIdleTimeoutMillis: positiveInt("DATABASE_POOL_IDLE_TIMEOUT_MS", 1)
       });
+  // An external database can be stopped or restarting (a nightly stop, maintenance). The server then starts
+  // anyway and serves everything that does not save calls; saved-call routes answer 503 until it returns.
+  // Misconfiguration (bad credentials, missing database) is still a start-up failure.
+  const sessions = databaseUrl || documentDbUri ? await createResilientStore(openStore) : await openStore();
   const outboxDir = process.env.OFFLINE_OUTBOX_DIR?.trim();
   const outboxStore = outboxDir ? createOfflineOutboxStore(sessions, { outboxDir }) : undefined;
   const store = outboxStore ?? sessions;

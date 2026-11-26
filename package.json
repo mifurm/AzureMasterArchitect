@@ -7,9 +7,22 @@
     "dev": "node scripts/dev.mjs",
     "build": "vite build && tsc -p tsconfig.server.json",
     "start": "node dist/server/server/index.js",
-    "typecheck": "tsc --noEmit && tsc -p tsconfig.server.json --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.server.json --noEmit && tsc -p tsconfig.assurance.json --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "test:integration": "DOCUMENTDB_INTEGRATION_TESTS=memory vitest run src/server/data/documentdb-store.test.ts --hookTimeout=300000",
+    "verify": "npm run typecheck && npm test && npm run build",
+    "verify:image": "scripts/ci/verify-image.sh",
+    "ai:assurance": "tsx scripts/ai-assurance/run.ts --enforce",
+    "ai:assurance:live": "tsx scripts/ai-assurance/run.ts --tier all --enforce",
+    "ai:baseline": "tsx scripts/ai-assurance/run.ts --update-baseline",
+    "hooks:install": "git config core.hooksPath scripts/hooks",
+    "security": "npm run security:secrets && npm run security:deps && npm run security:sast && npm run security:iac && npm run security:workflows",
+    "security:secrets": "gitleaks git --no-banner --redact .",
+    "security:deps": "trivy fs --quiet --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --skip-dirs node_modules --skip-dirs dist --skip-dirs .azure --skip-dirs .npm-cache .",
+    "security:sast": "semgrep scan --metrics=off --error --severity WARNING --severity ERROR --config p/typescript --config p/nodejs --config p/react --config p/owasp-top-ten --config p/security-audit --exclude '*.test.ts' --exclude '*.test.tsx' src scripts",
+    "security:iac": "hadolint Dockerfile && trivy config --quiet --ignorefile .trivyignore.yaml --severity MEDIUM,HIGH,CRITICAL --exit-code 1 --skip-dirs node_modules --skip-dirs dist --skip-dirs .azure --skip-dirs .npm-cache . && az bicep lint --file infra/main.bicep && pwsh scripts/ci/psrule.ps1",
+    "security:workflows": "actionlint && zizmor --no-progress --format plain .github && shellcheck --external-sources --severity warning scripts/*.sh scripts/ci/*.sh scripts/hooks/*"
   },
   "engines": {
     "node": ">=20"

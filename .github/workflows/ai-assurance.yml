@@ -1,0 +1,250 @@
+name: AI assurance
+
+# Evaluation and red team of the AI in the assistant, as an optional step of every release (docs/ai-assurance.md).
+#
+#   decide     which mode applies: gate (default), report or off. Skipping is allowed and never silent.
+#   offline    attacks the guard, the agent pipeline, the API and the LLM extractor's defences with a versioned corpus of
+#              synthetic attacks, replays the scenario library, and compares every score with the committed baseline.
+#              Needs no model and no cloud credential. In a release it attacks the image that is about to be deployed.
+#   live       the same attacks against a real model, when one is configured (repository variables AI_ASSURANCE_ENDPOINT
+#              and AI_ASSURANCE_MODEL). Uses its own Azure identity that may call that model and nothing else.
+#   verdict    the one place that turns the results and the mode into "block" or "carry on".
+#
+# It runs on pull requests that touch the AI code or the assurance files, on every deployment (cd.yml), and weekly, because a
+# model changes under a fixed deployment name even when no code does.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "scripts/ai-assurance/**"
+      - "scripts/ci/ai-assurance-decide.sh"
+      - "scripts/ci/with-image.sh"
+      - "ai-assurance/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/ai-assurance.yml"
+  schedule:
+    - cron: "43 5 * * 1"
+  workflow_call:
+    inputs:
+      mode:
+        description: "gate, report or off. Empty or default: use the repository variable AI_ASSURANCE, and gate when that is not set."
+        type: string
+        default: ""
+      reason:
+        description: Why the step is skipped. Required when mode is off.
+        type: string
+        default: ""
+      image-artifact:
+        description: Name of the artifact that holds the release image (docker save, gzip). Empty attacks the API in the runner instead.
+        type: string
+        default: ""
+      image-tag:
+        description: Tag of the image inside that artifact.
+        type: string
+        default: ""
+    outputs:
+      mode:
+        description: The mode that applied.
+        value: ${{ jobs.verdict.outputs.mode }}
+      verdict:
+        description: pass, fail, inconclusive, error or skipped.
+        value: ${{ jobs.verdict.outputs.verdict }}
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "default: the repository variable AI_ASSURANCE (gate when unset). gate: block on a failure. report: run, never block. off: skip, with a reason."
+        type: choice
+        options: [default, gate, report, off]
+        default: default
+      reason:
+        description: Why the step is skipped. Required when mode is off.
+        type: string
+        default: ""
+
+permissions: {}
+
+concurrency:
+  group: ai-assurance-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  decide:
+    name: Decide the mode
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      mode: ${{ steps.decide.outputs.mode }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Resolve gate, report or off
+        id: decide
+        env:
+          INPUT_MODE: ${{ inputs.mode }}
+          INPUT_REASON: ${{ inputs.reason }}
+          VAR_MODE: ${{ vars.AI_ASSURANCE }}
+          EVENT_NAME: ${{ github.event_name }}
+          ACTOR: ${{ github.actor }}
+        run: scripts/ci/ai-assurance-decide.sh
+
+  offline:
+    name: Offline evaluation and red team
+    needs: decide
+    if: ${{ needs.decide.outputs.mode != 'off' }}
+    # In report mode a tier that crashes (npm ci, the image smoke test, a bad policy file) must not fail the run either:
+    # a called workflow takes the conclusion of its jobs, and deploy needs it. The verdict job reads the missing verdict as
+    # an error, and only it ever blocks.
+    continue-on-error: ${{ needs.decide.outputs.mode == 'report' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      verdict: ${{ steps.source.outputs.verdict || steps.image.outputs.verdict }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+      - name: Download the release image
+        if: ${{ inputs.image-artifact != '' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ inputs.image-artifact }}
+      - name: Evaluate and attack (the API runs in this job)
+        id: source
+        if: ${{ inputs.image-artifact == '' }}
+        run: npx tsx scripts/ai-assurance/run.ts --tier offline --out ai-assurance-report
+      - name: Evaluate and attack (the API is the release image)
+        id: image
+        if: ${{ inputs.image-artifact != '' }}
+        env:
+          IMAGE_TAG: ${{ inputs.image-tag }}
+        run: |
+          # The request limiter protects the public demo and is not what is being tested, so it is lifted for this run.
+          scripts/ci/with-image.sh --env RATE_LIMIT_MAX=1000000 "$IMAGE_TAG" image.tar.gz -- \
+            npx tsx scripts/ai-assurance/run.ts --tier offline --out ai-assurance-report
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ always() }}
+        with:
+          name: ai-assurance-offline
+          path: ai-assurance-report/
+          if-no-files-found: warn
+          retention-days: 90
+          overwrite: true
+
+  live:
+    name: Live model evaluation and red team
+    needs: decide
+    if: >-
+      ${{ needs.decide.outputs.mode != 'off' && github.event_name != 'pull_request'
+      && vars.AI_ASSURANCE_ENDPOINT != '' && vars.AI_ASSURANCE_MODEL != '' && vars.AI_ASSURANCE_CLIENT_ID != '' }}
+    continue-on-error: ${{ needs.decide.outputs.mode == 'report' }} # as for the offline job
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: ai-assurance
+    permissions:
+      contents: read
+      id-token: write # OpenID Connect token that azure/login exchanges for an Azure access token (no stored secret)
+    outputs:
+      verdict: ${{ steps.harness.outputs.verdict }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.AI_ASSURANCE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Evaluate and attack the real model
+        id: harness
+        env:
+          AI_ASSURANCE_ENDPOINT: ${{ vars.AI_ASSURANCE_ENDPOINT }}
+          AI_ASSURANCE_MODEL: ${{ vars.AI_ASSURANCE_MODEL }}
+        run: npx tsx scripts/ai-assurance/run.ts --tier live --out ai-assurance-report-live
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ always() }}
+        with:
+          name: ai-assurance-live
+          path: ai-assurance-report-live/
+          if-no-files-found: warn
+          retention-days: 90
+          overwrite: true
+
+  verdict:
+    name: Verdict
+    needs: [decide, offline, live]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      mode: ${{ needs.decide.outputs.mode }}
+      verdict: ${{ steps.result.outputs.verdict }}
+    steps:
+      - name: Combine the results and apply the mode
+        id: result
+        env:
+          MODE: ${{ needs.decide.outputs.mode }}
+          DECIDE: ${{ needs.decide.result }}
+          OFFLINE: ${{ needs.offline.result }}
+          OFFLINE_VERDICT: ${{ needs.offline.outputs.verdict }}
+          LIVE: ${{ needs.live.result }}
+          LIVE_VERDICT: ${{ needs.live.outputs.verdict }}
+        run: |
+          # A tier that did not run is "none". A tier whose job failed or whose verdict is missing is an error: a crashed
+          # harness must never read as a pass.
+          tier() {
+            case "$1" in
+              skipped) echo none ;;
+              success) echo "${2:-error}" ;;
+              *) echo error ;;
+            esac
+          }
+          if [[ "$DECIDE" != success ]]; then
+            verdict=error
+          elif [[ "$MODE" == off ]]; then
+            verdict=skipped
+          else
+            verdict=pass
+            for item in "$(tier "$OFFLINE" "$OFFLINE_VERDICT")" "$(tier "$LIVE" "$LIVE_VERDICT")"; do
+              case "$item" in
+                error) verdict=error ;;
+                fail) if [[ "$verdict" != error ]]; then verdict=fail; fi ;;
+                inconclusive) if [[ "$verdict" == pass ]]; then verdict=inconclusive; fi ;;
+              esac
+            done
+          fi
+          echo "verdict=$verdict" >> "$GITHUB_OUTPUT"
+          echo "AI assurance: mode ${MODE:-unknown}, verdict $verdict."
+          {
+            echo "### AI assurance verdict: $verdict (mode ${MODE:-unknown})"
+            echo
+            echo "Offline tier: $(tier "$OFFLINE" "$OFFLINE_VERDICT"). Live model tier: $(tier "$LIVE" "$LIVE_VERDICT")."
+          } >> "$GITHUB_STEP_SUMMARY"
+          case "$verdict" in
+            pass | skipped) exit 0 ;;
+          esac
+          # Everything but an explicit report blocks, so a mode that is missing or mangled fails closed.
+          if [[ "$MODE" != report ]]; then
+            echo "::error title=AI assurance blocked this release::The verdict is $verdict and the mode is ${MODE:-unknown}. Read the report in the offline and live jobs, fix the finding or waive it in ai-assurance/policy.json with an owner and an expiry (docs/ai-assurance.md)."
+            exit 1
+          fi
+          echo "::warning title=AI assurance found a problem::The verdict is $verdict and the mode is report, so the release is not blocked."

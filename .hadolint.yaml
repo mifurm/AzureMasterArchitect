@@ -1,0 +1,2 @@
+# Run by the pipeline (hadolint-linux-x86_64 from scripts/ci/tools.lock) and by `npm run security:docker`.
+failure-threshold: warning

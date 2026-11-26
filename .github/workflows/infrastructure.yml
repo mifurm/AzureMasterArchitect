@@ -1,0 +1,69 @@
+name: Infrastructure
+
+# On-demand infrastructure plan or apply for the Azure environment, independent of an application release.
+# The deployment pipeline (cd.yml) already provisions the infrastructure when infra/ changes; use this workflow to preview a
+# change (plan), to provision without releasing an image, or to apply a changed repository variable such as PUBLIC_DEMO_INGRESS.
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "plan: show what the template would change (nothing is changed). apply: provision the infrastructure."
+        type: choice
+        options: [plan, apply]
+        default: plan
+      allow-new-resources:
+        description: Accept a plan that creates top-level resources next to an existing environment (normally a naming mistake).
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: azure-production
+  cancel-in-progress: false
+
+jobs:
+  infrastructure:
+    name: Infrastructure ${{ inputs.action }}
+    if: ${{ vars.AZURE_CLIENT_ID != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: production
+    permissions:
+      contents: read
+      id-token: write # OpenID Connect token that azure/login exchanges for an Azure access token (no stored secret)
+    env:
+      DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: "1"
+      AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+      AZURE_ENV_NAME: ${{ vars.AZURE_ENV_NAME }}
+      AZURE_LOCATION: ${{ vars.AZURE_LOCATION }}
+      AZURE_AI_SERVICES_LOCATION: ${{ vars.AZURE_AI_SERVICES_LOCATION }}
+      PUBLIC_DEMO_INGRESS: ${{ vars.PUBLIC_DEMO_INGRESS }}
+      FABRIC_WORKSPACE_ID: ${{ vars.FABRIC_WORKSPACE_ID }}
+      FABRIC_REPORT_ID: ${{ vars.FABRIC_REPORT_ID }}
+      FABRIC_TENANT_ID: ${{ vars.FABRIC_TENANT_ID }}
+      # Optional. Without it the password is read from the Container App's own secret (docs/cicd.md).
+      DATABASE_ADMIN_PASSWORD: ${{ secrets.DATABASE_ADMIN_PASSWORD }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Prepare the Azure CLI and Bicep
+        run: |
+          scripts/ci/install-tools.sh bicep
+          az config set bicep.use_binary_from_path=true
+          az extension add --name containerapp --yes --only-show-errors
+      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Plan or apply
+        env:
+          ACTION: ${{ inputs.action }}
+          ALLOW_NEW: ${{ inputs.allow-new-resources }}
+        run: |
+          args=()
+          if [[ "$ACTION" == plan ]]; then args+=(--what-if); fi
+          if [[ "$ALLOW_NEW" == true ]]; then args+=(--allow-new-resources); fi
+          scripts/ci/provision-infra.sh "${args[@]}"

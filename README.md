@@ -261,6 +261,10 @@ npm run build
 npm start
 ```
 
+`npm run verify` runs the first three. `npm run test:integration` runs the DocumentDB integration tests against an in-memory
+MongoDB replica set (the first run downloads a MongoDB binary), and `npm run security` runs the security gates
+([CI/CD](#cicd-and-shift-left-security)).
+
 The server serves both the API and compiled web application. `HOST` defaults to
 `127.0.0.1` and `PORT` to `3001`; the container explicitly binds `0.0.0.0` inside
 its network namespace.
@@ -406,7 +410,7 @@ The supplied infrastructure deploys the application to Azure Container Apps with
 
 - HTTPS-only application ingress, internal to the Container Apps environment by default;
 - system-assigned managed identity;
-- liveness and readiness probes;
+- liveness and readiness probes on `GET /api/health/live` (no dependency checks, see [When the database is stopped](#when-the-database-is-stopped));
 - Log Analytics;
 - Azure Container Registry with a user-assigned managed identity authorized for image pulls before Container App provisioning;
 - an Azure AI Speech S0 account for speech recognition and neural speech synthesis;
@@ -497,6 +501,52 @@ If `deploy-web` fails with `databaseAdminPassword.minLength`, check `DATABASE_AD
 
 Select the intended environment and configure its **existing** database administrator password (at least 16 characters) through your approved secret-handling workflow, then rerun `azd deploy web`. Do not print the password, commit the local `.azure` directory, weaken the template constraint, or generate a replacement for an already-provisioned database merely to bypass validation. Changing an existing database credential requires a coordinated rotation of the database password and application connection secret.
 
+### When the database is stopped
+
+The PostgreSQL server in the demonstration subscription is **stopped every night at about 23:05 UTC (01:05 Finnish time)** by the tenant's `MCAPSGovernance-AutomationApp`; its morning attempt at about 08:37 UTC to write `require_secure_transport` and `ssl_min_protocol_version` fails with `ServerIsBusy` while the server is stopped. Azure also restarts a server that has been stopped for seven days, so it runs again briefly before the next stop. Nothing in this repository controls that automation. The Activity Log on the server shows each stop with that caller.
+
+The application is built to survive it:
+
+- the container probes call `GET /api/health/live`, which checks nothing but the process, so a stopped database neither restarts the replica nor removes it from rotation;
+- if the database is unreachable at start-up the server still starts, serves the web client, the Ministry showcase, the scenario library, the evaluation and executive reports and the pull-the-plug lab, and keeps connecting in the background (2 s, doubling to 30 s);
+- anything that saves or reads a call (`/api/sessions/**`, `/api/analytics`) answers `503` with `Retry-After` and a message that nothing was saved; no call is accepted without durable storage and nothing falls back to embedded storage;
+- `GET /api/health` is the deep check: `200` with `database.status: "ok"`, or `503` with `status: "degraded"` and `database.status: "unavailable"`;
+- when the database returns the server reconnects without a restart. A wrong password or missing database is not an outage, so start-up still fails fast.
+
+To bring saved-call features back after the nightly stop:
+
+```bash
+az postgres flexible-server start -g rg-northstart-v1 --name northstar112-db-f5gwrzjnjo6hy   # about 2 minutes
+curl https://<app-fqdn>/api/health      # status "ok" once the server has reconnected (within about 30 s)
+```
+
+Starting the server only lasts until the next 23:05 UTC. A lasting change has to come from the governance owner, for example an exemption for this synthetic demonstration, or a compliant design (Microsoft Entra-only authentication, which the tenant's audit policy asks for and this POC does not use). A scheduled morning start would respect the nightly stop but adds an automation that this repository does not provide.
+
+## CI/CD and shift-left security
+
+GitHub Actions gates every pull request and every push to `main`, and deploys `main` to Azure Container Apps. See
+[docs/cicd.md](./docs/cicd.md) for the design, the one-time Azure setup and the operating notes.
+
+| Workflow | What it does |
+|---|---|
+| **CI** | Types, unit tests and build on Node 22 and 24, the DocumentDB integration tests, Bicep lint. |
+| **Security** | gitleaks over the full history, Semgrep, `npm audit` and Trivy, hadolint, PSRule for Azure over the Bicep, actionlint and zizmor over the pipelines, and an image build that must boot, pass the smoke test and scan clean. Also runs weekly. |
+| **Deploy** | After the gates: verifies the image, runs the AI evaluation and red team against it, provisions the infrastructure when `infra/` changed, pushes the scanned image, releases it as a new revision, smoke-tests it and rolls back if it is unhealthy. Signs in to Azure with OpenID Connect; no secret is stored. |
+| **AI assurance** | Optional step of every release (`gate` by default, `report` or `off` with a recorded reason): synthetic attacks on the guard, the agent pipeline, the API (as the release image) and the LLM extractor's defences, a replay of the 1,014 scenarios, every score held to a committed baseline, and, when a model is configured, the same attacks on a real one. Also runs on pull requests that touch the AI code and weekly. See [docs/ai-assurance.md](./docs/ai-assurance.md). |
+| **Infrastructure** | On demand: show the plan, or apply without releasing an image. |
+
+Run the same gates locally before pushing:
+
+```bash
+npm run hooks:install   # pre-commit: gitleaks on staged changes, shellcheck, actionlint, hadolint
+npm run security        # secrets, dependencies, SAST, infrastructure, pipelines (tools: docs/cicd.md)
+npm run verify:image    # build the image, boot it, smoke-test it and scan it (needs Docker)
+npm run ai:assurance    # the AI evaluation and red team, offline, about 35 seconds (docs/ai-assurance.md)
+```
+
+Once the pipeline owns the environment, deploy through it rather than `azd deploy`: azd builds whatever is in your working tree
+without the gates, and `azd provision` re-applies the template with the image name it remembers, which rolls the app back to it.
+
 ## Architecture
 
 ```text
@@ -551,8 +601,10 @@ src/server/ministry/   Evidence ledger and the pull-the-plug resilience simulati
 src/server/            Express API and production host
 src/shared/            Shared domain contracts
 src/shared/ministry/   Pure logic and tests for the showcase labs; core/baseline.ts holds the cited published figures
-infra/                 Azure Container Apps infrastructure
-docs/                  Assurance and handover evidence
+infra/                 Azure Container Apps infrastructure (main.bicep, env.bicepparam for pipelines, bicepconfig.json)
+.github/               Workflows (CI, Security, Deploy, Infrastructure) and Dependabot
+scripts/ci/            Pipeline scripts: tool installer, smoke test, provision, release, Azure bootstrap, image verification
+docs/                  Assurance and handover evidence; cicd.md describes the pipelines
 ```
 
 ## Resilience, scale, and security hardening
@@ -578,8 +630,10 @@ what each does and does not cover.
 `GET /api/sessions/:id/audit/verify` recomputes the session's audit hash
 chain and reports whether it still matches the stored head — a tamper
 check, not legal non-repudiation evidence. `GET /api/health` additionally
-reports each wrapped dependency's circuit-breaker state and the live-turn
-queue's current depth. `POST /api/incidents` and related endpoints track
+reports each wrapped dependency's circuit-breaker state, the live-turn
+queue's current depth and whether the database is reachable (`503` and
+`status: "degraded"` when it is not); `GET /api/health/live` is the
+dependency-free probe endpoint. `POST /api/incidents` and related endpoints track
 operational incidents (security/privacy/AI-safety/availability) with
 Cybersecurity Act 124/2025 (NIS2)-style 24-hour/72-hour/1-month milestone
 timers; this register is in-memory only and does not survive a restart.

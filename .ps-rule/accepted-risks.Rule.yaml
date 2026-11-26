@@ -1,0 +1,99 @@
+# Accepted risks of the synthetic, public demonstration deployment (see docs/cicd.md, "Infrastructure risk register").
+# A rule that is not listed here fails the pipeline. Resource names carry a unique suffix, so groups match by prefix.
+# Findings reported against the deployment itself rather than a resource are accepted in scripts/ci/psrule.ps1.
+---
+apiVersion: github.com/microsoft/PSRule/v1
+kind: SuppressionGroup
+metadata:
+  name: Northstar.AcceptedRisk.PublicDemoIngress
+spec:
+  synopsis: The demonstration is reachable on the public ingress; identity, private networking and IP restrictions are production work.
+  rule:
+    - Azure.ContainerApp.PublicAccess
+    - Azure.ContainerApp.RestrictIngress
+  if:
+    name: '.'
+    like:
+      - northstar112-env-*
+      - northstar112-app-*
+---
+apiVersion: github.com/microsoft/PSRule/v1
+kind: SuppressionGroup
+metadata:
+  name: Northstar.AcceptedRisk.SingleZoneSingleReplica
+spec:
+  synopsis: One warm replica in a single-zone environment keeps the cost of a demonstration low.
+  rule:
+    - Azure.ContainerApp.MinReplicas
+    - Azure.ContainerApp.AvailabilityZone
+  if:
+    name: '.'
+    like:
+      - northstar112-env-*
+      - northstar112-app-*
+---
+apiVersion: github.com/microsoft/PSRule/v1
+kind: SuppressionGroup
+metadata:
+  name: Northstar.AcceptedRisk.SpeechPublicEndpoint
+spec:
+  synopsis: The browser calls Azure AI Speech with short-lived Microsoft Entra tokens (local authentication is disabled); there is no private endpoint.
+  rule:
+    - Azure.AI.PublicAccess
+    - Azure.AI.PrivateEndpoints
+  if:
+    name: '.'
+    like: northstar112speech*
+---
+apiVersion: github.com/microsoft/PSRule/v1
+kind: SuppressionGroup
+metadata:
+  name: Northstar.AcceptedRisk.BasicRegistry
+spec:
+  synopsis: The Basic registry SKU has no private link, geo-replication or export policy; pulls use a managed identity and the admin user is disabled.
+  rule:
+    - Azure.ACR.MinSku
+    - Azure.ACR.GeoReplica
+    - Azure.ACR.ExportPolicy
+  if:
+    name: '.'
+    like: northstar112acr*
+---
+apiVersion: github.com/microsoft/PSRule/v1
+kind: SuppressionGroup
+metadata:
+  name: Northstar.AcceptedRisk.DatabasePasswordAuthentication
+spec:
+  synopsis: The application connects to PostgreSQL with a password held as a Container Apps secret; Microsoft Entra authentication is production work.
+  rule:
+    - Azure.PostgreSQL.AAD
+    - Azure.PostgreSQL.AADOnly
+  if:
+    name: '.'
+    like: northstar112-db-*
+---
+apiVersion: github.com/microsoft/PSRule/v1
+kind: SuppressionGroup
+metadata:
+  name: Northstar.AcceptedRisk.DatabaseSingleZoneBurstable
+spec:
+  synopsis: A burstable single-zone server with local backups and the default maintenance window is enough for synthetic data.
+  rule:
+    - Azure.PostgreSQL.GeoRedundantBackup
+    - Azure.PostgreSQL.ZoneRedundantHA
+    - Azure.PostgreSQL.MaintenanceWindow
+  if:
+    name: '.'
+    like: northstar112-db-*
+---
+apiVersion: github.com/microsoft/PSRule/v1
+kind: SuppressionGroup
+metadata:
+  name: Northstar.AcceptedRisk.LogWorkspaceReplication
+spec:
+  synopsis: Workspace replication across regions is not needed for a demonstration.
+  rule:
+    - Azure.Log.Replication
+  if:
+    name: '.'
+    like: northstar112-logs-*

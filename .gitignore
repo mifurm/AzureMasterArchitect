@@ -6,3 +6,5 @@ coverage/
 .DS_Store
 *.log
 /data/
+/ai-assurance-report/
+/ai-assurance-report-live/

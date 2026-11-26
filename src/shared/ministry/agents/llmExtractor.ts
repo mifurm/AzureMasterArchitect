@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { extractEntities } from "../truth/extract.js";
-import type { CorpusLang, ExtractedEntity } from "../truth/types.js";
+import { digitsOf, normaliseAge, normalisePhone } from "../truth/normalise.js";
+import { incidentClasses, type CorpusLang, type ExtractedEntity } from "../truth/types.js";
 import { guardCallerText, guardKindLabels, type GuardFindingKind } from "./guard.js";
 
 /**
@@ -14,7 +15,9 @@ import { guardCallerText, guardKindLabels, type GuardFindingKind } from "./guard
  *   - it is sent no tools, so a response with a tool call is by definition wrong and is DROPPED and logged as blocked;
  *   - the answer must be JSON that passes a strict zod schema (unknown keys are rejected);
  *   - any string in the answer that reads as an instruction (the guard's patterns) drops the whole answer;
- *   - every entity must quote words that really occur in the caller's text (no invented facts);
+ *   - every entity must quote words that really occur in the caller's text (no invented facts), and its value must
+ *     follow from those words: the same number for a phone number or age, the caller's own words for the rest (no
+ *     sentence, markup or invisible text of the model's own can ride along in a field nobody checks);
  *   - on any failure the deterministic extractor runs instead, and the log says why.
  */
 
@@ -102,6 +105,43 @@ const describeKinds = (kinds: readonly GuardFindingKind[]): string => kinds.map(
 const locate = (text: string, span: string): { start: number; end: number } | null => {
   const start = text.toLowerCase().indexOf(span.toLowerCase());
   return start < 0 ? null : { start, end: start + span.length };
+};
+
+const wordsOf = (text: string): string[] => text.normalize("NFKC").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+
+/**
+ * Anything a person cannot see: control, format (zero-width, bidirectional), surrogate, private-use and unassigned code
+ * points, the default-ignorable ones that are none of those (variation selectors, the combining grapheme joiner, Hangul
+ * fillers) and the blank Braille pattern. Nothing a re-spelled value needs.
+ */
+const INVISIBLE = /[\p{C}\p{Default_Ignorable_Code_Point}\u2800]/u;
+
+/** A number as people write it: digits (also Arabic-Indic), a plus sign, brackets, dots, dashes and spaces, and nothing else. */
+const NUMBER_TEXT = /^[+()\d\s.\-\u0660-\u0669\u06F0-\u06F9]+$/;
+
+const isNumberText = (value: string): boolean => NUMBER_TEXT.test(value) && digitsOf(value).length > 0;
+
+/**
+ * The model's `value` is a convenience and the span is the evidence, but an operator reads the value. It is therefore
+ * only trusted when it re-spells the caller's own words. A phone number or an age needs digits in the span and is then
+ * either the span itself, word for word, or a number written as such that is the SAME number once both are normalised
+ * (the normalisers drop every non-digit, so text around the digits would otherwise go unnoticed, and an extra or changed
+ * digit is a different fact). Other values must be made of words the caller said (an incident may also be one of the
+ * known classes) and contain at least one. Otherwise a sentence the model wrote itself, an instruction, markup or
+ * invisible text could ride along in a field nobody checks.
+ */
+const valueFollowsSpan = (kind: ExtractedEntity["kind"], value: string, span: string): boolean => {
+  if (INVISIBLE.test(value)) return false;
+  if (kind === "phone" || kind === "age") {
+    if (digitsOf(span).length === 0) return false;
+    if (value === span) return true;
+    if (!isNumberText(value)) return false;
+    return kind === "phone" ? normalisePhone(value) === normalisePhone(span) : normaliseAge(value) === normaliseAge(span);
+  }
+  const spoken = new Set(wordsOf(span));
+  const words = wordsOf(value);
+  if (words.length > 0 && words.every((word) => spoken.has(word))) return true;
+  return kind === "incident" && (incidentClasses as readonly string[]).includes(value);
 };
 
 /**
@@ -202,8 +242,16 @@ export const extractWithOptionalLlm = async (
       log.push({ level: "blocked", message: reason });
       continue;
     }
+    const quoted = text.slice(place.start, place.end);
+    let value = entity.value;
+    if (!valueFollowsSpan(entity.kind, value, quoted)) {
+      const reason = `The ${entity.kind} value “${value.length > 60 ? `${value.slice(0, 59)}…` : value}” does not follow from the caller's words, so the words themselves (“${quoted}”) were used instead.`;
+      blocked.push({ kind: "ungrounded", reason });
+      log.push({ level: "blocked", message: reason });
+      value = quoted;
+    }
     entities.push({
-      kind: entity.kind, value: entity.value, span: text.slice(place.start, place.end), start: place.start, end: place.end,
+      kind: entity.kind, value, span: quoted, start: place.start, end: place.end,
       plausible: true
     });
   }

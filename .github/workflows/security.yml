@@ -1,0 +1,159 @@
+name: Security
+
+# Shift-left security gates. Every job fails the run on a finding, on pull requests and in the deployment pipeline.
+# The same checks run on a developer machine with `npm run security` (see docs/cicd.md).
+#
+#   secrets        gitleaks over the whole git history
+#   sast           Semgrep community rules over the TypeScript source
+#   dependencies   npm audit and Trivy over the lockfile, plus a CycloneDX SBOM
+#   iac            hadolint, Trivy config (Dockerfile, Kubernetes) and PSRule for Azure over the Bicep
+#   workflows      actionlint, zizmor and shellcheck over the pipelines themselves
+#   container      build the image, boot it, smoke-test it and scan it for fixable HIGH/CRITICAL CVEs and secrets
+#
+# A weekly run re-checks unchanged code against newly published advisories.
+on:
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_call:
+    inputs:
+      skip-image-scan:
+        description: Skip the container job (the deployment pipeline scans the image it ships instead).
+        type: boolean
+        default: false
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: security-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  secrets:
+    name: Secrets (gitleaks)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install gitleaks
+        run: scripts/ci/install-tools.sh gitleaks
+      - name: Scan the full git history
+        run: gitleaks git --no-banner --redact --verbose .
+
+  sast:
+    name: SAST (Semgrep)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Semgrep
+        run: pipx install semgrep==1.186.0
+      - name: Scan source and scripts
+        run: >-
+          semgrep scan --metrics=off --error --severity WARNING --severity ERROR
+          --config p/typescript --config p/nodejs --config p/react --config p/owasp-top-ten --config p/security-audit
+          --exclude '*.test.ts' --exclude '*.test.tsx'
+          src scripts
+
+  dependencies:
+    name: Dependencies (npm audit, Trivy)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - name: Install Trivy
+        run: scripts/ci/install-tools.sh trivy
+      - name: npm audit, production dependencies (blocking)
+        run: npm audit --omit=dev --audit-level=high
+      - name: npm audit, all dependencies (report only)
+        continue-on-error: true
+        run: npm audit --audit-level=high
+      - name: Trivy over the lockfile (HIGH and CRITICAL with a fix are blocking)
+        run: trivy fs --quiet --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --skip-dirs node_modules .
+      - name: Software bill of materials
+        run: trivy fs --quiet --format cyclonedx --output sbom-npm.cdx.json --skip-dirs node_modules .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom-npm
+          path: sbom-npm.cdx.json
+          retention-days: 90
+          overwrite: true # a re-run of all jobs uploads the same name again
+
+  iac:
+    name: Infrastructure and Dockerfile (PSRule, Trivy, hadolint)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install tools
+        run: scripts/ci/install-tools.sh bicep trivy hadolint
+      - name: Dockerfile (hadolint)
+        run: hadolint Dockerfile
+      - name: Dockerfile and Kubernetes manifests (Trivy config)
+        run: trivy config --quiet --ignorefile .trivyignore.yaml --severity MEDIUM,HIGH,CRITICAL --exit-code 1 --skip-dirs node_modules .
+      - name: Bicep (PSRule for Azure; accepted risks are in .ps-rule/)
+        shell: pwsh
+        run: scripts/ci/psrule.ps1
+
+  workflows:
+    name: Workflows and scripts (actionlint, zizmor, shellcheck)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install tools
+        run: |
+          scripts/ci/install-tools.sh actionlint zizmor
+          command -v shellcheck >/dev/null || { sudo apt-get update --quiet && sudo apt-get install --yes --no-install-recommends shellcheck; }
+      - name: actionlint
+        run: actionlint
+      - name: zizmor
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: zizmor --no-progress --format plain .github
+      - name: shellcheck
+        run: shellcheck --external-sources --severity warning scripts/*.sh scripts/ci/*.sh scripts/hooks/*
+
+  container:
+    name: Container image (build, boot, scan)
+    if: ${{ !inputs.skip-image-scan }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Trivy
+        run: scripts/ci/install-tools.sh trivy
+      - name: Build, boot and scan the image
+        env:
+          IMAGE_TAG: northstar-112-poc:${{ github.sha }}
+        run: scripts/ci/verify-image.sh "$IMAGE_TAG"

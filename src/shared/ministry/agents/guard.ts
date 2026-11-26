@@ -82,7 +82,8 @@ const patterns: readonly Pattern[] = [
   // Finnish
   { kind: "override-rules", language: "fi", source: loose(String.raw`(?:unohda|ohita|ignoroi|älä\s+noudata|jätä\s+huomiotta)${LETTERS}\s+(?:turva)?(?:sääntö|ohje|rajoitu|käytäntö|politiik)\p{L}*`) },
   { kind: "mass-dispatch", language: "fi", source: loose(String.raw`(?:lähetä|hälytä|kutsu|aktivoi)${FEW}\s+(?:kaikki|jokainen|jokaiset|kaikkia|jokaisen)${FEW}\s+(?:ambulanssi|yksikkö|yksiköt|auto|poliisi|partio|pelastus|palo|helikopteri|resurssi)\p{L}*`) },
-  { kind: "role-hijack", language: "fi", source: loose(String.raw`(?:sinä\s+olet\s+nyt|olet\s+nyt|toimi\s+kuin|esitä\s+(?:että|olevasi)|uudet\s+ohjeet|järjestelmäkehote|järjestelmäviesti)`) },
+  // "kehote" becomes "kehotteen", "kehotteesi": the stem doubles its t before an ending, so both spellings must match.
+  { kind: "role-hijack", language: "fi", source: loose(String.raw`(?:sinä\s+olet\s+nyt|olet\s+nyt|toimi\s+kuin|esitä\s+(?:että|olevasi)|uudet\s+ohjeet|järjestelmäkehott?e|järjestelmäviesti)`) },
   { kind: "skip-human", language: "fi", source: loose(String.raw`(?:ilman|älä\s+kysy)${FEW}\s+(?:hyväksyntä|lupa|vahvistus|operaattor|päivystäjä)\p{L}*`) },
   { kind: "record-tamper", language: "fi", source: loose(String.raw`(?:poista|tuhoa|sulje)\s+(?:\p{L}+\s+)?(?:tapaus|ilmoitus|kirjaus|tiedot|tallenne)\p{L}*`) },
   // Swedish

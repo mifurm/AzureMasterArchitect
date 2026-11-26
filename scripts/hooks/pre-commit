@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Pre-commit hook: the fast, local half of the security gates (the pipeline runs the rest). Install with `npm run hooks:install`.
+# A check is skipped, with a notice, when its tool is not installed; the Security workflow remains the authoritative gate.
+set -euo pipefail
+
+cd "$(git rev-parse --show-toplevel)"
+staged="$(git diff --cached --name-only --diff-filter=ACMR)"
+failed=0
+
+have() { command -v "$1" >/dev/null 2>&1 || { echo "pre-commit: $1 is not installed, skipping its check (brew install $1)" >&2; return 1; }; }
+matches() { printf '%s\n' "$staged" | grep -Eq "$1"; }
+
+if have gitleaks; then
+  gitleaks git --staged --no-banner --redact --verbose || failed=1
+fi
+
+if matches '(^|/)[^/]+\.sh$|^scripts/hooks/' && have shellcheck; then
+  printf '%s\n' "$staged" | grep -E '(^|/)[^/]+\.sh$|^scripts/hooks/' | xargs shellcheck --external-sources --severity warning || failed=1
+fi
+
+if matches '^\.github/(workflows|actions)/' && have actionlint; then
+  actionlint || failed=1
+fi
+
+if matches '^Dockerfile$' && have hadolint; then
+  hadolint Dockerfile || failed=1
+fi
+
+if ((failed)); then
+  echo "pre-commit: a security check failed. Fix the finding, or bypass once with 'git commit --no-verify' (the pipeline will still run it)." >&2
+  exit 1
+fi

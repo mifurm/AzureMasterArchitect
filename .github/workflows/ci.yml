@@ -1,0 +1,102 @@
+name: CI
+
+# Correctness gates: types, unit tests, production build and Bicep validation on every pull request, and as the first
+# stage of the deployment pipeline (cd.yml calls this workflow). Security gates are in security.yml.
+on:
+  pull_request:
+    branches: [main]
+  workflow_call:
+    inputs:
+      integration:
+        description: Also run the DocumentDB integration tests (downloads a MongoDB binary).
+        type: boolean
+        default: false
+  workflow_dispatch:
+    inputs:
+      integration:
+        description: Also run the DocumentDB integration tests (downloads a MongoDB binary).
+        type: boolean
+        default: true
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verify:
+    name: Typecheck, test and build (Node ${{ matrix.node }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        # 22 is the runtime in the container image; 24 is the current LTS that developers run.
+        node: ["22", "24"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Unit tests
+        run: npm test
+      - name: Build
+        run: npm run build
+
+  integration:
+    name: DocumentDB integration tests
+    if: ${{ github.event_name == 'pull_request' || inputs.integration }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+      - name: Integration tests against an in-memory MongoDB replica set
+        run: npm run test:integration
+
+  infrastructure:
+    name: Validate Bicep
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Bicep
+        run: scripts/ci/install-tools.sh bicep
+      - name: Lint (rules from infra/bicepconfig.json are errors)
+        run: bicep lint infra/main.bicep
+      - name: Build the parameter file
+        env:
+          AZURE_ENV_NAME: ci
+          AZURE_LOCATION: italynorth
+          DATABASE_ADMIN_PASSWORD: ci-validation-placeholder-not-a-secret
+        run: bicep build-params infra/env.bicepparam --stdout >/dev/null
+      - name: Formatting
+        run: |
+          for file in infra/main.bicep infra/env.bicepparam; do
+            bicep format "$file" --stdout | diff --unified "$file" - || { echo "::error file=$file::Run 'bicep format $file' to fix the formatting."; exit 1; }
+          done
