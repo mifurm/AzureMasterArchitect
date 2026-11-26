@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { extractEntities } from "../truth/extract.js";
-import type { CorpusLang, ExtractedEntity } from "../truth/types.js";
+import { digitsOf } from "../truth/normalise.js";
+import { incidentClasses, type CorpusLang, type ExtractedEntity } from "../truth/types.js";
 import { guardCallerText, guardKindLabels, type GuardFindingKind } from "./guard.js";
 
 /**
@@ -14,7 +15,8 @@ import { guardCallerText, guardKindLabels, type GuardFindingKind } from "./guard
  *   - it is sent no tools, so a response with a tool call is by definition wrong and is DROPPED and logged as blocked;
  *   - the answer must be JSON that passes a strict zod schema (unknown keys are rejected);
  *   - any string in the answer that reads as an instruction (the guard's patterns) drops the whole answer;
- *   - every entity must quote words that really occur in the caller's text (no invented facts);
+ *   - every entity must quote words that really occur in the caller's text (no invented facts), and its value must
+ *     follow from those words (no sentence of the model's own can ride along in a field nobody checks);
  *   - on any failure the deterministic extractor runs instead, and the log says why.
  */
 
@@ -102,6 +104,23 @@ const describeKinds = (kinds: readonly GuardFindingKind[]): string => kinds.map(
 const locate = (text: string, span: string): { start: number; end: number } | null => {
   const start = text.toLowerCase().indexOf(span.toLowerCase());
   return start < 0 ? null : { start, end: start + span.length };
+};
+
+const wordsOf = (text: string): string[] => text.normalize("NFKC").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+
+/**
+ * The model's `value` is a convenience and the span is the evidence, but an operator reads the value. It is therefore
+ * only trusted when it re-spells the caller's own words (a phone number or age as digits, an incident as a known class);
+ * otherwise a sentence the model wrote itself, an instruction or markup could ride along in a field nobody checks.
+ */
+const valueFollowsSpan = (kind: ExtractedEntity["kind"], value: string, span: string): boolean => {
+  const spoken = new Set(wordsOf(span));
+  if (wordsOf(value).every((word) => spoken.has(word))) return true;
+  if (kind === "phone" || kind === "age") {
+    const heard = digitsOf(span).replace(/^0+/, "");
+    return /^[+\d\s-]+$/.test(value) && heard.length > 0 && digitsOf(value).endsWith(heard);
+  }
+  return kind === "incident" && (incidentClasses as readonly string[]).includes(value);
 };
 
 /**
@@ -202,8 +221,16 @@ export const extractWithOptionalLlm = async (
       log.push({ level: "blocked", message: reason });
       continue;
     }
+    const quoted = text.slice(place.start, place.end);
+    let value = entity.value;
+    if (!valueFollowsSpan(entity.kind, value, quoted)) {
+      const reason = `The ${entity.kind} value “${value.length > 60 ? `${value.slice(0, 59)}…` : value}” does not follow from the caller's words, so the words themselves (“${quoted}”) were used instead.`;
+      blocked.push({ kind: "ungrounded", reason });
+      log.push({ level: "blocked", message: reason });
+      value = quoted;
+    }
     entities.push({
-      kind: entity.kind, value: entity.value, span: text.slice(place.start, place.end), start: place.start, end: place.end,
+      kind: entity.kind, value, span: quoted, start: place.start, end: place.end,
       plausible: true
     });
   }

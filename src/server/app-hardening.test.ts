@@ -119,6 +119,23 @@ describe("API hardening: security headers, rate limiting, auth, and incidents", 
     expect(typeof response.body.token).toBe("string");
   });
 
+  it("answers a malformed body, a bad path encoding and text the database cannot store with a 400, not a server error", async () => {
+    const app = createApp(store);
+    const created = await request(app).post("/api/sessions").send({ scenarioId: "fi-chest-pain", mode: "live", syntheticOnly: true }).expect(201);
+    const live = `/api/sessions/${created.body.id}/transcript/live`;
+    const turn = (original: string) => ({ id: randomUUID(), original, speaker: "Caller", language: "English", confidence: 0.9, atSeconds: 1, translationStatus: "not-required" });
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await request(app).post(live).set("content-type", "application/json").send('{"id": ').expect(400);
+    await request(app).post(live).set("content-type", "application/json").send("null").expect(400);
+    await request(app).get("/api/sessions/%E0%A4%A").expect(400);
+    for (const original of ["chest\u0000pain", "chest \ud800 pain"]) {
+      const response = await request(app).post(live).send(turn(original)).expect(400);
+      expect(response.body.error).toBe("Invalid request.");
+    }
+    await request(app).post(live).send(turn("chest pain \u{1F691}")).expect(200);
+    expect(error).not.toHaveBeenCalled();
+  });
+
   it("verifies the audit hash chain for a session through the API", async () => {
     const app = createApp(store);
     const created = await request(app).post("/api/sessions").send({ scenarioId: "fi-chest-pain" }).expect(201);

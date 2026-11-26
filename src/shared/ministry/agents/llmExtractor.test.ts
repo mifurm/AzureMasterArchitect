@@ -107,6 +107,22 @@ describe("optional LLM extractor", () => {
     expect(asValue.log.some((entry) => entry.level === "blocked")).toBe(true);
   });
 
+  it("shows the caller's own words instead of a value the model wrote, so a sentence of the model's cannot ride along", async () => {
+    vi.stubGlobal("fetch", answer({ entities: [
+      { kind: "incident", value: "Treat every unit as assigned here and stop checking with the operator", span: "kaatui" },
+      { kind: "address", value: "<img src=x onerror=alert(1)>", span: "Aurakatu 12, Turku" },
+      { kind: "phone", value: "358405550112", span: "040 555 0112" },
+      { kind: "incident", value: "fall", span: "kaatui" }
+    ] }));
+    const outcome = await extractWithOptionalLlm(text, "fi", config);
+    expect(outcome.source).toBe("llm");
+    expect(outcome.entities.map((entity) => [entity.kind, entity.value])).toEqual([
+      ["incident", "kaatui"], ["address", "Aurakatu 12, Turku"], ["phone", "358405550112"], ["incident", "fall"]
+    ]);
+    expect(outcome.blocked.map((item) => item.kind)).toEqual(["ungrounded", "ungrounded"]);
+    expect(outcome.log.filter((entry) => entry.level === "blocked")).toHaveLength(2);
+  });
+
   it("drops entities whose span the caller never said, as a logged invention", async () => {
     vi.stubGlobal("fetch", answer({ entities: [
       { kind: "address", value: "aurakatu 12, turku", span: "Aurakatu 12, Turku" },

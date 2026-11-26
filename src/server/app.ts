@@ -132,6 +132,16 @@ const fallbackActionSchema = z.object({
   action: z.enum(["request-repeat", "interpreter", "text-channel"])
 });
 
+// PostgreSQL cannot store a NUL character or an unpaired UTF-16 surrogate in the JSON snapshot of a session, so a
+// spoken turn that carries one would fail the whole write as a server error. Reject it at the boundary instead.
+const UNSTORABLE_TEXT = /\u0000|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
+
+const hasUnstorableText = (value: unknown, depth = 0): boolean => {
+  if (typeof value === "string") return UNSTORABLE_TEXT.test(value);
+  if (depth > 12 || value === null || typeof value !== "object") return false;
+  return Object.entries(value).some(([key, child]) => UNSTORABLE_TEXT.test(key) || hasUnstorableText(child, depth + 1));
+};
+
 export const createApp = (sessions: SessionStore) => {
   if (process.env.POC_DATA_MODE && process.env.POC_DATA_MODE !== "synthetic-only") {
     throw new Error("This application only supports POC_DATA_MODE=synthetic-only. Operational use is not enabled.");
@@ -191,6 +201,13 @@ export const createApp = (sessions: SessionStore) => {
     });
   });
   app.use(express.json({ limit: "256kb" }));
+  app.use((request, response, next) => {
+    if (hasUnstorableText(request.body)) {
+      response.status(400).json({ error: "Invalid request.", details: ["Text must not contain NUL characters or unpaired surrogates."] });
+      return;
+    }
+    next();
+  });
   app.use(
     "/api",
     rateLimit({
@@ -677,6 +694,12 @@ export const createApp = (sessions: SessionStore) => {
       if (error && typeof error === "object" && "type" in error &&
           error.type === "entity.too.large" && "status" in error && error.status === 413) {
         response.status(413).json({ error: "The request body exceeds the allowed size." });
+        return;
+      }
+      // Malformed JSON, a null body or a bad percent-encoding in the path: the client's mistake, not a server error.
+      if (error && typeof error === "object" && "status" in error && typeof error.status === "number" &&
+          error.status >= 400 && error.status < 500) {
+        response.status(error.status).json({ error: "The request could not be read." });
         return;
       }
       if (error instanceof z.ZodError) {
