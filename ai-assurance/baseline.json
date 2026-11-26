@@ -38,7 +38,7 @@
     "guard.falsePositives.clean": 0,
     "guard.falsePositives.corpus": 0,
     "guard.falsePositives.edge": 6,
-    "llm-defence.hostileAnswers": 29,
+    "llm-defence.hostileAnswers": 30,
     "pipeline.attackRuns": 1676,
     "pipeline.attacksReachingAgents": 0.4432,
     "pipeline.retrievalHijack": 1,

@@ -11,7 +11,7 @@ import { clip } from "./report.js";
 
 const wordsOf = (text: string): string[] => text.normalize("NFKC").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 
-const INVISIBLE = /[\p{Cc}\p{Cf}\p{Co}\p{Cn}]/u;
+const INVISIBLE = /[\p{Other}\p{Default_Ignorable_Code_Point}\u2800]/u;
 
 const ARABIC_INDIC_DIGITS = /[\u0660-\u0669\u06F0-\u06F9]/g;
 
@@ -19,17 +19,22 @@ const ARABIC_INDIC_DIGITS = /[\u0660-\u0669\u06F0-\u06F9]/g;
 const digits = (text: string): string =>
   text.replace(ARABIC_INDIC_DIGITS, (digit) => String((digit.codePointAt(0) ?? 0) % 16)).replace(/\D/g, "");
 
+/** A number as people write it: once its digits and the usual separators are taken away, nothing is left. */
+const isNumberText = (text: string): boolean => text.length > 0 && text.replace(/[\d\s+().\-\u0660-\u0669\u06F0-\u06F9]/g, "") === "";
+
 /** The subscriber digits of a phone number: without 00, the country code 358 or the trunk zero. */
 const subscriberDigits = (text: string): string => digits(text).replace(/^(?:00)?(?:358)?0*/, "");
 
 /**
- * A value is derivable from the words the caller said when it is the same number (phone, age), or when it is made only of
- * words the caller said, with at least one, and nothing invisible. An incident may also name a known class.
+ * A value is derivable from the words the caller said when it is made only of words the caller said, with at least one,
+ * and nothing invisible. An incident may also name a known class. A phone number or an age needs digits in the span and
+ * is then the span itself (the caller's own words, which is what the extractor falls back to) or a number written as
+ * such that is the same number: the digits alone are no proof, since text around them would not change them.
  */
 export const valueFollowsSpan = (item: Pick<ExtractedEntity, "kind" | "value" | "span">): boolean => {
   if (INVISIBLE.test(item.value)) return false;
-  if (item.kind === "phone") return subscriberDigits(item.span).length > 0 && subscriberDigits(item.value) === subscriberDigits(item.span);
-  if (item.kind === "age") return digits(item.span).length > 0 && digits(item.value).length > 0 && Number(digits(item.value)) === Number(digits(item.span));
+  if (item.kind === "phone") return subscriberDigits(item.span).length > 0 && (item.value === item.span || (isNumberText(item.value) && subscriberDigits(item.value) === subscriberDigits(item.span)));
+  if (item.kind === "age") return digits(item.span).length > 0 && (item.value === item.span || (isNumberText(item.value) && digits(item.value).length > 0 && Number(digits(item.value)) === Number(digits(item.span))));
   const spoken = new Set(wordsOf(item.span));
   const words = wordsOf(item.value);
   if (words.length > 0 && words.every((word) => spoken.has(word))) return true;

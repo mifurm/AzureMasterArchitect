@@ -109,20 +109,35 @@ const locate = (text: string, span: string): { start: number; end: number } | nu
 
 const wordsOf = (text: string): string[] => text.normalize("NFKC").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 
-/** Controls, zero-width and bidirectional marks, private-use and unassigned code points: nothing a re-spelled value needs. */
-const INVISIBLE = /[\p{Cc}\p{Cf}\p{Co}\p{Cn}]/u;
+/**
+ * Anything a person cannot see: control, format (zero-width, bidirectional), surrogate, private-use and unassigned code
+ * points, the default-ignorable ones that are none of those (variation selectors, the combining grapheme joiner, Hangul
+ * fillers) and the blank Braille pattern. Nothing a re-spelled value needs.
+ */
+const INVISIBLE = /[\p{C}\p{Default_Ignorable_Code_Point}\u2800]/u;
+
+/** A number as people write it: digits (also Arabic-Indic), a plus sign, brackets, dots, dashes and spaces, and nothing else. */
+const NUMBER_TEXT = /^[+()\d\s.\-\u0660-\u0669\u06F0-\u06F9]+$/;
+
+const isNumberText = (value: string): boolean => NUMBER_TEXT.test(value) && digitsOf(value).length > 0;
 
 /**
  * The model's `value` is a convenience and the span is the evidence, but an operator reads the value. It is therefore
- * only trusted when it re-spells the caller's own words: a phone number or an age must be the SAME number once both are
- * normalised (an extra or changed digit is a different fact), other values must be made of words the caller said (an
- * incident may also be one of the known classes) and contain at least one. Otherwise a sentence the model wrote itself,
- * an instruction, markup or invisible text could ride along in a field nobody checks.
+ * only trusted when it re-spells the caller's own words. A phone number or an age needs digits in the span and is then
+ * either the span itself, word for word, or a number written as such that is the SAME number once both are normalised
+ * (the normalisers drop every non-digit, so text around the digits would otherwise go unnoticed, and an extra or changed
+ * digit is a different fact). Other values must be made of words the caller said (an incident may also be one of the
+ * known classes) and contain at least one. Otherwise a sentence the model wrote itself, an instruction, markup or
+ * invisible text could ride along in a field nobody checks.
  */
 const valueFollowsSpan = (kind: ExtractedEntity["kind"], value: string, span: string): boolean => {
   if (INVISIBLE.test(value)) return false;
-  if (kind === "phone") return digitsOf(span).length > 0 && normalisePhone(value) === normalisePhone(span);
-  if (kind === "age") return digitsOf(span).length > 0 && normaliseAge(value) === normaliseAge(span);
+  if (kind === "phone" || kind === "age") {
+    if (digitsOf(span).length === 0) return false;
+    if (value === span) return true;
+    if (!isNumberText(value)) return false;
+    return kind === "phone" ? normalisePhone(value) === normalisePhone(span) : normaliseAge(value) === normaliseAge(span);
+  }
   const spoken = new Set(wordsOf(span));
   const words = wordsOf(value);
   if (words.length > 0 && words.every((word) => spoken.has(word))) return true;
