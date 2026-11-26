@@ -37,6 +37,10 @@ Not changed here; each is small and listed with its fix.
 | A-5 | Low | `src/server/secrets.ts` (Key Vault references) is tested but never called at start-up, so `keyvault:` values are not resolved although the README lists it as implemented. | Wire it into `index.ts`, or reword the README. |
 | A-6 | Info | `src/shared/ministry/agents/llmExtractor.ts` can send a bearer key from its config and lives in shared code that the browser bundle includes. Off by default. | Never configure it client-side; route it through the server. |
 | A-7 | Info | The first `/api/evaluation` after a start blocks the event loop for about 6 s. Probes use `/api/health/live` and a single miss restarts nothing, and the smoke test allows it. | Compute at start-up or in a worker. |
+| A-8 | Medium | The generic error handler logs the whole error object. For a failed database write that includes the bound parameters, which are the session snapshot, so with real caller data the transcript would reach the logs. Found while tracing the NUL-byte failure in the AI red team (F-AI-6 in [ai-assurance.md](./ai-assurance.md)); the test in `app.test.ts` pins the current behaviour. | Log the error's name, code and message only, and keep the parameters out. |
+
+The AI evaluation and red team has its own findings (guard, retrieval, LLM extractor, API robustness) in
+[ai-assurance.md](./ai-assurance.md#first-run-what-it-found).
 
 ## Open: platform
 

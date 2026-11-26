@@ -10,20 +10,21 @@ OpenID Connect, and every third-party tool it runs is pinned to a commit or a ch
 |---|---|---|
 | [CI](../.github/workflows/ci.yml) | pull requests, called by Deploy, manual | Types, unit tests and production build on Node 22 and 24; the DocumentDB integration tests (pull requests and manual runs only); Bicep lint, parameter build and formatting. |
 | [Security](../.github/workflows/security.yml) | pull requests, **weekly (Mon 04:17 UTC)**, called by Deploy, manual | The shift-left gates below. The weekly run re-checks unchanged code against newly published advisories. |
-| [Deploy](../.github/workflows/cd.yml) | push to `main` (documentation-only pushes are ignored), manual | CI and Security, then build and verify the image, then deploy to Azure. |
+| [Deploy](../.github/workflows/cd.yml) | push to `main` (documentation-only pushes are ignored), manual | CI and Security, then build and verify the image, then the AI evaluation and red team, then deploy to Azure. |
+| [AI assurance](../.github/workflows/ai-assurance.yml) | pull requests that touch the AI code, **weekly (Mon 05:43 UTC)**, called by Deploy, manual | Attacks and evaluates the AI parts of the assistant; an optional step with the modes `gate`, `report` and `off` ([ai-assurance.md](./ai-assurance.md)). In a release it attacks the image that is about to be deployed. |
 | [Infrastructure](../.github/workflows/infrastructure.yml) | manual | `plan` shows what the template would change (nothing is changed); `apply` provisions without releasing an image. |
 | [Dependabot](../.github/dependabot.yml) | weekly | Pull requests for npm packages, the base image digest and the pinned actions, with a 7-day cooldown. |
 
 ```text
 pull request ──► CI ┐
-                    ├─► reviewer merges
+                    ├─► reviewer merges        (AI assurance also runs when the AI code changed)
                  Security ┘
 
 push to main ──► CI ─┐
-                     ├─► build ──► deploy ──► infra (when infra/ changed) ──► push image ──► release ──► smoke test
-                 Security ┘   │                                                                   │
-              image built, booted,                                                  rollback to the previous image
-              scanned, SBOM                                                         if the new revision is unhealthy
+                     ├─► build ──► AI evaluation ──► deploy ──► infra (when infra/ changed) ──► push image ──► release ──► smoke test
+                 Security ┘   │     and red team        │                                                          │
+              image built, booted,  gate | report | off  └ tags the revision                          rollback to the previous image
+              scanned, SBOM         attacks that image     ai-assurance=<mode>:<verdict>            if the new revision is unhealthy
 ```
 
 ## Security gates
@@ -92,6 +93,8 @@ It is idempotent and creates:
 | `AZURE_LOCATION`, `AZURE_AI_SERVICES_LOCATION` | Regions. They must match the existing resources; a resource cannot move. |
 | `PUBLIC_DEMO_INGRESS` | `true` or `false`, **required**. It decides whether the demonstration is reachable from the internet, so an empty value is refused rather than silently making the ingress internal-only. |
 | `FABRIC_WORKSPACE_ID`, `FABRIC_REPORT_ID`, `FABRIC_TENANT_ID` | Optional Power BI settings. |
+| `AI_ASSURANCE` | Optional: `gate` (the default when unset), `report` or `off`. The standing mode of the AI evaluation and red team ([ai-assurance.md](./ai-assurance.md)). |
+| `AI_ASSURANCE_CLIENT_ID`, `AI_ASSURANCE_ENDPOINT`, `AI_ASSURANCE_MODEL` | Optional, set together by `scripts/ci/bootstrap-ai-assurance.sh`: the live-model tier, with its own identity that can call one model and nothing else. |
 
 There is no secret to configure. The database administrator password is read from the Container App's own `database-url` secret
 and is only generated when an environment is first created, so it lives in Azure alone. To rotate it, add an
@@ -106,6 +109,10 @@ To require a human approval for each deployment, add **required reviewers** to t
 1. **Gates.** CI and Security must pass. The image is then built from the `Dockerfile`, booted with embedded storage,
    smoke-tested, checked for a healthy `HEALTHCHECK` and scanned. This job holds **no Azure credentials**, so dependency code
    executed during the build can never reach them. The verified image travels to the deploy job as an artifact.
+   **AI evaluation and red team.** Next, still without Azure credentials, the AI assurance workflow loads that same image,
+   attacks its API, replays the scenario library and compares every score with the committed baseline. Its mode (`gate` by
+   default, `report`, or `off` with a reason) decides whether a failure stops the release; the deploy job `needs` it
+   ([ai-assurance.md](./ai-assurance.md)).
 2. **Infrastructure, only when needed.** `infra/` changed since the last successful deployment (recorded as the
    `deployed-commit` tag on the Container App), no deployment is recorded, or you asked for it. The script
    [provision-infra.sh](../scripts/ci/provision-infra.sh) then:
@@ -126,7 +133,8 @@ To require a human approval for each deployment, add **required reviewers** to t
    `Retry-After`; anything else fails.
 6. **Roll back.** If the revision is not healthy or the smoke test fails, the previous image is restored and verified, and
    the run still fails so the problem is seen.
-7. **Record.** The commit is stored as the `deployed-commit` tag.
+7. **Record.** The commit is stored as the `deployed-commit` tag, and the AI assurance mode and verdict as the tag
+   `ai-assurance=<mode>:<verdict>:run<id>`, so a revision says whether it was released with, without or despite the step.
 
 A brand-new environment works from nothing: the first run provisions with the bootstrap image, pushes the real image, and
 applies the template once more with it (port, probes and environment switch together), then releases. This was rehearsed
@@ -140,12 +148,14 @@ broken image (the service answered throughout).
 |---|---|
 | Deploy | Merge to `main`. |
 | Redeploy the current commit | Actions, **Deploy**, Run workflow. |
+| Release without the AI evaluation and red team (a hotfix) | Actions, **Deploy**, Run workflow, `ai_assurance: off` and a reason. The reason is recorded in the run, and the revision is tagged `ai-assurance=off:skipped`. |
+| Make the AI step report-only, or turn it off for good | `gh variable set AI_ASSURANCE --body report` (or `off`). Unset means `gate`. |
 | Release without touching infrastructure | Actions, **Deploy**, Run workflow, `infrastructure: never`. If `infra/` had changed, the `deployed-commit` tag does not advance, so the next run still provisions it. |
 | Re-run a failed run | Re-run failed jobs, or all jobs (artifacts are overwritten). The verified image is kept for **one day**; if you add required reviewers, approve within a day or re-run from the start. |
 | Preview an infrastructure change | Actions, **Infrastructure**, `plan`. |
 | Re-apply a changed repository variable (for example `PUBLIC_DEMO_INGRESS`) | Actions, **Infrastructure**, `apply`. |
 | Roll back by hand | `az containerapp update -g <rg> -n <app> --image <earlier image> --revision-suffix rb1`. Earlier images stay in the registry as `<commit>` tags. |
-| Find what runs now | `az containerapp show -g <rg> -n <app> --query "{image:properties.template.containers[0].image, commit:tags.\"deployed-commit\"}"` |
+| Find what runs now | `az containerapp show -g <rg> -n <app> --query "{image:properties.template.containers[0].image, commit:tags.\"deployed-commit\", ai:tags.\"ai-assurance\"}"` |
 
 The Deploy workflow is serialized (one deployment at a time, none cancelled halfway). If a queued run is superseded, the next
 run compares against the last recorded `deployed-commit`, so an infrastructure change is never skipped by accident.
@@ -201,3 +211,6 @@ These are the PSRule findings accepted for the synthetic demonstration, listed i
   region of a new environment, and `AZURE_AI_SERVICES_LOCATION` the Speech region.
 - **The nightly database stop** (see the README) does not affect releases. It does affect the Infrastructure workflow and
   infrastructure changes in Deploy, which start the server first and therefore take about two minutes longer at night.
+- **The AI assurance step adds about five minutes to a release** (the image is loaded and attacked after the build) and its
+  weekly run uses one more runner. It does not add a failure mode when it is set to `report` or `off`; a crashed harness in
+  `gate` mode blocks the release on purpose, because a step that cannot run must not read as a pass.

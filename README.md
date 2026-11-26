@@ -531,7 +531,8 @@ GitHub Actions gates every pull request and every push to `main`, and deploys `m
 |---|---|
 | **CI** | Types, unit tests and build on Node 22 and 24, the DocumentDB integration tests, Bicep lint. |
 | **Security** | gitleaks over the full history, Semgrep, `npm audit` and Trivy, hadolint, PSRule for Azure over the Bicep, actionlint and zizmor over the pipelines, and an image build that must boot, pass the smoke test and scan clean. Also runs weekly. |
-| **Deploy** | After the gates: verifies the image, provisions the infrastructure when `infra/` changed, pushes the scanned image, releases it as a new revision, smoke-tests it and rolls back if it is unhealthy. Signs in to Azure with OpenID Connect; no secret is stored. |
+| **Deploy** | After the gates: verifies the image, runs the AI evaluation and red team against it, provisions the infrastructure when `infra/` changed, pushes the scanned image, releases it as a new revision, smoke-tests it and rolls back if it is unhealthy. Signs in to Azure with OpenID Connect; no secret is stored. |
+| **AI assurance** | Optional step of every release (`gate` by default, `report` or `off` with a recorded reason): synthetic attacks on the guard, the agent pipeline, the API (as the release image) and the LLM extractor's defences, a replay of the 1,014 scenarios, every score held to a committed baseline, and, when a model is configured, the same attacks on a real one. Also runs on pull requests that touch the AI code and weekly. See [docs/ai-assurance.md](./docs/ai-assurance.md). |
 | **Infrastructure** | On demand: show the plan, or apply without releasing an image. |
 
 Run the same gates locally before pushing:
@@ -540,6 +541,7 @@ Run the same gates locally before pushing:
 npm run hooks:install   # pre-commit: gitleaks on staged changes, shellcheck, actionlint, hadolint
 npm run security        # secrets, dependencies, SAST, infrastructure, pipelines (tools: docs/cicd.md)
 npm run verify:image    # build the image, boot it, smoke-test it and scan it (needs Docker)
+npm run ai:assurance    # the AI evaluation and red team, offline, about 35 seconds (docs/ai-assurance.md)
 ```
 
 Once the pipeline owns the environment, deploy through it rather than `azd deploy`: azd builds whatever is in your working tree

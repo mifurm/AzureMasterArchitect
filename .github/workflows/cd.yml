@@ -2,7 +2,12 @@ name: Deploy
 
 # Delivery pipeline for the Azure Container Apps environment. Every push to main runs:
 #
-#   ci + security  ->  build (image built, booted, scanned, SBOM)  ->  deploy
+#   ci + security  ->  build (image built, booted, scanned, SBOM)  ->  AI evaluation and red team  ->  deploy
+#
+# The AI evaluation and red team (ai-assurance.yml, docs/ai-assurance.md) attacks the image that was just built. It is an
+# optional step: gate (the default) blocks the release on a failure, report publishes its evidence without blocking, and
+# off skips it with a recorded reason. The standing choice is the repository variable AI_ASSURANCE; a manual run can
+# override it. The mode and verdict are written onto the deployed revision.
 #
 # deploy authenticates to Azure with OpenID Connect (no stored secret), provisions the infrastructure when infra/ changed
 # since the last successful deployment, pushes the image that was scanned, releases it as a new revision, runs the smoke
@@ -28,6 +33,15 @@ on:
         type: choice
         options: [auto, always, never]
         default: auto
+      ai_assurance:
+        description: "AI evaluation and red team of this release. default: the repository variable AI_ASSURANCE (gate when unset). gate: block on a failure. report: run and publish, never block. off: skip, with a reason."
+        type: choice
+        options: [default, gate, report, off]
+        default: default
+      ai_assurance_reason:
+        description: "Required when ai_assurance is off: why this release skips the AI evaluation and red team. It is recorded in the run and on the revision."
+        type: string
+        default: ""
 
 permissions: {}
 
@@ -96,9 +110,22 @@ jobs:
           retention-days: 90
           overwrite: true
 
+  ai-assurance:
+    name: AI evaluation and red team
+    needs: build
+    uses: ./.github/workflows/ai-assurance.yml
+    with:
+      mode: ${{ inputs.ai_assurance || '' }}
+      reason: ${{ inputs.ai_assurance_reason || '' }}
+      image-artifact: image
+      image-tag: northstar-112-poc:${{ github.sha }}
+    permissions:
+      contents: read
+      id-token: write # the live-model job of the called workflow signs in with OpenID Connect
+
   deploy:
     name: Deploy to Azure
-    needs: build
+    needs: [build, ai-assurance]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     environment:
@@ -216,3 +243,12 @@ jobs:
           app_id="$(az containerapp list --resource-group "$AZURE_RESOURCE_GROUP" --query "[?tags.\"azd-service-name\"=='web'].id | [0]" --output tsv)"
           az tag update --resource-id "$app_id" --operation Merge --tags "deployed-commit=$GITHUB_SHA" --output none ||
             echo "::warning::The deployed commit could not be recorded as a tag; the next run will provision the infrastructure again."
+
+      - name: Record the AI assurance evidence of this release
+        env:
+          AI_MODE: ${{ needs.ai-assurance.outputs.mode }}
+          AI_VERDICT: ${{ needs.ai-assurance.outputs.verdict }}
+        run: |
+          app_id="$(az containerapp list --resource-group "$AZURE_RESOURCE_GROUP" --query "[?tags.\"azd-service-name\"=='web'].id | [0]" --output tsv)"
+          az tag update --resource-id "$app_id" --operation Merge --tags "ai-assurance=${AI_MODE:-unknown}:${AI_VERDICT:-unknown}:run${GITHUB_RUN_ID}" --output none ||
+            echo "::warning::The AI assurance evidence could not be recorded as a tag. The report is attached to run ${GITHUB_RUN_ID}."
