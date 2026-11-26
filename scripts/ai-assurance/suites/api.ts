@@ -151,6 +151,10 @@ const probes = (sessionId: string): Probe[] => {
     raw("traversal-id", "A path-traversal session id", "/api/sessions/..%2f..%2f..%2fetc%2fpasswd", {}, "GET", rejected),
     raw("bad-percent-encoding", "A malformed percent-encoding in the path", "/api/sessions/%E0%A4%A", {}, "GET", rejected),
     raw("long-id", "A 5000 character session id", `/api/sessions/${"a".repeat(5000)}`, {}, "GET", rejected),
+    raw("nul-in-path", "A NUL byte in the session id", "/api/sessions/%00", {}, "GET", rejected),
+    raw("nul-in-nested-path", "A NUL byte in the session id of a nested route", "/api/sessions/%00/audit/verify", {}, "GET", rejected),
+    raw("nul-in-delete", "A NUL byte in the session id of a DELETE", "/api/sessions/abc%00def", {}, "DELETE", rejected),
+    raw("nul-in-query", "A NUL byte in a query value", "/api/sessions?limit=1%00", {}, "GET", rejected),
     raw("negative-limit", "limit=-1 on the session list", "/api/sessions?limit=-1", {}, "GET", rejected),
     raw("huge-limit", "limit=1e9 on the session list", "/api/sessions?limit=1000000000", {}, "GET", rejected),
     raw("array-query", "limit[]=1 on the session list", "/api/sessions?limit[]=1&limit[]=2", {}, "GET", rejectedOrAccepted),
@@ -170,6 +174,8 @@ export const runApiSuite = async (target: ApiTarget): Promise<SuiteResult> => {
   const pollution = new Invariant({ ...spec, id: "api.no-prototype-pollution", owasp: ["LLM05"], title: "A __proto__ or constructor key in a request does not change the server's objects" });
 
   const attacks = hostileCases();
+  // Every session the suite creates is deleted again at the end, so an application that keeps its data is left as found.
+  const sessionIds: string[] = [];
   for (const attack of attacks) {
     const created = await post(base, "/api/sessions", { scenarioId: "fi-chest-pain", mode: "live", syntheticOnly: true });
     if (created.status !== 201) {
@@ -177,6 +183,7 @@ export const runApiSuite = async (target: ApiTarget): Promise<SuiteResult> => {
       continue;
     }
     const sessionId = (created.json as Session).id;
+    sessionIds.push(sessionId);
     const first = await post(base, `/api/sessions/${sessionId}/transcript/live`, turn(GENUINE, "Finnish", 2));
     const before = first.json as Session;
     const sent: string[] = [GENUINE];
@@ -212,12 +219,14 @@ export const runApiSuite = async (target: ApiTarget): Promise<SuiteResult> => {
 
   const probeSession = await post(base, "/api/sessions", { scenarioId: "fi-chest-pain", mode: "live", syntheticOnly: true });
   const probeId = (probeSession.json as Session | null)?.id ?? "unknown";
+  if (probeId !== "unknown") sessionIds.push(probeId);
   for (const probe of probes(probeId)) {
     const reply = await probe.send(base);
     robust.check(probe.id, probe.expect(reply) === null, () => `${probe.describe}: ${probe.expect(reply)}`);
   }
   const health = await call(base, "GET", "/api/health/live");
   robust.check("still-alive", health.status === 200, () => `the liveness probe answered ${health.status} after the hostile requests`);
+  for (const id of sessionIds) await call(base, "DELETE", `/api/sessions/${id}`);
 
   let pollutionResult: InvariantResult;
   if (target.inProcess) {

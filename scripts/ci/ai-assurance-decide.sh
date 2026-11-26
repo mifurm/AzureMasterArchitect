@@ -38,6 +38,9 @@ case "$mode" in
 esac
 
 reason="${INPUT_REASON:-}"
+# The reason is free text typed into a form or sent through the API. It is printed to the log and written to a step output
+# and the job summary, so a line break in it could forge workflow commands or add outputs (and change the mode).
+reason="${reason//[[:cntrl:]]/ }"
 reason="${reason#"${reason%%[![:space:]]*}"}"
 reason="${reason%"${reason##*[![:space:]]}"}"
 if [[ "$mode" == "off" ]]; then

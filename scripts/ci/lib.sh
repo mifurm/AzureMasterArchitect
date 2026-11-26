@@ -27,8 +27,12 @@ summary() {
   if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then printf '%s\n' "$*" >>"$GITHUB_STEP_SUMMARY"; fi
 }
 
-# output NAME VALUE: sets a step output when running in GitHub Actions.
+# output NAME VALUE: sets a step output when running in GitHub Actions. A line break in the value would start another
+# output (the last one with a name wins), so it is refused rather than written.
 output() {
+  case "$2" in
+    *$'\n'* | *$'\r'*) die "The value of the step output '$1' contains a line break." ;;
+  esac
   if [[ -n "${GITHUB_OUTPUT:-}" ]]; then printf '%s=%s\n' "$1" "$2" >>"$GITHUB_OUTPUT"; fi
 }
 

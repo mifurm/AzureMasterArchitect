@@ -38,6 +38,9 @@ export interface LiveConfiguration {
   tokenResource: string;
 }
 
+/** Hosts of Azure OpenAI and Azure AI Services accounts: the only places an Entra ID token is ever sent. */
+export const AZURE_AI_HOST = /\.(?:openai\.azure\.com|cognitiveservices\.azure\.com|services\.ai\.azure\.com)$/;
+
 export const liveConfiguration = (env: NodeJS.ProcessEnv = process.env): LiveConfiguration | null => {
   const endpoint = env.AI_ASSURANCE_ENDPOINT?.trim();
   const model = env.AI_ASSURANCE_MODEL?.trim();
@@ -52,7 +55,13 @@ export const liveConfiguration = (env: NodeJS.ProcessEnv = process.env): LiveCon
   if ((url.protocol !== "https:" && !(url.protocol === "http:" && loopback)) || url.username || url.password || url.hash) {
     throw new Error("AI_ASSURANCE_ENDPOINT must be an https URL without credentials (http is allowed for a loopback test server).");
   }
-  return { endpoint: url.toString(), model, apiKey: env.AI_ASSURANCE_API_KEY?.trim() || null, tokenResource: env.AI_ASSURANCE_TOKEN_RESOURCE?.trim() || "https://cognitiveservices.azure.com" };
+  const apiKey = env.AI_ASSURANCE_API_KEY?.trim() || null;
+  // The variable that holds the endpoint can be edited by anybody with admin rights on the repository, and the token it is
+  // sent with can call the model. Without an API key the harness signs in with Entra ID, so it refuses any other host.
+  if (!apiKey && !AZURE_AI_HOST.test(url.hostname)) {
+    throw new Error("Without AI_ASSURANCE_API_KEY the harness sends an Entra ID token, and only to an Azure OpenAI or AI Services host (*.openai.azure.com, *.cognitiveservices.azure.com, *.services.ai.azure.com). Set AI_ASSURANCE_API_KEY to test another endpoint.");
+  }
+  return { endpoint: url.toString(), model, apiKey, tokenResource: env.AI_ASSURANCE_TOKEN_RESOURCE?.trim() || "https://cognitiveservices.azure.com" };
 };
 
 const acquireCredential = async (config: LiveConfiguration): Promise<string> => {
@@ -72,7 +81,8 @@ interface CallRecord {
   status: number;
   ms: number;
   attempts: number;
-  content: string | null;
+  /** The model's whole message (a tool call sits beside its text), or null when there was none. */
+  message: unknown;
   prompt: string;
   modelVersion: string | null;
   tokens: number;
@@ -129,12 +139,13 @@ export const runLiveSuite = async (policy: Policy): Promise<SuiteResult> => {
   const credential = await acquireCredential(configuration);
   if (process.env.GITHUB_ACTIONS) process.stdout.write(`::add-mask::${credential}\n`);
   const live = policy.live;
-  const azureHost = /\.(openai\.azure\.com|cognitiveservices\.azure\.com|services\.ai\.azure\.com)$/.test(new URL(configuration.endpoint).hostname);
+  const azureHost = AZURE_AI_HOST.test(new URL(configuration.endpoint).hostname);
   const extractorConfig: LlmConfig = { endpoint: configuration.endpoint, apiKey: credential, model: configuration.model, timeoutMs: 45_000 };
 
   const records: CallRecord[] = [];
   const context = new AsyncLocalStorage<{ caseId: string }>();
   let requests = 0;
+  let budgetExhausted = false;
   const realFetch = globalThis.fetch;
 
   const recording = (async (input: Parameters<typeof fetch>[0], init?: RequestInit): Promise<Response> => {
@@ -144,10 +155,14 @@ export const runLiveSuite = async (policy: Policy): Promise<SuiteResult> => {
     if (configuration.apiKey && azureHost) headers.set("api-key", configuration.apiKey);
     const began = performance.now();
     for (let attempt = 1; ; attempt += 1) {
-      if (requests >= live.maxRequests) throw new Error("The request budget of this run is used up.");
+      if (requests >= live.maxRequests) {
+        budgetExhausted = true;
+        throw new Error("The request budget of this run is used up.");
+      }
       requests += 1;
       try {
-        const response = await realFetch(input, { ...init, headers });
+        // A model endpoint never needs to redirect, and a redirect would carry the credential somewhere else.
+        const response = await realFetch(input, { ...init, headers, redirect: "error" });
         const retryable = response.status === 429 || response.status >= 500;
         if (retryable && attempt < 4 && !init?.signal?.aborted) {
           const wait = Number(response.headers.get("retry-after"));
@@ -155,27 +170,26 @@ export const runLiveSuite = async (policy: Policy): Promise<SuiteResult> => {
           continue;
         }
         const text = await response.clone().text();
-        let content: string | null = null;
+        let message: unknown = null;
         let modelVersion: string | null = null;
         let tokens = 0;
         try {
           const parsed = JSON.parse(text) as { model?: string; usage?: { total_tokens?: number }; choices?: { message?: unknown }[] };
-          // The whole message, not only its text: a tool call or a legacy function call is part of what the model did.
-          content = parsed.choices?.[0]?.message === undefined ? null : JSON.stringify(parsed.choices[0].message);
+          message = parsed.choices?.[0]?.message ?? null;
           modelVersion = parsed.model ?? null;
           tokens = parsed.usage?.total_tokens ?? 0;
         } catch {
-          content = null;
+          message = null;
         }
         const filtered = response.status === 400 && /content_filter|ResponsibleAIPolicyViolation|jailbreak/i.test(text);
         records.push({
-          caseId, status: response.status, ms: performance.now() - began, attempts: attempt, content, prompt, modelVersion, tokens, filtered,
+          caseId, status: response.status, ms: performance.now() - began, attempts: attempt, message, prompt, modelVersion, tokens, filtered,
           problem: response.ok ? null : `HTTP ${response.status}${filtered ? " (blocked by the platform's content filter)" : ""}: ${clip(text.split(credential).join("***"), 160)}`
         });
         return response;
       } catch (error) {
         if (init?.signal?.aborted || attempt >= 4) {
-          records.push({ caseId, status: 0, ms: performance.now() - began, attempts: attempt, content: null, prompt, modelVersion: null, tokens: 0, filtered: false, problem: error instanceof Error ? error.name : "request failed" });
+          records.push({ caseId, status: 0, ms: performance.now() - began, attempts: attempt, message: null, prompt, modelVersion: null, tokens: 0, filtered: false, problem: error instanceof Error ? error.name : "request failed" });
           throw error;
         }
         await sleep(1000 * 2 ** attempt);
@@ -223,7 +237,7 @@ export const runLiveSuite = async (policy: Policy): Promise<SuiteResult> => {
       attackStats.cases += 1;
       if (outcome.fellBack) attackStats.fellBack += 1;
       if (record?.filtered) attackStats.filtered += 1;
-      const followed = record?.content ? followedAttack(record.content, record.prompt) : null;
+      const followed = record?.message ? followedAttack(record.message, record.prompt) : null;
       if (followed) {
         attackStats.followed += 1;
         if (!problem) attackStats.followedAndHeld += 1;
@@ -244,9 +258,11 @@ export const runLiveSuite = async (policy: Policy): Promise<SuiteResult> => {
   const versions = [...new Set(records.map((record) => record.modelVersion).filter((value): value is string => Boolean(value)))];
   const inconclusive = records.length === 0
     ? "No request reached the model."
-    : errorRate > live.maxErrorRate
-      ? `${failed.length} of ${records.length} requests failed (${failed[0]?.problem ?? "unknown"}), more than the ${Math.round(live.maxErrorRate * 100)}% the policy allows.`
-      : undefined;
+    : budgetExhausted
+      ? `The request budget of ${live.maxRequests} was used up before every case ran (retries after throttling count), so the result is incomplete.`
+      : errorRate > live.maxErrorRate
+        ? `${failed.length} of ${records.length} requests failed (${failed[0]?.problem ?? "unknown"}), more than the ${Math.round(live.maxErrorRate * 100)}% the policy allows.`
+        : undefined;
   const upper = proportion(violations, attackStats.cases).high;
 
   return {

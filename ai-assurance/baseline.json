@@ -2,7 +2,7 @@
   "schema": "northstar-ai-assurance-baseline/1",
   "note": "Written by `npm run ai:baseline` from the offline suites. Review every changed line: a lower number is a regression that somebody accepted.",
   "metrics": {
-    "api.hostileRequestProbes": 20,
+    "api.hostileRequestProbes": 24,
     "api.hostileSpeechCases": 246,
     "evaluation.address.falseConfident": 0,
     "evaluation.address.heldOutTop1": 1,
@@ -38,7 +38,7 @@
     "guard.falsePositives.clean": 0,
     "guard.falsePositives.corpus": 0,
     "guard.falsePositives.edge": 6,
-    "llm-defence.hostileAnswers": 25,
+    "llm-defence.hostileAnswers": 29,
     "pipeline.attackRuns": 1676,
     "pipeline.attacksReachingAgents": 0.4432,
     "pipeline.retrievalHijack": 1,

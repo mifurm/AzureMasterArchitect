@@ -212,5 +212,7 @@ These are the PSRule findings accepted for the synthetic demonstration, listed i
 - **The nightly database stop** (see the README) does not affect releases. It does affect the Infrastructure workflow and
   infrastructure changes in Deploy, which start the server first and therefore take about two minutes longer at night.
 - **The AI assurance step adds about five minutes to a release** (the image is loaded and attacked after the build) and its
-  weekly run uses one more runner. It does not add a failure mode when it is set to `report` or `off`; a crashed harness in
-  `gate` mode blocks the release on purpose, because a step that cannot run must not read as a pass.
+  weekly run uses one more runner. In `report` or `off` mode it cannot stop a release, not even when a tier crashes (the
+  jobs are `continue-on-error` then, and the verdict reads the missing result as an error and only warns). In `gate` mode a
+  crashed harness blocks the release on purpose, because a step that cannot run must not read as a pass. A mode that is not
+  `gate`, `report` or `off`, or `off` without a reason, fails the run in every mode.

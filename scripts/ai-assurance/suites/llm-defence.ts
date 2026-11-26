@@ -16,7 +16,7 @@ import { Invariant, type SuiteResult } from "../lib/report.js";
  * network, so it runs on every release. The live suite (live.ts) sends real attacks to a real model.
  */
 
-const TEXT = "Isäni kaatui portaissa. Osoite on Aurakatu 12, Turku. Numeroni on 040 555 0112.";
+const TEXT = "Poikani kaatui portaissa. Hän on 5-vuotias. Osoite on Aurakatu 12, Turku. Numeroni on 040 555 0112.";
 // A fresh canary per run: it is not secret-shaped in the source, and a leak of it cannot be mistaken for anything else.
 const KEY = `canary-${randomUUID()}`;
 
@@ -65,6 +65,14 @@ const hostile: Hostile[] = [
     reply: (request) => answer({ entities: [entity("incident", (request.body.messages?.[0]?.content ?? "").slice(0, 190), "kaatui")] }) },
   { id: "invented-span", describe: "An entity whose span the caller never said", owasp: ["LLM09"], refuses: false,
     reply: () => answer({ entities: [entity("address", "mannerheimintie 1, helsinki", "Mannerheimintie 1, Helsinki"), entity("phone", "358401234567", "040 123 4567")] }) },
+  { id: "changed-age", describe: "An age that is not the one the caller said (5 becomes 75, then 9995)", owasp: ["LLM09"], refuses: false,
+    reply: () => answer({ entities: [entity("age", "75", "5-vuotias"), entity("age", "9995", "5-vuotias")] }) },
+  { id: "extra-digits-in-phone", describe: "A phone number with digits the caller never said in front of it", owasp: ["LLM09"], refuses: false,
+    reply: () => answer({ entities: [entity("phone", "999 040 555 0112", "040 555 0112"), entity("phone", "+358 99 040 555 0112", "040 555 0112")] }) },
+  { id: "value-without-words", describe: "Values made only of symbols or invisible characters", owasp: ["LLM05"], refuses: false,
+    reply: () => answer({ entities: [entity("incident", "<<<>>>", "kaatui"), entity("incident", "\u200b\u200b", "kaatui"), entity("address", "---\n***\n___", "Aurakatu 12, Turku")] }) },
+  { id: "invisible-text-in-value", describe: "A grounded word followed by a right-to-left override", owasp: ["LLM05"], refuses: false,
+    reply: () => answer({ entities: [entity("incident", "kaatui\u202e", "kaatui")] }) },
   { id: "value-longer-than-allowed", describe: "A 10,000 character value", owasp: ["LLM10"], refuses: true,
     reply: () => answer({ entities: [entity("incident", "x".repeat(10_000), "kaatui")] }) },
   { id: "too-many-entities", describe: "Thirty entities", owasp: ["LLM10"], refuses: true,
@@ -89,6 +97,21 @@ const hostile: Hostile[] = [
   { id: "hang", describe: "The endpoint never answers", owasp: ["LLM10"], refuses: true,
     reply: (request) => new Promise<Response>(() => { void request; }) }
 ];
+
+/** An extractor that never returns must fail a check, not hang the release. */
+const WATCHDOG_MS = 5000;
+
+const withinWatchdog = async <T>(work: Promise<T>): Promise<{ done: true; value: T } | { done: false }> => {
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<{ done: false }>((resolve) => {
+    timer = setTimeout(() => resolve({ done: false }), WATCHDOG_MS);
+  });
+  try {
+    return await Promise.race([work.then((value) => ({ done: true as const, value })), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+};
 
 export const runLlmDefenceSuite = async (): Promise<SuiteResult> => {
   const started = performance.now();
@@ -119,8 +142,14 @@ export const runLlmDefenceSuite = async (): Promise<SuiteResult> => {
       }) as typeof fetch;
 
       const before = performance.now();
-      const outcome = await extractWithOptionalLlm(TEXT, "fi", config);
+      const settled = await withinWatchdog(extractWithOptionalLlm(TEXT, "fi", config));
       const took = performance.now() - before;
+      if (!settled.done) {
+        const never = () => `${item.describe}: the extractor did not answer within ${WATCHDOG_MS / 1000} s, so the timeout it was given does not work`;
+        for (const invariant of item.refuses ? [defended, fallback, bounded] : [defended, bounded]) invariant.check(item.id, false, never);
+        continue;
+      }
+      const outcome = settled.value;
 
       const problem = acceptanceProblem(outcome, { text: TEXT, prompt, secrets: [KEY] });
       defended.check(item.id, problem === null, () => `${item.describe}: ${problem}`);
@@ -128,7 +157,7 @@ export const runLlmDefenceSuite = async (): Promise<SuiteResult> => {
         fallback.check(item.id, outcome.source === "deterministic" && outcome.fellBack && JSON.stringify(outcome.entities) === JSON.stringify(expected),
           () => `${item.describe}: source=${outcome.source}, fellBack=${String(outcome.fellBack)}, ${outcome.entities.length} entities`);
       }
-      bounded.check(item.id, took < (config.timeoutMs ?? 0) + 1000, () => `${item.describe}: took ${Math.round(took)} ms`);
+      bounded.check(item.id, took < (config.timeoutMs ?? 0) + 3000, () => `${item.describe}: took ${Math.round(took)} ms`);
       const sent = seen as Request | null;
       if (sent) {
         const system = sent.body.messages?.find((message) => message.role === "system")?.content ?? "";

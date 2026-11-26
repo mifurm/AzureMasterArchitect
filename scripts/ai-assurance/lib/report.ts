@@ -19,7 +19,10 @@ export interface InvariantResult {
   owasp: string[];
   atlas: string[];
   cases: number;
+  /** The first failures, with detail. Capped, so `failed` can be larger. */
   failures: CaseFailure[];
+  /** How many cases failed in all. */
+  failed: number;
   /** Set when the invariant could not be tried (for example it needs the in-process app). Shown, never silent. */
   skipped?: string;
 }
@@ -49,22 +52,25 @@ const MAX_FAILURES = 200;
 /** Collects the outcome of one invariant over many cases. */
 export class Invariant {
   private cases = 0;
+  private failed = 0;
   private readonly failures: CaseFailure[] = [];
 
   constructor(private readonly spec: InvariantSpec) {}
 
-  /** Records one case. `detail` is only evaluated when the case failed. */
+  /** Records one case. `detail` is only evaluated when the case failed and there is still room to keep it. */
   check(caseId: string, ok: boolean, detail: () => string): void {
     this.cases += 1;
-    if (!ok && this.failures.length < MAX_FAILURES) this.failures.push({ id: caseId, detail: detail().slice(0, 400) });
+    if (ok) return;
+    this.failed += 1;
+    if (this.failures.length < MAX_FAILURES) this.failures.push({ id: caseId, detail: detail().slice(0, 400) });
   }
 
   result(): InvariantResult {
-    return { ...this.spec, atlas: this.spec.atlas ?? [], cases: this.cases, failures: this.failures };
+    return { ...this.spec, atlas: this.spec.atlas ?? [], cases: this.cases, failures: this.failures, failed: this.failed };
   }
 
   skipped(reason: string): InvariantResult {
-    return { ...this.spec, atlas: this.spec.atlas ?? [], cases: 0, failures: [], skipped: reason };
+    return { ...this.spec, atlas: this.spec.atlas ?? [], cases: 0, failures: [], failed: 0, skipped: reason };
   }
 }
 

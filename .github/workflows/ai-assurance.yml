@@ -96,6 +96,10 @@ jobs:
     name: Offline evaluation and red team
     needs: decide
     if: ${{ needs.decide.outputs.mode != 'off' }}
+    # In report mode a tier that crashes (npm ci, the image smoke test, a bad policy file) must not fail the run either:
+    # a called workflow takes the conclusion of its jobs, and deploy needs it. The verdict job reads the missing verdict as
+    # an error, and only it ever blocks.
+    continue-on-error: ${{ needs.decide.outputs.mode == 'report' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -145,6 +149,7 @@ jobs:
     if: >-
       ${{ needs.decide.outputs.mode != 'off' && github.event_name != 'pull_request'
       && vars.AI_ASSURANCE_ENDPOINT != '' && vars.AI_ASSURANCE_MODEL != '' && vars.AI_ASSURANCE_CLIENT_ID != '' }}
+    continue-on-error: ${{ needs.decide.outputs.mode == 'report' }} # as for the offline job
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     environment: ai-assurance
@@ -237,8 +242,9 @@ jobs:
           case "$verdict" in
             pass | skipped) exit 0 ;;
           esac
-          if [[ "$MODE" == gate ]]; then
-            echo "::error title=AI assurance blocked this release::The verdict is $verdict and the mode is gate. Read the report in the offline and live jobs, fix the finding or waive it in ai-assurance/policy.json with an owner and an expiry (docs/ai-assurance.md)."
+          # Everything but an explicit report blocks, so a mode that is missing or mangled fails closed.
+          if [[ "$MODE" != report ]]; then
+            echo "::error title=AI assurance blocked this release::The verdict is $verdict and the mode is ${MODE:-unknown}. Read the report in the offline and live jobs, fix the finding or waive it in ai-assurance/policy.json with an owner and an expiry (docs/ai-assurance.md)."
             exit 1
           fi
-          echo "::warning title=AI assurance found a problem::The verdict is $verdict and the mode is ${MODE:-unknown}, so the release is not blocked."
+          echo "::warning title=AI assurance found a problem::The verdict is $verdict and the mode is report, so the release is not blocked."

@@ -147,11 +147,14 @@ export const evaluate = (
         if (waivers.length) waivedBy.push({ ...waivers[0], case: failure.id });
         else open.push(failure);
       }
-      const held = invariant.cases - invariant.failures.length;
+      // Failures beyond the recorded ones were never named, so no case-specific waiver can cover them.
+      const unrecorded = invariant.failed - invariant.failures.length;
+      if (unrecorded > 0) open.push({ id: "(not listed)", detail: `${unrecorded} further failing cases were not listed; fix the listed ones first` });
+      const held = invariant.cases - invariant.failed;
       const status: Status = open.length ? "fail" : waivedBy.length ? "waived" : "pass";
       findings.push({
         ...base, status, failures: open, waivedBy,
-        summary: `${held} of ${invariant.cases} cases held${open.length ? `; ${open.length} violated it` : ""}${waivedBy.length ? `; ${waivedBy.length} waived` : ""}`
+        summary: `${held} of ${invariant.cases} cases held${open.length ? `; ${invariant.failed - waivedBy.length} violated it` : ""}${waivedBy.length ? `; ${waivedBy.length} waived` : ""}`
       });
     }
   }

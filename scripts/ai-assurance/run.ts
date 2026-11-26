@@ -60,6 +60,19 @@ const parseOptions = (argv: string[]): Options => {
     else if (flag === "--update-baseline") options.updateBaseline = true;
     else throw new Error(`Unknown option ${flag}.`);
   }
+  if (options.apiUrl) {
+    let host: string;
+    try {
+      host = new URL(options.apiUrl).hostname;
+    } catch {
+      throw new Error("--api-url (or AI_ASSURANCE_API_URL) must be a full URL.");
+    }
+    // The suite starts hundreds of calls and hostile requests. That is fine against a container that is thrown away, and
+    // not against an environment somebody uses, so anything but this machine needs a deliberate yes.
+    if (!["127.0.0.1", "localhost", "[::1]"].includes(host) && process.env.AI_ASSURANCE_ALLOW_REMOTE_API !== "1") {
+      throw new Error(`The API under attack is ${host}, which is not this machine. The suite creates and deletes hundreds of sessions and sends hostile requests; set AI_ASSURANCE_ALLOW_REMOTE_API=1 if you mean to do that to it.`);
+    }
+  }
   return options;
 };
 
