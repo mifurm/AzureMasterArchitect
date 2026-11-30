@@ -348,6 +348,20 @@ describe("simulation API", () => {
     ).toBe(true);
   });
 
+  it("takes an operator note in the call log without a mode, and refuses an empty or oversized one", async () => {
+    const created = await request(app).post("/api/sessions").send({ scenarioId: "fi-chest-pain" }).expect(201);
+    await request(app).post(`/api/sessions/${created.body.id}/advance`).expect(200);
+    const noted = await request(app)
+      .post(`/api/sessions/${created.body.id}/transcript/note`)
+      .send({ text: "Phoned the duty doctor." })
+      .expect(200);
+    expect(noted.body.manualMode).toBe(false);
+    expect(noted.body.transcript.at(-1).original).toBe("[Operator note] Phoned the duty doctor.");
+    expect(noted.body.audit.at(-1)).toMatchObject({ action: "Operator note added", evidence: "operator-note-entry" });
+    await request(app).post(`/api/sessions/${created.body.id}/transcript/note`).send({ text: "" }).expect(400);
+    await request(app).post(`/api/sessions/${created.body.id}/transcript/note`).send({ text: "x".repeat(501) }).expect(400);
+  });
+
   it("lists, restores, exports, and explicitly deletes saved synthetic sessions", async () => {
     const created = await request(app).post("/api/sessions")
       .send({ scenarioId: "fi-chest-pain" }).expect(201);

@@ -261,6 +261,8 @@ export interface Scenario {
   risk: "standard" | "elevated" | "critical";
   steps: ScenarioStep[];
   requiredCapabilities?: string[];
+  /** Units the proposal agent releases once a human has verified the location, for a call whose address blocked the proposal. */
+  unitsAfterLocation?: ResponseUnit[];
 }
 
 export interface SimulationSession {
@@ -307,6 +309,13 @@ export interface SessionSummary {
   updatedAt: string;
   status: SessionStatus;
   transcriptLines: number;
+  /** Whether the incident record has been approved, which is what closes an incident. Absent while no record exists. */
+  recordStatus?: "draft" | "approved";
+  /** What the record says about the incident and where it is, when it says anything but "not confirmed". */
+  classification?: string;
+  location?: string;
+  /** What the operator decided about the proposed response, once they have. */
+  dispatch?: "approved" | "rejected";
 }
 
 export interface SessionExport {

@@ -424,15 +424,22 @@ export const createSessionStore = async (
       return { summary, data };
     }),
     list: async (limit, offset) => {
+      // The same shape as summariseSimulation, built where the data is so a list never loads whole sessions. A key whose
+      // value is null (no record yet, nothing decided) is stripped, so it is absent rather than null.
       const { rows } = await database.query<{ summary: SessionSummary }>(
-        `SELECT jsonb_build_object(
+        `SELECT jsonb_strip_nulls(jsonb_build_object(
           'id', id,
           'scenarioId', snapshot->>'scenarioId',
           'createdAt', snapshot->>'createdAt',
           'updatedAt', snapshot->>'updatedAt',
           'status', snapshot->>'status',
-          'transcriptLines', jsonb_array_length(snapshot->'transcript')
-        ) AS summary FROM sessions
+          'transcriptLines', jsonb_array_length(snapshot->'transcript'),
+          'recordStatus', snapshot->'record'->>'status',
+          'classification', NULLIF(snapshot->'record'->>'classification', 'Not confirmed'),
+          'location', NULLIF(snapshot->'record'->>'location', 'Not confirmed'),
+          'dispatch', CASE WHEN snapshot->>'dispatchApproved' = 'true' THEN 'approved'
+                           WHEN snapshot->>'dispatchRejected' = 'true' THEN 'rejected' END
+        )) AS summary FROM sessions
         ORDER BY updated_at DESC, id LIMIT $1 OFFSET $2`,
         [limit, offset]
       );

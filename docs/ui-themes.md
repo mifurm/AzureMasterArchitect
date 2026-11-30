@@ -55,6 +55,8 @@ Suomi and Summer also set labels in a humanist sans instead of monospace capital
 
 - `src/client/themes.css` defines one block per theme. Aurora also matches `:root`, so it is the fallback for a missing or unknown theme. The active theme is `data-theme` on `<html>`.
 - Components use tokens only. The token contract is listed at the top of `themes.css`: surfaces, five text tiers, six status hues (each with `-hi` and `-pale` variants), `--accent`, translucent overlays, header colours, fleet-map unit colours and type settings.
+- `--control-line` is the border of an input, search box or segmented control. Unlike the decorative `--line` it is held to 3:1 against the surface it sits on (WCAG 1.4.11), in every theme.
+- `--chrome-ok`, `--chrome-live`, `--chrome-warn` and `--chrome-bad` are the state hues for the dark header and status bar of the operator workstation. The light themes redeclare `--amber` and `--red` for white surfaces, which fail on the dark-blue bar, so anything drawn on chrome uses these four instead.
 - `--accent` is brand and interaction (buttons, active tabs, focus). The status hues keep their meaning: mint is positive/AI/measured, amber is modelled/caution, blue is published, violet is target. In Suomi the accent is blue while "measured" stays green.
 - Translucent tints are `color-mix()` of a token, so a hue wash adapts to every theme. `--fill-1..3`, `--overlay` and `--shade` flip between white-on-dark and navy-on-light.
 - Light themes use a dark, branded header. The `.topbar` block in `themes.css` re-declares the tokens the bar reads, so nothing inside the bar needs its own rule.
@@ -77,7 +79,7 @@ Run on the final code, English, 1440×900, 17 screens (showcase overview, ten ch
 - The audit reads each element's real colour from the DOM and its real background from a screenshot taken with all text hidden, so gradients, overlays and tints are measured as drawn. Large text is held to 3:1, everything else to 4.5:1.
 - axe-core `color-contrast`: 0 violations in all four themes on 21 screens (the original had 66).
 - Aurora renders within 0.4% of the original's pixels on every screen. The differences are the new header controls plus the contrast fixes (dimmer text raised to AA, the Business demo stage strip, dark native controls).
-- `src/client/themes.test.ts` fails if a theme lacks a token, if any text or hue token falls below 4.5:1 on any surface or on a 12% wash of any hue, if the header scope is unreadable, or if a component stylesheet contains a colour literal. `theme.test.tsx` and `App.test.tsx` cover the provider, persistence, `?theme=`, blocked storage and Finnish names.
+- `src/client/themes.test.ts` fails if a theme lacks a token, if any text or hue token falls below 4.5:1 on any surface or on a 12% wash of any hue, if `--control-line` falls below 3:1 on any surface, if the header scope or the `--chrome-*` hues are unreadable on the header colour, or if a component stylesheet contains a colour literal. `theme.test.tsx` and `App.test.tsx` cover the provider, persistence, `?theme=`, blocked storage and Finnish names.
 
 ## Add a theme
 

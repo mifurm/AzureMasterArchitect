@@ -4,6 +4,7 @@ import type { SimulationSession } from "../shared/types";
 import { api } from "./api";
 import { useI18n } from "./i18n";
 import { CentreSymbol, VehicleSymbol } from "./FleetSymbols";
+import { finlandOutline, projectFinland } from "./finland-geo";
 
 const AzureFleetMap = lazy(() => import("./AzureFleetMap"));
 class MapBoundary extends Component<{ children: ReactNode; onError: (message: string) => void }, { failed: boolean }> {
@@ -16,18 +17,8 @@ class MapBoundary extends Component<{ children: ReactNode; onError: (message: st
   render() { return this.state.failed ? null : this.props.children; }
 }
 
-const project = ([longitude, latitude]: [number, number]) => [(longitude - 18.5) * 32, (70.5 - latitude) * 58];
-const outline: [number, number][] = [
-  [20.55, 69.05], [21, 69.2], [21.65, 69.05], [22.4, 68.7], [23.8, 68.85],
-  [24.9, 68.58], [25.7, 69.2], [26.45, 69.95], [27.95, 70.08], [28.85, 69.75],
-  [28.4, 68.9], [28.8, 68.2], [30, 67.65], [29.1, 66.9], [29.9, 66.15],
-  [29.65, 65.65], [29.85, 65.2], [30.2, 64.9], [30.05, 64.2], [30.55, 63.75],
-  [31.55, 63.3], [31.1, 62.75], [29.7, 61.65], [27.8, 60.55], [26.5, 60.4],
-  [25.1, 60.15], [23, 59.8], [22.5, 60.2], [21.4, 60.6], [21.3, 61.5],
-  [21.1, 62.4], [21.6, 63.2], [22.6, 63.65], [24.6, 64.8], [25.35, 65.05],
-  [24.65, 65.7], [24.15, 65.85], [23.7, 66.3], [23.6, 67.2], [23.1, 67.9],
-  [22.4, 68.45], [20.55, 69.05]
-];
+const project = projectFinland;
+const outline = finlandOutline;
 
 function OfflineMap({ vehicles, selectedId, destination, route, onSelect, focus }: {
   vehicles: FleetVehicle[]; selectedId: string; destination?: [number, number]; route?: [number, number][]; onSelect: (id: string) => void; focus?: FleetFocus;

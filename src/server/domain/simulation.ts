@@ -4,6 +4,7 @@ import type {
   Fact,
   FactReview,
   HumanRole,
+  IncidentRecord,
   IncidentRecordField,
   RecordReview,
   Scenario,
@@ -81,6 +82,69 @@ const mergeFacts = (current: Fact[], incoming: Fact[] = []): Fact[] => {
   return [...merged.values()];
 };
 
+/** What the record's Response says once a human has turned the proposal down, until they write what was done instead. */
+const rejectionPrefix = "Proposal rejected by human ";
+const rejectionResponse = (role: HumanRole) => `${rejectionPrefix}${role}. Response by hand: not recorded.`;
+
+const recordFieldLabel: Record<IncidentRecordField, string> = {
+  classification: "Classification", summary: "Summary", location: "Location", caller: "Caller",
+  people: "People", hazards: "Scene hazards", response: "Response"
+};
+
+/** What the record's Response says while a proposal waits for the operator, and what it says if the record is closed without one. */
+const awaitingDecisionSuffix = "; dispatch requires operator approval";
+const closedUndecidedSuffix = "; closed without an operator decision";
+
+/** What the system writes where nobody has yet answered. Writing one of these into a field does not settle that field. */
+const placeholderValues = new Set(["Not confirmed", "Not asked", "No caller statements yet", "No dispatch decision has been made"]);
+const settles = (value: string): boolean => !placeholderValues.has(value) && !value.startsWith(rejectionPrefix);
+
+/** What a person has settled is no longer an open item of the record. */
+const settleItems = (session: SimulationSession, labels: readonly string[]): SimulationSession =>
+  session.record?.unconfirmedFields.some((label) => labels.includes(label))
+    ? { ...session, record: { ...session.record, unconfirmedFields: session.record.unconfirmedFields.filter((label) => !labels.includes(label)) } }
+    : session;
+
+/** A response nobody has decided is an open item of the record until someone does, so closing the incident has to acknowledge it. */
+const holdResponseOpen = (session: SimulationSession): SimulationSession =>
+  session.record && !session.dispatchApproved && !session.dispatchRejected && !session.record.unconfirmedFields.includes("Response")
+    ? { ...session, record: { ...session.record, unconfirmedFields: [...session.record.unconfirmedFields, "Response"] } }
+    : session;
+
+/**
+ * A call whose script carries no record still gets one, drafted from what the call has established, so that it can be
+ * reviewed and closed like any other. Whatever nobody has established is stated as unknown and listed for review.
+ */
+const draftRecordFor = (session: SimulationSession): IncidentRecord => {
+  const fact = (key: string) => session.facts.find((item) => item.key === key);
+  const callerLines = session.transcript.filter((line) => line.speaker === "Caller");
+  const values: Record<IncidentRecordField, string> = {
+    classification: fact("incident")?.value ?? "Not confirmed",
+    summary: callerLines.map((line) => line.translated || line.original).join("\n") || "No caller statements yet",
+    location: session.locations.find((item) => item.verified)?.label ?? fact("location")?.value ?? "Not confirmed",
+    caller: [fact("caller")?.value, fact("callback")?.value].filter(Boolean).join("; ") || "Not confirmed",
+    people: fact("people")?.value ?? fact("patient")?.value ?? "Not confirmed",
+    hazards: fact("hazards")?.value ?? "Not asked",
+    response: "No dispatch decision has been made"
+  };
+  const fields = Object.keys(values) as IncidentRecordField[];
+  const open = fields.filter((field) => placeholderValues.has(values[field]));
+  const sourceOf = (key: string) => fact(key) ? [fact(key)!.sourceLineId] : [];
+  return {
+    ...values,
+    id: `INC-DRAFT-${session.id.slice(0, 4).toUpperCase()}`,
+    status: "draft",
+    revision: 0,
+    completeness: Math.round((fields.length - open.length) / fields.length * 100),
+    unconfirmedFields: [...new Set([
+      ...session.facts.filter((item) => item.status !== "confirmed").map((item) => item.label),
+      ...open.map((field) => recordFieldLabel[field])
+    ])],
+    fieldSources: { summary: callerLines.map((line) => line.id), location: sourceOf("location"), caller: sourceOf("caller"), people: sourceOf("people") },
+    operatorEditedFields: []
+  };
+};
+
 export const createSession = (scenario: Scenario): SimulationSession => {
   const timestamp = now();
   return {
@@ -142,7 +206,7 @@ export const advanceSession = (
         : "completed"
       : "active");
 
-  return {
+  const next: SimulationSession = {
     ...session,
     updatedAt: now(),
     stepIndex: nextIndex,
@@ -167,6 +231,9 @@ export const advanceSession = (
       ...step.events.map(auditEvent)
     ]
   };
+  // A script that never carries a record gets one when it ends, so the call can still be reviewed and closed.
+  const complete = !next.record && nextIndex === scenario.steps.length - 1 ? { ...next, record: draftRecordFor(next) } : next;
+  return complete.status === "awaiting-approval" ? holdResponseOpen(complete) : complete;
 };
 
 export const setManualMode = (
@@ -285,7 +352,7 @@ export const rejectDispatch = (
     throw new SimulationError("A rejection reason is required for auditability.");
   }
 
-  return {
+  const rejected: SimulationSession = {
     ...session,
     updatedAt: now(),
     status: "manual",
@@ -302,6 +369,12 @@ export const rejectDispatch = (
       })
     ]
   };
+  if (!rejected.record) return rejected;
+  // The record must not go on saying a unit was proposed: it says the proposal was turned down and that the response is not yet written.
+  const written = updateRecord(rejected, { response: rejectionResponse(role) }, role);
+  return written.record
+    ? { ...written, record: { ...written.record, unconfirmedFields: [...new Set([...written.record.unconfirmedFields, "Response"])] } }
+    : written;
 };
 
 export const flagDispatchReview = (session: SimulationSession, sourceLineId: string): SimulationSession => {
@@ -398,7 +471,11 @@ export const updateRecord = (
     reviewedAt: undefined,
     reviewNote: undefined,
     operatorEditedFields: [...new Set([...(session.record.operatorEditedFields ?? []), ...changes.map(([field]) => field)])],
-    fieldSources: { ...session.record.fieldSources }
+    fieldSources: { ...session.record.fieldSources },
+    // What the operator has written is settled and stops being an open item; what the system wrote in its place (a rejection's
+    // sentence, "Not confirmed") is not.
+    unconfirmedFields: session.record.unconfirmedFields.filter((label) =>
+      !changes.some(([field, value]) => recordFieldLabel[field] === label && settles(value)))
   };
   const events = changes.map(([field, value]) => {
     const event = auditEvent({
@@ -488,6 +565,13 @@ export const confirmFact = (
   const field = key === "patient" ? "people" : recordFields.includes(key as IncidentRecordField)
     ? key as IncidentRecordField : undefined;
   if (updated.record && field) updated = updateRecord(updated, { [field]: cleanValue }, role);
+  // The operator has now decided this fact, so it is not an open item any more.
+  updated = settleItems(updated, [existing.label]);
+  // A conflict the caller's correction raised is over once the last conflicting fact is settled: the banner that said so goes too.
+  if (existing.status === "conflict" && updated.warning && /conflict/i.test(updated.warning) &&
+    !updated.facts.some((item) => item.status === "conflict")) {
+    updated = { ...updated, warning: undefined };
+  }
   // A fact review changes the evidence even when no single record field maps to it.
   if (updated.record?.status === "approved") {
     updated = {
@@ -514,6 +598,12 @@ export const verifyLocation = (
   const actor = operationalActor(role);
   const candidate = session.locations.find((location) => location.id === candidateId);
   if (!candidate) throw new SimulationError("The selected location candidate does not exist.");
+  // A unit has been sent to the address that was verified. Moving the incident afterwards would leave the alert and the
+  // record describing different places, so the correction is made where the unit was alerted, and noted in the record.
+  // (A live call carries on after its decision and flags a review instead.)
+  if (session.workflowMode !== "live" && session.dispatchApproved && !candidate.verified) {
+    throw new SimulationError("A unit has already been alerted to the verified address, so it cannot be changed here. Correct it where the unit was alerted and note it in the record.");
+  }
   let updated: SimulationSession = {
     ...session,
     updatedAt: now(),
@@ -547,6 +637,8 @@ export const verifyLocation = (
   }
   if (updated.record) {
     updated = updateRecord(updated, { location: candidate.label }, role);
+    // A person has chosen the address, so it is no longer an open item, whether or not the record's text changed.
+    updated = settleItems(updated, ["Location"]);
     if (updated.record?.status === "approved") {
       updated = { ...updated, record: {
         ...updated.record, status: "draft", revision: (updated.record.revision ?? 0) + 1,
@@ -557,7 +649,43 @@ export const verifyLocation = (
   updated = resolveGaps(updated, (gap) => gap.kind === "location",
     `Human ${role} selected ${candidate.id}: ${candidate.label}.`,
     updated.facts.find((item) => item.key === "location")?.sourceLineId ?? updated.transcript.at(-1)!.id, actor);
+  updated = releaseProposal(updated);
   return flagDispatchReview(updated, updated.facts.find((item) => item.key === "location")?.sourceLineId ?? updated.transcript.at(-1)!.id);
+};
+
+/**
+ * A call whose address blocked the proposal gets it once a human has settled the address: the same units the script
+ * would have offered, ranked as any other proposal, and still waiting for the operator's decision.
+ */
+const releaseProposal = (session: SimulationSession): SimulationSession => {
+  if (session.workflowMode === "live" || session.manualMode || !["active", "awaiting-approval"].includes(session.status) || session.resources.length) return session;
+  const units = getScenario(session.scenarioId)?.unitsAfterLocation;
+  if (!units?.length) return session;
+  const ranked = rankResponseUnits(units, requirementsFor(session));
+  const first = ranked.find((unit) => unit.recommended);
+  return holdResponseOpen({
+    ...session,
+    status: "awaiting-approval",
+    warning: undefined,
+    resources: ranked,
+    audit: [
+      ...session.audit,
+      ...(first ? [auditEvent({
+        actor: "Dispatch Proposal Agent",
+        action: "Unit recommendation created",
+        detail: `${first.id} ranked first by eligibility, capability, distance, and availability.`,
+        level: "info",
+        evidence: "dispatch-rules-v1"
+      })] : []),
+      auditEvent({
+        actor: "Safety Policy",
+        action: "Human decision required",
+        detail: "The proposal cannot execute until an operator explicitly approves it.",
+        level: "warning",
+        evidence: "POL-DISPATCH-001"
+      })
+    ]
+  });
 };
 
 const resolveGaps = (
@@ -612,10 +740,19 @@ export const approveRecord = (
     (note.length < 10 || note.split(/\s+/).length < 2)) {
     throw new SimulationError("A meaningful review note is required while uncertainties remain.");
   }
+  // A proposal nobody decided no longer "requires operator approval" once the record is closed: it says what became of it.
+  const undecided = !session.dispatchApproved && !session.dispatchRejected && session.record.response.endsWith(awaitingDecisionSuffix);
   return {
     ...session,
     updatedAt: now(),
-    record: { ...session.record, status: "approved", reviewedBy: review.role, reviewedAt: now(), reviewNote: note },
+    record: {
+      ...session.record,
+      status: "approved",
+      reviewedBy: review.role,
+      reviewedAt: now(),
+      reviewNote: note,
+      ...(undecided ? { response: `${session.record.response.slice(0, -awaitingDecisionSuffix.length)}${closedUndecidedSuffix}` } : {})
+    },
     audit: [
       ...session.audit,
       auditEvent({
@@ -680,6 +817,40 @@ export const addManualTranscript = (
     ]
   };
   return flagDispatchReview(updated, updated.transcript.at(-1)!.id);
+};
+
+/**
+ * What the operator did or heard, written in the call log in their own words. Unlike the manual fallback note it needs no
+ * mode: a person can always write something down, and writing takes nothing over from the assistant.
+ */
+export const addOperatorNote = (session: SimulationSession, text: string): SimulationSession => {
+  requireDemonstrationMode(session);
+  const cleanText = typeof text === "string" ? text.trim() : "";
+  if (!cleanText) throw new SimulationError("A note needs some text.");
+  if (cleanText.length > 500) throw new SimulationError("A note can be at most 500 characters.");
+  const lastLine = session.transcript.at(-1);
+  const line = {
+    id: `note-${randomUUID()}`,
+    atSeconds: (lastLine?.atSeconds ?? 0) + 1,
+    speaker: "Operator" as const,
+    original: `[Operator note] ${cleanText}`,
+    confidence: 1,
+    language: lastLine?.language ?? "Finnish",
+    source: "manual" as const
+  };
+  const updated: SimulationSession = {
+    ...session,
+    updatedAt: now(),
+    record: session.record?.status === "approved"
+      ? { ...session.record, status: "draft", revision: (session.record.revision ?? 0) + 1, reviewedBy: undefined, reviewedAt: undefined, reviewNote: undefined }
+      : session.record,
+    transcript: [...session.transcript, line],
+    audit: [
+      ...session.audit,
+      auditEvent({ actor: "Operator", action: "Operator note added", detail: cleanText, level: "info", evidence: "operator-note-entry" })
+    ]
+  };
+  return flagDispatchReview(updated, line.id);
 };
 
 export const recordFallbackAction = (

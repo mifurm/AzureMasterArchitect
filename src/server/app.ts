@@ -18,6 +18,7 @@ import { StoreUnavailableError, isTransientStoreError } from "./data/resilient-s
 import {
   SimulationError,
   addManualTranscript,
+  addOperatorNote,
   advanceSession,
   approveDispatch,
   approveRecord,
@@ -126,6 +127,10 @@ const manualSchema = z.object({
 
 const manualTranscriptSchema = z.object({
   text: z.string().min(1).max(2000)
+});
+
+const operatorNoteSchema = z.object({
+  text: z.string().min(1).max(500)
 });
 
 const fallbackActionSchema = z.object({
@@ -494,6 +499,12 @@ export const createApp = (sessions: SessionStore) => {
     const { text } = manualTranscriptSchema.parse(request.body);
     response.json(await sessions.update(request.params.id, (session) =>
       addManualTranscript(session, text)));
+  });
+
+  app.post("/api/sessions/:id/transcript/note", async (request, response) => {
+    const { text } = operatorNoteSchema.parse(request.body);
+    response.json(await sessions.update(request.params.id, (session) =>
+      addOperatorNote(session, text)));
   });
 
   app.post("/api/sessions/:id/fallback", async (request, response) => {

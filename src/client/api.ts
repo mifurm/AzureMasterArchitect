@@ -18,6 +18,22 @@ import type { AnalyticsResponse } from "../shared/analytics";
 
 export type ScenarioSummary = Omit<Scenario, "steps"> & { stepCount: number };
 
+/** What `GET /api/health` reports; it answers 503 with the same body while the database is stopped. */
+export interface HealthSnapshot {
+  status: "ok" | "degraded";
+  version: string;
+  database: { status: "ok" | "unavailable" };
+  dependencies: { name: string; state: "closed" | "open" | "half-open"; consecutiveFailures: number }[];
+  liveTurnQueue: { inFlight: number; waiting: number };
+}
+
+export interface AuditIntegrity {
+  verified: boolean;
+  eventCount: number;
+  expectedHead: string;
+  storedHead: string;
+}
+
 const request = async <T>(
   url: string,
   options?: RequestInit
@@ -42,11 +58,20 @@ const request = async <T>(
 
 export const api = {
   analytics: () => request<AnalyticsResponse>("/api/analytics"),
+  /** The deep check, with its body kept when the database is down (503), so the status bar can say why. */
+  health: async (signal?: AbortSignal): Promise<HealthSnapshot> => {
+    const response = await fetch("/api/health", { signal, headers: { Accept: "application/json" } });
+    if (!response.ok && response.status !== 503) throw new Error(`The health check failed with status ${response.status}.`);
+    return (await response.json()) as HealthSnapshot;
+  },
+  verifyAudit: (sessionId: string) =>
+    request<AuditIntegrity>(`/api/sessions/${encodeURIComponent(sessionId)}/audit/verify`),
   fleetConfiguration: () => request<FleetConfiguration>("/api/fleet/config"),
   mapsToken: () => request<{ token: string }>("/api/maps/token"),
   fleetRoute: (sessionId: string, unitId: string, signal?: AbortSignal) =>
     request<FleetRoute>(`/api/sessions/${encodeURIComponent(sessionId)}/fleet/${encodeURIComponent(unitId)}/route`, { signal }),
   scenarios: () => request<ScenarioSummary[]>("/api/scenarios"),
+  scenario: (id: string) => request<Scenario>(`/api/scenarios/${encodeURIComponent(id)}`),
   speechToken: () => request<SpeechTokenResponse>("/api/speech/token"),
   sessions: (limit = 50, offset = 0) =>
     request<SessionSummary[]>(`/api/sessions?limit=${limit}&offset=${offset}`),
@@ -72,6 +97,11 @@ export const api = {
     }),
   addManualTranscript: (sessionId: string, text: string) =>
     request<SimulationSession>(`/api/sessions/${sessionId}/transcript/manual`, {
+      method: "POST",
+      body: JSON.stringify({ text })
+    }),
+  addOperatorNote: (sessionId: string, text: string) =>
+    request<SimulationSession>(`/api/sessions/${sessionId}/transcript/note`, {
       method: "POST",
       body: JSON.stringify({ text })
     }),

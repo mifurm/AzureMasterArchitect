@@ -5,6 +5,7 @@ import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { getScenario } from "./scenarios.js";
+import { summariseSimulation } from "../../shared/session-summary.js";
 import { createSessionStore, type SessionStore } from "./session-store.js";
 import {
   addManualTranscript,
@@ -168,6 +169,28 @@ describe("persistent session storage", () => {
     await store.delete(second.id);
     await expect(store.get(second.id)).rejects.toThrow("not found");
     expect(await store.list(10, 0)).toHaveLength(1);
+  });
+
+  it("lists what a register shows, built where the data is and in the same shape as the helper that other stores use", async () => {
+    const store = await open();
+    const session = await store.create(createSession(scenario()));
+    const listed = async (id: string) => (await store.list(10, 0)).find((item) => item.id === id);
+    expect(await listed(session.id)).toEqual({
+      id: session.id, scenarioId: session.scenarioId, createdAt: session.createdAt,
+      updatedAt: session.updatedAt, status: "ready", transcriptLines: 0
+    });
+    for (let index = 0; index < 3; index += 1) {
+      await store.update(session.id, (current) => advanceSession(current, scenario()));
+    }
+    const decided = await store.update(session.id, (current) => approveDispatch(current, "operator", "MED-214"));
+    expect(await listed(session.id)).toEqual(summariseSimulation(decided));
+    expect(await listed(session.id)).toMatchObject({ recordStatus: "draft", dispatch: "approved", classification: expect.any(String), location: expect.any(String) });
+    const closed = await store.update(session.id, (current) => approveRecord(current, {
+      role: "operator", acknowledgedFields: current.record?.unconfirmedFields ?? [],
+      note: "Synthetic reviewer acknowledges unresolved uncertainty; no clinical verification."
+    }));
+    expect(await listed(session.id)).toEqual(summariseSimulation(closed));
+    expect((await listed(session.id))?.recordStatus).toBe("approved");
   });
 
   it("fails a configured external connection instead of falling back to embedded storage", async () => {

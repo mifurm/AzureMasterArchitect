@@ -114,12 +114,12 @@ const medicalRecord: IncidentRecord = {
     "Adult caller reports sudden chest pain and difficulty breathing. Caller is conscious and able to speak.",
   location: "Mannerheimintie 20, 00100 Helsinki",
   caller: "Elina Korhonen, callback +358 40 555 0112",
-  people: "One patient, approximately 58 years old",
-  hazards: "No immediate environmental hazards reported",
+  people: "One patient, 58 years old",
+  hazards: "Not asked",
   response: "ALS ambulance proposed; dispatch requires operator approval",
-  completeness: 92,
+  completeness: 88,
   status: "draft",
-  unconfirmedFields: ["Exact symptom onset time"]
+  unconfirmedFields: ["Exact symptom onset time", "Scene hazards"]
 };
 
 const emergencySteps: ScenarioStep[] = [
@@ -193,10 +193,10 @@ const emergencySteps: ScenarioStep[] = [
         "fi-4",
         15,
         "Caller",
-        "Olen hereillä. Mannerheimintie 20 Helsingissä. Olen Elina Korhonen.",
+        "Olen hereillä. Mannerheimintie 20 Helsingissä. Olen Elina Korhonen, 58-vuotias.",
         0.96,
         "Finnish",
-        "I am awake. Mannerheimintie 20 in Helsinki. I am Elina Korhonen."
+        "I am awake. Mannerheimintie 20 in Helsinki. I am Elina Korhonen, 58 years old."
       )
     ],
     facts: [
@@ -256,7 +256,7 @@ const emergencySteps: ScenarioStep[] = [
     facts: [
       fact("onset", "Onset", "Sudden, approximately 10 minutes ago", 0.95, "fi-5", "confirmed"),
       fact("callback", "Callback", "+358 40 555 0112", 0.99, "fi-6", "confirmed"),
-      fact("patient", "Patient", "One adult, approximately 58", 0.91, "fi-5")
+      fact("patient", "Patient", "One adult, 58 years old", 0.91, "fi-4")
     ],
     resources: ambulanceUnits,
     guidance: [
@@ -275,14 +275,14 @@ const emergencySteps: ScenarioStep[] = [
         action: "Unit recommendation created",
         detail: "MED-214 ranked first by eligibility, capability, distance, and availability.",
         level: "info",
-        evidence: "dispatch-rules-demo"
+        evidence: "dispatch-rules-v1"
       },
       {
         actor: "Incident Record Agent",
         action: "Incident draft generated",
-        detail: "92% complete; one field remains unconfirmed.",
+        detail: "88% complete; two fields remain unconfirmed.",
         level: "success",
-        evidence: "record-schema-demo"
+        evidence: "record-schema-v1"
       },
       {
         actor: "Safety Policy",
@@ -420,9 +420,9 @@ const swedishSteps: ScenarioStep[] = [
       ...medicalRecord,
       id: "INC-DRAFT-2402",
       classification: "Medical / fall / reduced responsiveness",
-      summary: "Adult male has fallen, responds poorly, and is breathing abnormally slowly.",
+      summary: "The caller's father has fallen, responds poorly, and is breathing abnormally slowly.",
       location: "Aurakatu 12, 20100 Turku",
-      caller: "Family member; callback confirmed",
+      caller: "Family member; callback number given by the caller",
       people: "One patient, age not stated",
       unconfirmedFields: ["Patient age", "Head injury or bleeding"]
     },
@@ -674,6 +674,7 @@ const baseScenarios: Scenario[] = [
     tags: ["translation", "location conflict"],
     expectedOutcome: "Resource proposal is blocked until a human verifies the location.",
     risk: "elevated",
+    unitsAfterLocation: ambulanceUnits,
     steps: [
       {
         ...emergencySteps[0],
@@ -793,7 +794,7 @@ const baseScenarios: Scenario[] = [
       action: "No eligible unit",
       detail: "The engine returned no proposal rather than relaxing safety requirements.",
       level: "warning",
-      evidence: "dispatch-rules-demo"
+      evidence: "dispatch-rules-v1"
     }
   ),
   oneStepVariant(

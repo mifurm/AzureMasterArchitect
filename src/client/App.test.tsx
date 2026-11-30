@@ -1,6 +1,8 @@
 import { cleanup, fireEvent, render as baseRender, screen, waitFor } from "@testing-library/react";
+import { cloneElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
+import type { AppMode } from "./mode";
 import { approveDispatch, confirmFact, createSession, verifyLocation } from "../server/domain/simulation";
 import { beginLiveCall, closeLiveCall, ingestLiveTurn } from "../server/domain/live-call";
 import { scenarios } from "../server/data/scenarios";
@@ -8,11 +10,11 @@ import { languageStorageKey, translate } from "./i18n";
 import { readManualDraft, saveManualDraft } from "./call-outbox";
 import { api } from "./api";
 
-// The application opens on the Ministry showcase; these workspace tests start from Operations (second navigation button).
-const render = (ui: React.ReactElement) => {
-  const mounted = baseRender(ui);
-  const buttons = document.querySelectorAll<HTMLButtonElement>(".topbar nav button");
-  if (buttons.length > 1) fireEvent.click(buttons[1]);
+// The workstation tests run in the demo's Scenario lab: they open the demo directly, then click its navigation button.
+const render = (ui: React.ReactElement<{ initialMode?: AppMode }>) => {
+  const mounted = baseRender(cloneElement(ui, { initialMode: "demo" }));
+  const lab = document.querySelector<HTMLButtonElement>('.topbar nav button[data-view="operations"]');
+  if (lab) fireEvent.click(lab);
   return mounted;
 };
 

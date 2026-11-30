@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { MongoClient, type ClientSession } from "mongodb";
 import type { ActivityAnalytics } from "../../shared/analytics.js";
 import type { AuditEvent, RecordingSummary, SimulationSession } from "../../shared/types.js";
+import { summariseSimulation } from "../../shared/session-summary.js";
 import { SimulationError } from "../domain/simulation.js";
 import { validateSessionUpdate, type SessionStore } from "./session-store.js";
 import { emptyChain, extendChain, verifyChain } from "./audit-integrity.js";
@@ -170,10 +171,7 @@ export async function createDocumentDbStore(
         session, revisions: history.map(item => item.snapshot), recordings: await listRecordings(tx, id) };
     }),
     list: async (limit, offset) => (await sessions.find().sort({ updatedAt: -1, _id: 1 }).skip(offset).limit(limit).toArray())
-      .map(({ snapshot }) => ({
-        id: snapshot.id, scenarioId: snapshot.scenarioId, createdAt: snapshot.createdAt,
-        updatedAt: snapshot.updatedAt, status: snapshot.status, transcriptLines: snapshot.transcript.length
-      })),
+      .map(({ snapshot }) => summariseSimulation(snapshot)),
     delete: id => transaction(async tx => {
       await read(id, tx, true);
       await chunks.deleteMany({ sessionId: id }, { session: tx });

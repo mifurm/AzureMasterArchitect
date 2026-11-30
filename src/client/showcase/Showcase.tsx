@@ -3,6 +3,7 @@ import { actual2025, targets } from "../../shared/ministry/core/baseline";
 import { canonicalSummary, nationalCapacity } from "../../shared/ministry/core/call-model";
 import { finnishChestPainScript, ukrainianCollapseScript } from "../../shared/ministry/core/scripts";
 import { useI18n } from "../i18n";
+import { useOptionalAppMode } from "../mode";
 import { ThemeGallery } from "../ThemePicker";
 import { Callout, ProvenanceLegend, Stat } from "./core";
 import { labs, moreLabs, storyLabs, type LabEntry } from "./registry";
@@ -83,6 +84,7 @@ function HeadlineStrip() {
 
 export function Showcase({ initialLab, entries = labs }: { initialLab?: string; entries?: readonly LabEntry[] }) {
   const { tr } = useI18n();
+  const modes = useOptionalAppMode();
   const [active, setActive] = useState<string>(initialLab ?? "overview");
   const [notes, setNotes] = useState(false);
   const story = useMemo(() => storyLabs(entries), [entries]);
@@ -155,6 +157,7 @@ export function Showcase({ initialLab, entries = labs }: { initialLab?: string; 
             <p>{tr("A guided story of about 15 minutes, built on the Ministry's own numbers. Every figure is tagged as published, target, modelled, measured, or still to be measured in the pilot. Nothing here is a real emergency call: all calls, voices and results are synthetic.")}</p>
             <div className="sc-start">
               {story[0] && <button type="button" className="primary-button" onClick={() => open(story[0].meta.id)}>{tr("▶ Start the story")}</button>}
+              {modes && <button type="button" className="ghost-button" onClick={() => modes.setMode("operator")}>{tr("Open the workstation")}</button>}
               <span>{tr("Use ← → to move between chapters, N for presenter notes, Esc for this overview.")}</span>
             </div>
           </header>
