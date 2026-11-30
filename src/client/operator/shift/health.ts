@@ -12,16 +12,14 @@ export interface HealthView {
   storage: Level;
   /** The assistant's dependencies (speech, translation, local model): any open circuit breaker degrades it. */
   assist: Level;
-  /** Whether a street map is configured; otherwise the schematic is the map. */
-  maps: "azure" | "schematic" | "unknown";
   version?: string;
   /** Each outbound dependency and the state of its circuit breaker, as the service reports it. */
   dependencies: readonly Dependency[];
 }
 
-const unknown: HealthView = { service: "unknown", storage: "unknown", assist: "unknown", maps: "unknown", dependencies: [] };
+const unknown: HealthView = { service: "unknown", storage: "unknown", assist: "unknown", dependencies: [] };
 
-export const healthFrom = (snapshot: HealthSnapshot): Omit<HealthView, "maps"> => {
+export const healthFrom = (snapshot: HealthSnapshot): HealthView => {
   const open = snapshot.dependencies.filter(dependency => dependency.state === "open").map(dependency => dependency.name);
   return {
     service: snapshot.status === "ok" ? "ok" : "degraded",
@@ -51,11 +49,6 @@ function useHealthPoll(intervalMs: number): HealthView {
     };
     check();
     const timer = setInterval(check, intervalMs);
-    api.fleetConfiguration().then(configuration => {
-      if (active) setHealth(current => ({ ...current, maps: configuration.clientId ? "azure" : "schematic" }));
-    }).catch(() => {
-      if (active) setHealth(current => ({ ...current, maps: "schematic" }));
-    });
     return () => {
       active = false;
       controller.abort();

@@ -143,14 +143,16 @@ describe("Pull the plug lab", () => {
   });
 
   it("lists the missing context when the call overflows with replication lag", async () => {
+    // The call streams in real time (40 ms a turn), so a loaded CI runner needs more than the default second to see it through.
+    const patient = { timeout: 5000 };
     renderLab({ turnIntervalMs: 40 });
     await click("Start call at Oulu");
-    await screen.findByText(/#2 · /);
+    await screen.findByText(/#2 · /, undefined, patient);
 
     fireEvent.change(screen.getByLabelText(/Replication lag between hubs/), { target: { value: "6000" } });
     await click("Overflow this call Oulu → Vaasa");
 
-    const missing = await screen.findByLabelText("Missing AI context");
+    const missing = await screen.findByLabelText("Missing AI context", undefined, patient);
     const lines = within(missing).getAllByRole("listitem").map((item) => item.textContent ?? "");
     expect(lines[0]).toMatch(/^Transcript turns? 0/);
     expect(lines.every((line) => line.includes("not replicated to hub B"))).toBe(true);
@@ -158,10 +160,10 @@ describe("Pull the plug lab", () => {
     expect(screen.getAllByText("AI context for this call is incomplete (see list). Continue with ERICA and the caller; nothing was reconstructed.").length).toBeGreaterThan(1);
     expect(screen.queryByText("Nothing missing")).not.toBeInTheDocument();
 
-    await screen.findByText("finished");
+    await screen.findByText("finished", undefined, patient);
     expect(screen.queryByText("The resilience API is not responding")).not.toBeInTheDocument();
     expect(plane.sessions.list()[0]).toMatchObject({ centre: "vaasa", ownerHub: "B" });
-  });
+  }, 15_000);
 
   it("carries everything over when replication has no lag", async () => {
     renderLab({ turnIntervalMs: 40 });
