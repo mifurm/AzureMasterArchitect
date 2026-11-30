@@ -7,6 +7,7 @@ import {
   type ReactNode
 } from "react";
 import { messages, type MessageKey } from "./messages";
+import { translateDynamic } from "./messages.dynamic";
 
 export type UiLanguage = "en" | "fi" | "sv";
 export const languageStorageKey = "northstar112.ui-language";
@@ -31,6 +32,16 @@ export const translate = (
 const hasTranslation = (value: string): value is MessageKey =>
   Object.hasOwn(messages, value);
 
+/**
+ * Runtime text in the language of the screen: an exact catalogue entry, else a known sentence shape with its values
+ * translated inside, else the text as recorded. Caller statements and what a person typed are never passed through here.
+ */
+export const localise = (language: UiLanguage, value: string): string => {
+  if (hasTranslation(value)) return translate(language, value);
+  if (language === "en") return value;
+  return translateDynamic(language, value, (inner) => localise(language, inner)) ?? value;
+};
+
 const readPreference = (): { language: UiLanguage; storageWarning: boolean } => {
   try {
     const saved = localStorage.getItem(languageStorageKey);
@@ -49,7 +60,6 @@ const useLanguageState = () => {
   const { language, storageWarning } = preference;
   useEffect(() => {
     document.documentElement.lang = language;
-    document.title = `Northstar 112 | ${translate(language, "AI OPERATIONS POC")}`;
     try {
       localStorage.setItem(languageStorageKey, language);
     } catch (error) {
@@ -69,7 +79,7 @@ const useLanguageState = () => {
     t: (key: MessageKey, values?: Record<string, string | number>) =>
       translate(language, key, values),
     // Runtime labels may be localized; caller statements and audit evidence stay unchanged.
-    tr: (value: string) => hasTranslation(value) ? translate(language, value) : value
+    tr: (value: string): string => localise(language, value)
   }), [language, storageWarning]);
 };
 

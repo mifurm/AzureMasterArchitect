@@ -54,6 +54,23 @@ No proprietary screen design or clinical protocol has been copied.
 
 These are observed gaps, not reasons to invent fake production controls or change emergency-service responsibilities.
 
+## Update: the operator workstation
+
+The product now has a second, separate way in: a **112 operator workstation** (see [operator-workstation.md](operator-workstation.md)). It was built to close the gaps above for a simulated shift, on the same API, without inventing production controls. The assessment above describes the guided demo; this table records what changed for the workstation.
+
+| Gap | In the workstation | Still open |
+|---|---|---|
+| Worklist | A work queue of waiting, own and recent contacts with waiting times, priority stripe, channel, language, a *Next* marker, overflow to another centre and one-key answering | The queue is a seeded simulation, not fed by telephony or ERICA |
+| Persistent context | A call header that always shows what the call is about, the incident number, address, caller, language and timer; a phase line that follows the official 112 process; a call strip on the other pages | Case ownership and handoff between operators; a single operator is simulated |
+| Telephony and location | Clearly labelled *Simulated* in the status bar; a schematic incident plot and a Finland outline with candidate addresses, labelled *Schematic* | Operational telephony, recording, positioning feed and an integrated map |
+| Resource status | Fleet availability in the queue pane, a Units page, one recommended unit with ETA and a two-step alert; the other units show a state and a reason | The fleet and ETAs are scenario data; there is no live resource feed |
+| Editing and exceptions | Facts are confirmed in one keystroke; every uncertain item must be acknowledged before the record is closed; alternatives and rejection need a written reason | Qualified operator studies; multi-operator coordination |
+| Density | Three-column desk without explanatory text, 12 px minimum, designed for 1920×1080 and tested down to 1280×800, with a pane bar below 1200 px | Validation of density and alert salience with Finnish emergency-response personnel |
+| Identity | A fixed operator profile for the shift | Enterprise authentication |
+| Accessibility and human factors | axe-core clean on the screens tested, contrast tested as data, keyboard flow, visible focus, reduced motion, Finnish and Swedish | A formal operator study, complete accessibility audit and national-language review |
+
+The statements above are about interface behaviour. They are not evidence that the workstation is validated for operational use.
+
 ## Priorities before claiming operational resemblance
 
 1. Add an incident-context strip using actual session state, and a real worklist only when an appropriate incident/queue contract exists.

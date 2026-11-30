@@ -1,0 +1,377 @@
+/*
+ * How the workstation adapts to the size of the window. It is imported last, so it wins over the base styles.
+ *
+ * Wide screens get the full triptych. As the window gets narrower or shorter, the bar and the panels give up
+ * detail from the least important end. What a decision needs (the proposed unit, the gate and the Alert button)
+ * is never among it.
+ */
+
+/* ---------- Narrower: the top bar ---------- */
+@media (max-width: 1499px) {
+  .op-app .op-tb-date,
+  .op-app .op-tb-person .op-stack span { display: none; }
+}
+
+@media (max-width: 1399px) {
+  .op-app .op-brand-name { display: none; }
+  .op-app .op-tb-centre .op-stack strong .op-long { display: none; }
+  .op-app .op-tb-centre .op-stack strong .op-short { display: inline; }
+}
+
+@media (max-width: 1239px) {
+  .op-app .op-tb-person { display: none; }
+}
+
+@media (max-width: 1119px) {
+  .op-app .op-tb-centre,
+  .op-app .op-btn-help { display: none; }
+}
+
+/* Below this the language and theme controls move into the user menu. */
+@media (max-width: 999px) {
+  .op-app .op-bar-top .op-seg-lang,
+  .op-app .op-bar-top .op-tb-theme { display: none; }
+}
+
+@media (min-width: 1000px) {
+  .op-app .op-menu .op-menu-narrow { display: none; }
+}
+
+/* A phone-sized window: the rail becomes a bar along the bottom and the top bar keeps only what a shift needs. */
+@media (max-width: 719px) {
+  .op-app .op-shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+  .op-app .op-rail { order: 2; flex-direction: row; width: auto; padding: 4px 8px; border-right: 0; border-top: 1px solid var(--line); }
+  .op-app .op-rail-item { flex: 1 1 0; padding: 6px 0 5px; }
+  .op-app .op-rail-item[aria-current="page"]::before { left: 14px; right: 14px; top: -5px; bottom: auto; width: auto; height: 3px; border-radius: 0 0 3px 3px; }
+  .op-app .op-rail-badge { right: calc(50% - 24px); }
+  .op-app .op-brand-mark { width: 52px; }
+  .op-app .op-statusbar { padding-right: 8px; }
+  .op-app .op-sb-train { padding: 0 6px; }
+}
+
+/* A phone-sized window has no room for the word "Speed", and the top bar must still fit its clock, its status and the user. */
+.op-tb-speed-short { display: none; }
+
+@media (max-width: 479px) {
+  .op-app .op-bar-top { gap: 4px; padding-right: 2px; }
+  .op-app .op-brand-mark { width: 36px; }
+  .op-app .op-status-btn { gap: 6px; padding: 0 6px 0 8px; }
+  .op-app .op-tb-speed { gap: 4px; padding: 0 7px; }
+  .op-app .op-tb-speed-long { display: none; }
+  .op-app .op-tb-speed-short { display: inline; }
+  .op-app .op-tb-clock strong { font-size: 14px; }
+  .op-app .op-user-btn { padding: 0 2px; }
+  .op-app .op-user-btn .op-icon { display: none; }
+  /* The map's header keeps its title and the view switch on one row by letting the badge go to the next. */
+  .op-app .op-situation > .op-panel-h { flex-wrap: wrap; height: auto; min-height: 40px; row-gap: 4px; padding-block: 4px; }
+}
+
+@media (max-width: 559px) {
+  .op-app .op-tb-queue { display: none; }
+  .op-app .op-tb-clock strong { font-size: 15px; }
+  .op-app .op-sb-health { display: none; }
+  .op-app .op-sb-keys { display: none; }
+  .op-app .op-statusbar { justify-content: flex-end; }
+  .op-app .op-page { padding: 6px; }
+  .op-app .op-keys,
+  .op-app .op-add-list { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ---------- Narrower: the status bar keeps Alert and Confirm; the list is in priority order, laid out right to left ---------- */
+.op-app .op-sb-keys { flex-direction: row-reverse; }
+
+/* When the legend is too long for the bar, centring it would cut the item that matters most at its end: it starts at that end instead. */
+@media (max-width: 1399px) {
+  .op-app .op-sb-keys { justify-content: flex-start; }
+}
+
+/* In a window this narrow the legend would leave the health items too little room, and they would be cut in the middle of a word. The keys are in the help. */
+@media (max-width: 899px) {
+  .op-app .op-sb-keys { display: none; }
+  .op-app .op-sb-train { margin-left: auto; }
+}
+
+/* ---------- Narrower: panels ---------- */
+@media (max-width: 1499px) {
+  .op-app .op-ch-meta .op-mc:nth-child(4) { display: none; }
+}
+
+@media (max-width: 1439px) {
+  .op-app .op-loc .op-loc-coords { display: none; }
+}
+
+/* ---------- Shorter: the right column keeps the decision whole and shrinks everything around it ---------- */
+
+/*
+ * A laptop, or a browser window on a full-HD screen. The alternatives shrink to a line each: the state word stays, and
+ * so does the reason a unit cannot be alerted (on one line), while the capabilities of an eligible alternative go to the
+ * tooltip and to screen readers. The recommended unit keeps only the capabilities it was required to have.
+ */
+@media (max-height: 959px) {
+  .op-app .op-prop-req,
+  .op-app .op-prop-alt { display: none; }
+  .op-app .op-u.rec .op-cap:not(.ok) { display: none; }
+  .op-app .op-loc-meta > :nth-child(n + 3) { display: none; }
+
+  .op-app .op-u:is(.alt, .no, .off) { gap: 0; padding-block: 5px; }
+  .op-app .op-u:is(.alt, .no, .off) .op-u-head { grid-template-columns: 28px minmax(0, 1fr) auto; gap: 10px; }
+  .op-app .op-u:is(.alt, .no, .off) .op-u-type { display: none; }
+  .op-app .op-u.alt .op-u-l2 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .op-app .op-u:is(.no, .off) .op-u-why { overflow: hidden; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
+  .op-app .op-u:is(.alt, .no, .off) .op-u-eta { flex-direction: row; align-items: baseline; gap: 6px; min-width: 0; }
+  .op-app .op-u:is(.alt, .no, .off) .op-u-eta strong { font-size: 14px; }
+}
+
+@media (max-height: 859px) {
+  .op-app .op-map-legend:not(:has(.op-map-note)) { display: none; }
+
+  /* While the call is live the record strip keeps its state on one line: the closing button waits for the end of the call, and the fields are in the tooltip. */
+  .op-app .op-rs-action.waiting { display: none; }
+  .op-app .op-rs-fields { display: none; }
+
+  /* The call header gives up a row: caller and language on one line, with icons for labels; the location has its own panel. */
+  .op-app .op-ch-meta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .op-app .op-ch-meta .op-mc:nth-child(n + 3) { display: none; }
+  .op-app .op-mc { display: flex; align-items: center; gap: 8px; padding-block: 5px; }
+  .op-app .op-mc dt { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .op-app .op-mc dd { flex-wrap: nowrap; margin-top: 0; }
+  .op-app .op-ch-meta .op-mc-ico { display: inline-block; flex: none; }
+}
+
+/* The transcript gives way a little so the facts to confirm and the next question stay in view (not on a phone, which stacks them). */
+@media (max-height: 859px) and (min-width: 700px) {
+  .op-app .op-live { grid-template-rows: minmax(140px, 1fr) minmax(0, auto) auto; }
+  /* What the caller says is the work of the call: the facts below take what they need to show the next one or two to confirm, then scroll. */
+  .op-app .op-lower { max-height: 250px; }
+}
+
+/* On a short screen the listening state moves into the transcript header, and its row goes to the words. */
+@media (max-height: 859px) {
+  @container workspace (min-width: 561px) {
+    .op-app .op-tx-state { display: inline-flex; }
+    .op-app .op-tx-listen { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); border: 0; }
+  }
+}
+
+/* A narrower side column makes the decision taller, so the map gives up a little more height. */
+@media (max-width: 1366px) {
+  .op-app .op-situation { height: clamp(196px, calc(180px + (100dvh - 768px) * 0.5), 520px); }
+}
+
+/*
+ * On a short screen the settled address is one line, which hands its height to the map. The map follows the window
+ * one for one, and arming an alert does not change it: the sentence that replaces the preview takes the same two lines.
+ */
+@media (max-height: 859px) {
+  .op-app .op-situation { height: clamp(190px, calc(100dvh - 548px), 330px); }
+}
+
+/* A little taller than a laptop, on a window wide enough for the full decision: the map takes the height the window gives. */
+@media (min-height: 860px) and (max-height: 959px) and (min-width: 1367px) {
+  .op-app .op-situation { height: clamp(196px, calc(100dvh - 575px), 330px); }
+}
+
+/* ---------- A narrow call column (a phone, or a split window) ---------- */
+@container callhead (max-width: 520px) {
+  .op-crumbs { font-size: 16px; }
+  .op-ch-addr { display: none; }
+  .op-phase-note { display: none; }
+  .op-phase { padding-right: 8px; }
+  .op-phase:not(:last-child)::after { width: 6px; }
+  /* The controls wrap onto a second row, and End call must stay reachable on it. */
+  .op-end { margin-left: 0; }
+}
+
+/* Narrower still (a phone at 320-400 px): one cell per row, and the phases wrap instead of running into each other. */
+@container callhead (max-width: 400px) {
+  .op-app .op-ch-meta { grid-template-columns: minmax(0, 1fr); }
+  .op-app .op-mc dd { flex-wrap: wrap; }
+  .op-phases { flex-wrap: wrap; row-gap: 4px; }
+  .op-phase { flex: none; padding-right: 10px; }
+  .op-phase:not(:last-child)::after { display: none; }
+}
+
+/* In a narrow workspace a line of the transcript stacks: who and when above, the words across the full width below. */
+@container workspace (max-width: 460px) {
+  .op-tx-line {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "when who conf" "body body body";
+    row-gap: 2px;
+  }
+  .op-tx-line > time { grid-area: when; }
+  .op-tx-line > .op-spk { grid-area: who; }
+  .op-tx-line > .op-conf { grid-area: conf; }
+  .op-tx-line > .op-tx-body { grid-area: body; }
+}
+
+/*
+ * A window shorter than the workstation needs (a small laptop, or a browser at 150-200 % zoom): rather than squeeze the
+ * call until its facts have no room, the workstation keeps the height it needs and the page scrolls. Nothing is cut off.
+ */
+@media (max-height: 739px) {
+  .op-app .op-page { overflow-y: auto; }
+  .op-app .op-page > .op-triptych { min-height: 700px; }
+}
+
+/* A medium-width call column: the record strip keeps to one tidy line and loses its hint (the disabled button says the same). */
+@container workspace (max-width: 700px) {
+  .op-rs-hint { display: none; }
+  .op-rec-strip { gap: 10px; }
+}
+
+/* The language the call is translated from is in the call header too: the transcript header gives it up before it cuts a word. */
+@container workspace (max-width: 640px) {
+  .op-tx-lang { display: none; }
+}
+
+@container workspace (max-width: 560px) {
+  .op-tabs { padding: 0 4px; }
+  .op-tabs [role="tab"] { padding: 0 8px; gap: 5px; }
+  .op-tabs [role="tab"] .op-icon { display: none; }
+  .op-lower { display: flex; flex-direction: column; max-height: none; overflow-y: auto; }
+  .op-lower .op-guide { order: -1; flex: none; overflow: visible; border-bottom: 1px solid var(--line); }
+  .op-lower .op-facts { flex: none; border-right: 0; }
+  .op-facts-list { overflow: visible; }
+  .op-live { grid-template-rows: minmax(150px, 1fr) minmax(0, 1.3fr) auto; }
+}
+@media (max-width: 1199px) {
+  .op-app .op-triptych {
+    grid-template-columns: minmax(0, 1fr) clamp(300px, 34vw, 360px);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .op-app .op-panebar { display: flex; grid-column: 1 / -1; }
+  .op-app .op-pane-decision { display: none; }
+  .op-app .op-col-queue { display: none; }
+
+  .op-app .op-triptych[data-pane="queue"] { grid-template-columns: minmax(0, 1fr); }
+  .op-app .op-triptych[data-pane="queue"] .op-col-queue { display: flex; width: 100%; max-width: 640px; margin-inline: auto; }
+  .op-app .op-triptych[data-pane="queue"] .op-col-call,
+  .op-app .op-triptych[data-pane="queue"] .op-col-side { display: none; }
+}
+
+@media (max-width: 999px) {
+  .op-app .op-triptych { grid-template-columns: minmax(0, 1fr); }
+  .op-app .op-pane-decision { display: inline-flex; }
+  .op-app .op-triptych[data-pane="call"] .op-col-side,
+  .op-app .op-triptych[data-pane="queue"] .op-col-side { display: none; }
+  .op-app .op-triptych[data-pane="decision"] .op-col-call { display: none; }
+
+  /* The pages stack and scroll as one. */
+  .op-app .op-pg { overflow-y: auto; }
+  .op-app .op-inc-layout,
+  .op-app .op-units-layout,
+  .op-app .op-shift-layout { grid-template-columns: minmax(0, 1fr); flex: none; }
+  .op-app .op-pg .op-table-wrap { max-height: 60vh; }
+  .op-app .op-shift-side { overflow: visible; }
+  .op-app .op-pg.has-selection .op-inc-list { display: none; }
+  .op-app .op-pg:not(.has-selection) .op-inc-detail { display: none; }
+  .op-app .op-back { display: inline-flex; }
+}
+
+@media (max-width: 1199px) {
+  .op-app .op-hide-narrow { display: none; }
+}
+
+/* A phone: an ineligible unit's reason may take a second line, because it is the reason the unit cannot be alerted. Placed after the short-screen rules, which would otherwise cut it to one. */
+@media (max-width: 479px) {
+  .op-app .op-u:is(.no, .off) .op-u-why { white-space: normal; text-overflow: clip; }
+}
+
+/* ---------- A phone: the dialog footer stacks, so no button (and no reason for a disabled one) leaves the screen ---------- */
+@media (max-width: 520px) {
+  .op-app .op-overlay { padding: 12px; }
+  .op-app .op-dialog-f { padding: 12px; }
+  .op-app .op-dialog-f .op-footer-why { flex: 1 0 100%; margin-right: 0; }
+  .op-app .op-dialog-f .op-btn { flex: 1 1 auto; height: auto; min-height: 40px; padding-block: 8px; line-height: 1.2; white-space: normal; text-align: center; }
+  .op-app .op-dialog-h { padding-left: 14px; }
+  .op-app .op-dialog-b { padding: 14px; }
+}
+
+/* Three tabs have to fit a 320 px window: they share the width, and the counts that decorate them give way. */
+@media (max-width: 419px) {
+  .op-app .op-tabs [role="tab"] { flex: 1 1 0; min-width: 0; justify-content: center; padding: 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .op-app .op-tabs [role="tab"][aria-selected="false"] .op-pill { display: none; }
+}
+
+@media (max-width: 359px) {
+  .op-app .op-tabs [role="tab"] .op-pill { display: none; }
+  /* A longer label (Finnish, Swedish) goes onto a second line rather than being cut. */
+  .op-app .op-tabs [role="tab"] { padding: 0 2px; font-size: 12.5px; line-height: 1.1; text-align: center; text-overflow: clip; white-space: normal; }
+}
+
+/* A touch screen has no keyboard to advertise: the key hints would only take room from the words. */
+@media (pointer: coarse) and (hover: none) {
+  .op-app .op-kbd,
+  .op-app .op-sb-keys,
+  .op-app .op-hint,
+  .op-app .op-key-hint { display: none; }
+}
+
+/*
+ * Forced colours (Windows high contrast) drop backgrounds and shadows, so whatever a state or an edge showed by those has to
+ * show by an outline, a border or a mark. System colour keywords are the whole palette here.
+ */
+@media (forced-colors: active) {
+  .op-app .op-panel,
+  .op-app .op-callstrip,
+  .op-app .op-banner,
+  .op-app .op-chip,
+  .op-app .op-btn,
+  .op-app .op-icon-btn,
+  .op-app .op-input,
+  .op-app .op-seg { border: 1px solid CanvasText; }
+
+  .op-app .op-seg [aria-checked="true"],
+  .op-app .op-pane-tab[aria-pressed="true"],
+  .op-app .op-tabs [role="tab"][aria-selected="true"],
+  .op-app .op-rail-item[aria-current="page"],
+  .op-app .op-row-link[aria-current="true"],
+  .op-app .op-table tr.is-selected td,
+  .op-app .op-f-row.is-cursor,
+  .op-app .op-u.sel {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .op-app .op-btn.alert,
+  .op-app .op-btn.primary { border-width: 2px; }
+  .op-app :focus-visible { outline: 3px solid Highlight; outline-offset: 2px; }
+  .op-app .op-arm-bar { background: Highlight; }
+
+  /* Where the call stands, and which call is open: both were shown by a fill that forced colours remove. */
+  .op-app .op-phase.current .op-phase-mark { border: 3px solid Highlight; }
+  .op-app .op-phase.current .op-phase-label { text-decoration: underline; text-underline-offset: 3px; }
+  .op-app .op-q-item.is-active .op-q-link { outline: 3px solid Highlight; outline-offset: -3px; }
+
+  /*
+   * Forced colours leave an SVG fill as it was drawn, so a light label would sit on the system's page and vanish. The map's
+   * words take the system's text colour, with no halo in the colour of the text, and its markers the system's page colour.
+   */
+  .op-app .op-m-t,
+  .op-app .op-m-s,
+  .op-app .op-m-gap text,
+  .op-app .op-m-centre text,
+  .op-app .op-m-north text { fill: CanvasText; stroke: none; paint-order: normal; }
+  .op-app .op-m-pin text:not(.op-m-t) { fill: CanvasText; }
+  .op-app .op-m-north circle,
+  .op-app .op-m-gap rect,
+  .op-app .op-m-centre rect,
+  .op-app .op-m-pin circle:not(.op-m-dot) { fill: Canvas; stroke: CanvasText; }
+  .op-app .op-m-north path { fill: CanvasText; }
+  .op-app .op-m-pin.ok circle:not(.op-m-dot),
+  .op-app .op-m-centre.near rect { stroke-width: 3.5; }
+  /* The legend's filled swatches are backgrounds, which forced colours remove: a thick border makes them solid again. */
+  .op-app .op-map-legend .inc,
+  .op-app .op-map-legend .unit { box-sizing: border-box; border: 4.5px solid CanvasText; }
+}

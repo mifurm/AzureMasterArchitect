@@ -27,8 +27,8 @@ const requiredTokens = [
   "text", "body", "text-2", "text-3", "muted",
   ...["mint", "cyan", "amber", "red", "blue", "violet"].flatMap((hue) => [hue, `${hue}-hi`, `${hue}-pale`]),
   "accent", "accent-hi",
-  "line", "tint", "overlay", "shade", "fill-1", "fill-2", "fill-3", "glow",
-  "chrome", "chrome-text", "chrome-accent",
+  "line", "control-line", "tint", "overlay", "shade", "fill-1", "fill-2", "fill-3", "glow",
+  "chrome", "chrome-text", "chrome-accent", "chrome-ok", "chrome-live", "chrome-warn", "chrome-bad",
   "unit-ems", "unit-police", "unit-fire", "unit-off",
   "font-ui", "font-mono", "font-mono-ui", "fs-floor"
 ].map((name) => `--${name}`);
@@ -110,10 +110,26 @@ describe("UI theme contract (themes.css)", () => {
     expect(failures).toEqual([]);
   });
 
+  it.each(themes.map((theme) => theme.id))("%s draws the border of a control at 3:1 on every surface (WCAG 1.4.11)", (id) => {
+    const colour = resolver(themeBlock(id)!.tokens);
+    const failures = surfaces
+      .map((surface) => [surface, contrast(colour("control-line"), colour(surface))] as const)
+      .filter(([, ratio]) => ratio < 3)
+      .map(([surface, ratio]) => `control-line on ${surface}: ${ratio.toFixed(2)}`);
+    expect(failures).toEqual([]);
+  });
+
   it.each(themes.map((theme) => theme.id))("%s header text and highlight are readable on the header colour", (id) => {
     const colour = resolver(themeBlock(id)!.tokens);
     expect(contrast(colour("chrome-text"), colour("chrome"))).toBeGreaterThanOrEqual(4.5);
     expect(contrast(colour("chrome-accent"), colour("chrome"))).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each(themes.map((theme) => theme.id))("%s keeps the state hues of the header distinguishable and readable on it", (id) => {
+    const colour = resolver(themeBlock(id)!.tokens);
+    const hues = ["chrome-ok", "chrome-live", "chrome-warn", "chrome-bad"];
+    for (const hue of hues) expect(contrast(colour(hue), colour("chrome")), hue).toBeGreaterThanOrEqual(4.5);
+    expect(new Set(hues.map((hue) => colour(hue).join(","))).size, "no two state hues may coincide").toBe(hues.length);
   });
 
   it.each(themes.map((theme) => theme.id))("%s renders the dark header scope readably (when it has one)", (id) => {
@@ -153,5 +169,22 @@ describe("component stylesheets", () => {
       return found.length ? [`${file.slice(clientDir.length)}: ${[...new Set(found)].slice(0, 4).join(", ")}`] : [];
     });
     expect(offenders).toEqual([]);
+  });
+
+  // A stray closing brace makes a browser read the next rule's selector as part of a broken rule and drop it,
+  // silently, so every stylesheet must balance.
+  it("close every block they open", () => {
+    const unbalanced = stylesheets(clientDir.replace(/\/$/, "")).flatMap((file) => {
+      let depth = 0;
+      let line = 1;
+      let firstStray = 0;
+      for (const character of stripComments(readFileSync(file, "utf8"))) {
+        if (character === "\n") line++;
+        else if (character === "{") depth++;
+        else if (character === "}" && --depth < 0 && !firstStray) firstStray = line;
+      }
+      return firstStray || depth !== 0 ? [`${file.slice(clientDir.length)}: ${firstStray ? `stray "}" near line ${firstStray}` : `${depth} block(s) left open`}`] : [];
+    });
+    expect(unbalanced).toEqual([]);
   });
 });

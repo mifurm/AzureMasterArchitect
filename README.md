@@ -4,8 +4,21 @@ An Azure-ready, fully interactive proof of concept for safe AI assistance in a s
 
 > **POC boundary:** Use synthetic content only. Scenario providers are deterministic; optional continuous recognition, translation, and voice playback call Azure AI Speech. Runtime extraction and automation are bounded demo rules, not validated clinical AI. The application is not certified for operational emergency use and has no live dispatch integration.
 
+## Two ways in
+
+The start screen (`/`) offers two options. Both run on the same API and the same synthetic data.
+
+| | **112 operator workstation** (`/?mode=operator`) | **Guided demo** (`/?mode=demo`) |
+|---|---|---|
+| For | A call-taker working a simulated shift | A presenter or stakeholder |
+| What you see | A control-room application: a work queue with waiting times, one call at a time with its identity always in view, facts to confirm with one key, the proposed response and a two-step alert, the incident record, and Incidents, Units and Shift pages | The Ministry showcase, the business walk-through, evaluation, executive and assurance views, role simulation and the speech demonstration |
+| Keys | `1` and `2` on the start screen | `←` `→`, `N`, `Esc` in the showcase |
+
+In the workstation, press `A` to answer the next call, `F` to jump to the facts that need a decision, `Enter` to confirm one, `Shift+Enter` to arm the alert and `?` for every key. Telephony and ERICA are shown as *Simulated*: nothing is sent to a real unit. The user menu opens the guided demo and the start screen, and holds the training controls (speed, arrivals, adding a contact). Design, safety model, keyboard map, responsive behaviour and how it was reviewed: [docs/operator-workstation.md](docs/operator-workstation.md).
+
 ## What is implemented
 
+- a **112 operator workstation** that drives the real API: a seeded work queue with overflow, call answering, translation-first transcript, facts pinned for confirmation, location verification, a two-step human alert, record review and an audit trail, with Finnish, Swedish and English text and four themes (see [Two ways in](#two-ways-in))
 - [Alternative Azure Local VM/AKS synthetic deployment](deploy/azure-local/README.md), using a DocumentDB-compatible or PostgreSQL store and optional review-only Foundry Local inference; target-environment verification remains required
 - opt-in application authentication (OIDC/Entra ID or development HMAC tokens) with server-enforced role-binding, a resilience layer (circuit breaker/timeout/retry) wrapping Azure Speech/Maps/Local Foundry calls, a tamper-evident audit hash chain, operational-incident classification with NIS2-style 24h/72h/1-month timers, API hardening (security headers, rate limiting), configurable database connection pooling, a centre-local offline store-and-forward outbox, and a bounded backpressure queue for live-call ingestion — see [docs/resilience-scale-roadmap.md](docs/resilience-scale-roadmap.md) for the full capability record, file references, and remaining gaps
 - 1,014 reproducible Finnish, Swedish, English, Russian, Arabic, Sámi, and unsupported-language examples; the original 14 remain the scored evaluation suite, while 1,000 multi-issue cases across six languages are exploratory fixtures with unvalidated translations
@@ -36,11 +49,11 @@ An Azure-ready, fully interactive proof of concept for safe AI assistance in a s
 - bounded browser transcript outbox, retained operator-note drafts, measured processing latency, and an explicit human gap-resolution loop
 - live Azure neural-voice playback (text to speech)
 - demo container and Azure Container Apps infrastructure
-- a **Ministry showcase** (the default landing view): a guided story of ten chapters and five deep-dive labs built on the Agency's published figures, with a provenance badge on every number (see [Ministry showcase](#ministry-showcase))
+- a **Ministry showcase** (the opening view of the guided demo): a guided story of ten chapters and five deep-dive labs built on the Agency's published figures, with a provenance badge on every number (see [Ministry showcase](#ministry-showcase))
 
 ## Ministry showcase
 
-The application opens on the **Ministry showcase**, a guided story of about 15 minutes for the Ministry of the Interior and the Emergency Response Centre Agency. It is built on the Agency's own published figures (performance agreement 2026–29, annual accounts 2025, budget proposal 2027). Every number carries a provenance badge, explained in [Executive and evaluation evidence](#executive-and-evaluation-evidence). All calls, voices and results are synthetic; nothing is a real emergency call and a human decides every dispatch.
+The **guided demo** (`/?mode=demo`) opens on the **Ministry showcase**, a guided story of about 15 minutes for the Ministry of the Interior and the Emergency Response Centre Agency. It is built on the Agency's own published figures (performance agreement 2026–29, annual accounts 2025, budget proposal 2027). Every number carries a provenance badge, explained in [Executive and evaluation evidence](#executive-and-evaluation-evidence). All calls, voices and results are synthetic; nothing is a real emergency call and a human decides every dispatch.
 
 Keys: `←` / `→` change chapter, `N` shows presenter notes, `Esc` returns to the overview. Every chapter also works on its own. Only **Pull the plug** needs the API: `GET /api/ministry/resilience/state` and `POST …/chaos`, `…/turn`, `…/transfer`, `…/correction` (scripted synthetic text only, validated with strict schemas, bounded in-memory sessions, one shared simulation per server process, behind the same authentication and rate limiting as the rest of `/api`). The other chapters run in the browser. The evidence pack reads `/api/health` and `/api/evaluation` when you press *Generate*.
 
@@ -67,11 +80,13 @@ Honest limits, stated in the product as well: the call-timeline durations are as
 
 ### Interface languages and UI assessment
 
-Use **Interface language** in the header to select **Suomi**, **Svenska**, or **English**. English is the default; the choice is saved in this browser. The operator, business, executive, evaluation, assurance and role views and the speech-demo controls use the selected interface language, with Finnish/Finland-Swedish date and number conventions where appropriate. The Ministry showcase translates its navigation, chapter titles, headline numbers and provenance vocabulary; long explanatory prose inside the labs falls back to English.
+Use **Interface language** in the header (in the workstation, the language switch in the top bar) to select **Suomi**, **Svenska**, or **English**. English is the default; the choice is saved in this browser and shared by both options. The operator workstation, the business, executive, evaluation, assurance and role views and the speech-demo controls use the selected interface language, with Finnish/Finland-Swedish date and number conventions where appropriate. The Ministry showcase translates its navigation, chapter titles, headline numbers and provenance vocabulary; long explanatory prose inside the labs falls back to English. The workstation also translates the protocol questions, findings, record text, audit events and unit reasons of its six shift scenarios; scenarios outside those six are shown as recorded.
+
+The sections below describe the guided demo's views (**Operations**, **Business demo**, **Executive**, …) unless they say otherwise; the workstation is described in [docs/operator-workstation.md](docs/operator-workstation.md).
 
 This changes interface text, not the recorded language of caller statements, clinical/protocol content, incident records, or audit evidence. Speech-recognition language is a separate control. The translations are demo terminology and require qualified Finnish/Swedish domain review before operational use; they are not evidence of clinical or language-fairness validation.
 
-The [UI realism assessment](./docs/ui-realism-assessment.md) compares the demo with public OpenMRS, Oracle Health, OnCall Dispatch, OpenEMR and NHS design documentation. The demo is a plausible AI-assistance workspace, **not** a complete EHR or operational CAD replacement.
+The [UI realism assessment](./docs/ui-realism-assessment.md) compares the demo with public OpenMRS, Oracle Health, OnCall Dispatch, OpenEMR and NHS design documentation. The guided demo is a plausible AI-assistance workspace, **not** a complete EHR or operational CAD replacement; the operator workstation closes several of the gaps that assessment lists (worklist, persistent incident context, resource status, density) but remains a simulated training environment without telephony, ERICA or live dispatch.
 
 Requirements:
 
@@ -89,7 +104,7 @@ interface is required; the application does not authenticate clients.
 
 ### UI themes
 
-Four looks ship with the app. Pick one with the colour chips next to **Interface language** in the header, or from **Choose a look** at the bottom of the Ministry showcase overview. The choice is saved in this browser, and `?theme=suomi` opens a link in a given look.
+Four looks ship with the app. Pick one with the colour chips next to **Interface language** in the header (the workstation has a **Theme** menu in its top bar), or from **Choose a look** at the bottom of the Ministry showcase overview. The choice is saved in this browser, and `?theme=suomi` opens a link in a given look.
 
 | Theme | Look | Best for |
 | --- | --- | --- |
@@ -592,7 +607,9 @@ for the research, changes and remaining release gates.
 ## Project structure
 
 ```text
-src/client/            React operator, demo, evaluation, and assurance UI
+src/client/            React entry (launcher, mode routing), i18n and shared UI
+src/client/operator/   The 112 operator workstation: shift engine (shift/), call desk (workstation/), pages, chrome, map geometry
+src/client/demo/       The guided demo shell: operations, business demo, executive, evaluation, assurance and role views
 src/client/themes.css  Design tokens: one block per UI theme (see docs/ui-themes.md)
 src/client/showcase/   Ministry showcase shell, shared kit and one directory per lab
 src/server/data/       Synthetic scenarios and ground truth

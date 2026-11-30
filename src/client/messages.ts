@@ -1,5 +1,10 @@
 // Each entry contains Finnish and Finland-Swedish interface text; English is the key.
-export const messages = {
+// The operator workstation and the launcher keep their text in messages.operator.ts, and the text the shift scenarios
+// put on screen in messages.scenarios.ts; both are merged at the end of this file.
+import { operatorMessages } from "./messages.operator";
+import { scenarioMessages } from "./messages.scenarios";
+
+const baseMessages = {
   "Capture mode": ["Tallennustila", "Insamlingsläge"],
   "Demonstration": ["Demonstraatio", "Demonstration"],
   "Synthetic shadow evaluation": ["Synteettinen varjoarviointi", "Syntetisk skuggutvärdering"],
@@ -957,5 +962,7 @@ export const messages = {
   "About a fifth of what reaches 112 does not belong there: the AI may redirect the obvious ones, never an emergency, and the lab shows false containment first.": ["Noin viidennes 112:een tulevista ilmoituksista ei kuulu sinne: tekoäly saa ohjata ilmeiset tapaukset muualle, ei koskaan hätätilannetta, ja laboratorio näyttää ensin virheelliset rajaukset.", "Ungefär en femtedel av det som når 112 hör inte hemma där: AI får hänvisa de uppenbara fallen vidare, aldrig en nödsituation, och labbet visar felaktig avgränsning först."],
   "Where a person may be unable to speak, the AI only recommends, and real-time text lets it read while the message is typed.": ["Kun ihminen ei ehkä pysty puhumaan, tekoäly vain suosittelee, ja reaaliaikateksti antaa sen lukea viestiä jo kirjoituksen aikana.", "Där en person kanske inte kan tala rekommenderar AI bara, och realtidstext låter den läsa medan meddelandet skrivs."],
 } satisfies Record<string, readonly [string, string]>;
+
+export const messages = { ...baseMessages, ...operatorMessages, ...scenarioMessages } satisfies Record<string, readonly [string, string]>;
 
 export type MessageKey = keyof typeof messages;

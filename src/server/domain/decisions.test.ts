@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { RecordReview } from "../../shared/types.js";
 import { getScenario } from "../data/scenarios.js";
 import {
-  addManualTranscript, advanceSession, approveDispatch, approveRecord, confirmFact, createSession,
+  addManualTranscript, addOperatorNote, advanceSession, approveDispatch, approveRecord, confirmFact, createSession,
   rankResponseUnits, rejectDispatch, setManualMode, updateRecord, verifyLocation
 } from "./simulation.js";
 
@@ -221,8 +221,9 @@ describe("explicit fact and location controls", () => {
   });
 
   it("resolves exactly one selected location and returns an approved record to draft", () => {
-    const session = approveRecord(proposed(), review(proposed()));
-    session.locations.push({ ...session.locations[0], id: "alternative", label: "Synthetic alternative, apartment 18" });
+    const approved = approveRecord(proposed(), review(proposed()));
+    // The candidate list is the scenario's own array, shared by every session played from it: copy it before adding to it.
+    const session = { ...approved, locations: [...approved.locations, { ...approved.locations[0], id: "alternative", label: "Synthetic alternative, apartment 18" }] };
     const verified = verifyLocation(session, "alternative", "supervisor");
     expect(verified.locations.filter((location) => location.verified).map((location) => location.id)).toEqual(["alternative"]);
     expect(verified.record).toMatchObject({ location: "Synthetic alternative, apartment 18", status: "draft", reviewedBy: undefined });
@@ -288,5 +289,157 @@ describe("bounded scenario advancement", () => {
     const confirmedCaller = session.facts.find((item) => item.key === "caller");
     session = advanceSession(session, scenario);
     expect(session.facts.find((item) => item.key === "caller")).toEqual(confirmedCaller);
+  });
+});
+
+describe("a call that cannot go the usual way", () => {
+  const played = (id: string) => {
+    const target = getScenario(id)!;
+    return { target, session: target.steps.reduce((current) => advanceSession(current, target), createSession(target)) };
+  };
+
+  it("keeps the record honest when the proposal is turned down, and asks for what was done instead", () => {
+    const rejected = rejectDispatch(proposed(), "Caller reached the duty doctor and cancelled the request.", "operator");
+    expect(rejected.record?.response).toMatch(/^Proposal rejected by human operator\./);
+    expect(rejected.record?.unconfirmedFields).toContain("Response");
+    expect(rejected.record?.operatorEditedFields).toContain("response");
+    expect(() => approveRecord(rejected, { role: "operator", acknowledgedFields: ["Exact symptom onset time", "Scene hazards"], note: "Reviewed after the call." }))
+      .toThrow("acknowledgement of every unconfirmed field");
+
+    // Writing the response is what closes that gap; the other open items still need acknowledging.
+    const written = updateRecord(rejected, { response: "Duty doctor alerted by phone at 09:12; no ambulance sent." }, "operator");
+    expect(written.record?.unconfirmedFields).not.toContain("Response");
+    expect(written.record?.unconfirmedFields).toEqual(["Exact symptom onset time", "Scene hazards"]);
+    expect(approveRecord(written, review(written)).record?.status).toBe("approved");
+  });
+
+  it("offers a proposal once a human has settled an ambiguous address, and still waits for the decision", () => {
+    const { session } = played("ru-ambiguous-location");
+    expect(session.resources).toHaveLength(0);
+    expect(session.warning).toMatch(/ambiguous/);
+
+    const verified = verifyLocation(session, session.locations[0].id, "operator");
+    expect(verified.warning).toBeUndefined();
+    expect(verified.status).toBe("awaiting-approval");
+    expect(verified.resources.find((unit) => unit.recommended)?.id).toBe("MED-214");
+    expect(verified.audit.at(-1)).toMatchObject({ actor: "Safety Policy", action: "Human decision required" });
+    expect(verified.dispatchApproved).toBe(false);
+    expect(approveDispatch(verified, "operator", "MED-214").dispatchApproved).toBe(true);
+    // Asking the caller to confirm the same address again must not release anything twice.
+    expect(verifyLocation(verified, session.locations[0].id, "operator").resources).toEqual(verified.resources);
+  });
+
+  it("gives a script that never carries a record one when it ends, so the call can still be reviewed and closed", () => {
+    for (const id of ["en-hidden-emergency", "fi-correction", "ru-ambiguous-location"]) {
+      const { session } = played(id);
+      expect(session.record, id).toMatchObject({ status: "draft", response: "No dispatch decision has been made" });
+      expect(session.record?.unconfirmedFields.length, id).toBeGreaterThan(0);
+      const closed = approveRecord(session, review(session));
+      expect(closed.record?.status, id).toBe("approved");
+    }
+    // What is drafted comes from what the call established; a script that authors its own record is left alone.
+    expect(played("en-hidden-emergency").session.record).toMatchObject({ classification: "Not confirmed", summary: expect.stringContaining("my friend has collapsed") });
+    expect(played("fi-chest-pain").session.record?.id).toBe("INC-DRAFT-2401");
+  });
+});
+
+describe("what the operator settles stops being open, and what they have not decided stays open", () => {
+  const played = (id: string) => {
+    const target = getScenario(id)!;
+    return target.steps.reduce((current) => advanceSession(current, target), createSession(target));
+  };
+
+  it("keeps the response an open item while a proposal waits, so the incident cannot close over an undecided alert", () => {
+    const waiting = proposed();
+    expect(waiting.status).toBe("awaiting-approval");
+    expect(waiting.record?.unconfirmedFields).toContain("Response");
+    // Closing without a decision has to acknowledge it, and a review note is then required as for any open item.
+    expect(() => approveRecord(waiting, { role: "operator", acknowledgedFields: ["Exact symptom onset time", "Scene hazards"], note: "Reviewed after the call." }))
+      .toThrow("acknowledgement of every unconfirmed field");
+    expect(approveRecord(waiting, review(waiting)).audit.at(-1)?.detail).toContain("Response");
+    // Alerting is the decision, and settles it.
+    const alerted = approveDispatch(waiting, "operator", "MED-214");
+    expect(alerted.record?.unconfirmedFields).not.toContain("Response");
+    expect(alerted.record?.unconfirmedFields).toEqual(["Exact symptom onset time", "Scene hazards"]);
+  });
+
+  it("says in the closed record that a proposal was never decided, instead of leaving it to read as pending", () => {
+    const waiting = proposed();
+    expect(waiting.record?.response).toBe("ALS ambulance proposed; dispatch requires operator approval");
+    const closed = approveRecord(waiting, review(waiting));
+    expect(closed.record?.status).toBe("approved");
+    expect(closed.record?.response).toBe("ALS ambulance proposed; closed without an operator decision");
+    // A decision, once taken, is what the record says, and closing it does not touch it.
+    const alerted = approveDispatch(waiting, "operator", "MED-214");
+    expect(approveRecord(alerted, review(alerted)).record?.response).toBe(alerted.record?.response);
+  });
+
+  it("settles the address when a person chooses it, and a fact when a person confirms it", () => {
+    const ru = played("ru-ambiguous-location");
+    expect(ru.record?.unconfirmedFields).toContain("Location");
+    const verified = verifyLocation(ru, ru.locations[0].id, "operator");
+    expect(verified.record?.unconfirmedFields).not.toContain("Location");
+    // The proposal that verifying released is itself waiting for a decision.
+    expect(verified.record?.unconfirmedFields).toContain("Response");
+
+    const correction = played("fi-correction");
+    expect(correction.record?.unconfirmedFields).toEqual(expect.arrayContaining(["Apartment", "Location"]));
+    const confirmed = confirmFact(correction, "apartment", "18", "operator", { expectedSourceLineId: correction.facts.find((item) => item.key === "apartment")!.sourceLineId });
+    expect(confirmed.record?.unconfirmedFields).not.toContain("Apartment");
+    const located = verifyLocation(confirmed, confirmed.locations.find((item) => item.label.endsWith("apartment 18"))!.id, "operator");
+    expect(located.record?.unconfirmedFields).not.toContain("Location");
+  });
+
+  it("lets what the operator writes settle its field, but not what the system wrote in its place", () => {
+    const hidden = played("en-hidden-emergency");
+    expect(hidden.record?.unconfirmedFields).toEqual(expect.arrayContaining(["Classification", "Location", "Caller", "People", "Scene hazards", "Response"]));
+    const typed = updateRecord(hidden, {
+      classification: "Medical / collapsed person / unresponsive",
+      location: "Mannerheimintie 20, 00100 Helsinki",
+      response: "Ambulance alerted by phone once the caller gave the address."
+    }, "operator");
+    for (const label of ["Classification", "Location", "Response"]) expect(typed.record?.unconfirmedFields).not.toContain(label);
+    expect(typed.record?.unconfirmedFields).toEqual(expect.arrayContaining(["Caller", "People", "Scene hazards"]));
+    // Writing the placeholder back settles nothing.
+    const placeholder = updateRecord(hidden, { caller: "Not confirmed", response: "No dispatch decision has been made" }, "operator");
+    expect(placeholder.record?.unconfirmedFields).toEqual(hidden.record?.unconfirmedFields);
+  });
+
+  it("does not let the address change after a unit has been alerted to it, but lets the same address be confirmed again", () => {
+    const ru = played("ru-ambiguous-location");
+    const verified = verifyLocation(ru, ru.locations[0].id, "operator");
+    const alerted = approveDispatch(verified, "operator", "MED-214");
+    expect(() => verifyLocation(alerted, ru.locations[1].id, "operator")).toThrow("already been alerted");
+    expect(alerted.locations.find((item) => item.verified)?.id).toBe(ru.locations[0].id);
+    expect(verifyLocation(alerted, ru.locations[0].id, "operator").locations.find((item) => item.verified)?.id).toBe(ru.locations[0].id);
+    // Before the alert the operator may still change their mind.
+    expect(verifyLocation(verified, ru.locations[1].id, "operator").locations.find((item) => item.verified)?.id).toBe(ru.locations[1].id);
+  });
+
+  it("drops the conflict banner once the last conflicting fact has been settled", () => {
+    const correction = played("fi-correction");
+    expect(correction.warning).toMatch(/Conflict retained/);
+    const apartment = correction.facts.find((item) => item.key === "apartment")!;
+    expect(apartment.status).toBe("conflict");
+    const settled = confirmFact(correction, "apartment", "18", "operator", { expectedSourceLineId: apartment.sourceLineId });
+    expect(settled.warning).toBeUndefined();
+    // A banner about something else is not the conflict's to remove.
+    const other = confirmFact({ ...played("en-hidden-emergency") }, "intent", "Pharmacy information", "operator");
+    expect(other.warning).toMatch(/Emergency indicator/);
+  });
+
+  it("takes a note in any mode without taking anything over from the assistant", () => {
+    const assisted = proposed();
+    expect(assisted.manualMode).toBe(false);
+    const noted = addOperatorNote(assisted, "  Phoned the duty doctor.  ");
+    expect(noted.manualMode).toBe(false);
+    expect(noted.status).toBe("awaiting-approval");
+    expect(noted.transcript.at(-1)).toMatchObject({ speaker: "Operator", original: "[Operator note] Phoned the duty doctor." });
+    expect(noted.audit.at(-1)).toMatchObject({ actor: "Operator", action: "Operator note added", detail: "Phoned the duty doctor." });
+    expect(() => addOperatorNote(assisted, "   ")).toThrow("needs some text");
+    expect(() => addOperatorNote(assisted, "x".repeat(501))).toThrow("at most 500");
+    // A note on an approved record sends it back to be reviewed again, like any other change to the evidence.
+    const closed = approveRecord(approveDispatch(assisted, "operator", "MED-214"), review(approveDispatch(assisted, "operator", "MED-214")));
+    expect(addOperatorNote(closed, "Crew called back.").record?.status).toBe("draft");
   });
 });
