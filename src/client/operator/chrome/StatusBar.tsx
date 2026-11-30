@@ -30,7 +30,6 @@ export function StatusBar({ onTraining }: { onTraining(): void }) {
 
   const assistValue = health.assist === "ok" ? t("In service") : health.assist === "degraded" ? t("Degraded") : health.assist === "down" ? t("Offline") : "…";
   const storageValue = health.storage === "ok" ? t("In service") : health.storage === "down" ? t("Unavailable") : "…";
-  const mapsValue = health.maps === "azure" ? t("Azure Maps") : t("Schematic");
 
   return (
     <footer className="op-statusbar" aria-label={t("System status")}>
@@ -38,7 +37,8 @@ export function StatusBar({ onTraining }: { onTraining(): void }) {
         <Item tone="sim" label={t("Telephony")} value={t("Simulated")} title={t("This environment has no telephony; calls are simulated.")} />
         <Item tone="sim" label="ERICA" value={t("Simulated")} title={t("No ERICA integration: the workstation runs beside it and writes nothing to it.")} />
         <Item tone={toneOf(health.assist)} label={t("AI assist")} value={assistValue} />
-        <Item tone={health.maps === "azure" ? "ok" : "sim"} label={t("Maps")} value={mapsValue} />
+        {/* The workstation draws its own schematic maps whatever the platform has configured, so this says what the desk has. */}
+        <Item tone="sim" label={t("Maps")} value={t("Schematic")} title={t("The workstation draws schematic maps; it has no street-level base map.")} />
         <Item tone={toneOf(health.storage)} label={t("Storage")} value={storageValue} />
       </div>
       {/* In priority order, laid out right to left: when the bar is narrow, what wraps out of sight is the least needed. */}

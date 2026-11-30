@@ -231,7 +231,7 @@ export function ShiftPage() {
               <li><span>{t("Workstation service")}</span><LevelChip level={health.service} ok={t("In service")} /></li>
               <li><span>{t("Storage")}</span><LevelChip level={health.storage} ok={t("In service")} /></li>
               <li><span>{t("AI assist")}</span><LevelChip level={health.assist} ok={t("In service")} /></li>
-              <li><span>{t("Maps")}</span><StatusChip tone={health.maps === "azure" ? "ok" : "mute"}>{health.maps === "azure" ? t("Azure Maps") : t("Schematic")}</StatusChip></li>
+              <li><span>{t("Maps")}</span><StatusChip tone="mute">{t("Schematic")}</StatusChip></li>
             </ul>
             {health.dependencies.length > 0 && (
               <>

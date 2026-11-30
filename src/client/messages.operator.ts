@@ -97,8 +97,8 @@ export const operatorMessages = {
   "Degraded": ["Heikentynyt", "Nedsatt"],
   "Offline": ["Ei yhteyttä", "Ej ansluten"],
   "Maps": ["Kartat", "Kartor"],
-  "Azure Maps": ["Azure Maps", "Azure Maps"],
   "Schematic": ["Kaavio", "Schematisk"],
+  "The workstation draws schematic maps; it has no street-level base map.": ["Työasema piirtää kaaviokarttoja; sillä ei ole katukarttapohjaa.", "Arbetsstationen ritar schematiska kartor; den har ingen gatukarta som underlag."],
   "Storage": ["Tallennus", "Lagring"],
   "Training environment · synthetic data": ["Harjoitusympäristö · synteettinen aineisto", "Övningsmiljö · syntetiska data"],
 

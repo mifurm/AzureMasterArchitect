@@ -57,6 +57,21 @@ describe("112 operator workstation", () => {
     expect(memory.counts.create).toBe(0);
   });
 
+  it("calls its maps schematic wherever it runs, also where the platform has a street map configured", async () => {
+    // The workstation draws its own maps and never asks the platform for a base map, so what it says must not follow the platform's setting.
+    holder.api = { ...memory.api, fleetConfiguration: async () => ({ clientId: "street-map", contacts: {} }) };
+    render(<App initialMode="operator" />);
+    await advance(0.2);
+    const status = screen.getByRole("contentinfo", { name: "System status" });
+    expect(within(status).getByText("Maps").parentElement).toHaveTextContent("Schematic");
+    expect(status).not.toHaveTextContent("Azure Maps");
+    fireEvent.click(screen.getByRole("button", { name: /^Shift/ }));
+    await advance(0.5);
+    const systems = screen.getByRole("heading", { name: "Systems" }).closest("section")!;
+    expect(within(systems).getByText("Maps").parentElement).toHaveTextContent("Schematic");
+    expect(systems).not.toHaveTextContent("Azure Maps");
+  });
+
   it("answers the call and shows each line when it is said, not before", async () => {
     await answerFirstCall();
     expect(memory.counts.create).toBe(1);
