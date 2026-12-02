@@ -46,6 +46,7 @@ before="$(az postgres flexible-server show --resource-group "$AZURE_RESOURCE_GRO
 started=$SECONDS
 ensure_database_running
 log "PostgreSQL server $database: $before -> Ready after $((SECONDS - started)) s."
+ready_at=$SECONDS
 summary "### Database"
 summary ""
 summary "| | |"
@@ -77,7 +78,6 @@ if [[ -z "$url" ]]; then
 fi
 
 log "Waiting up to $wait_seconds s for $url/api/health to report the database as ok."
-started=$SECONDS
 deadline=$((SECONDS + wait_seconds))
 while true; do
   : >"$work/health"
@@ -92,5 +92,5 @@ while true; do
   fi
   sleep 5
 done
-log "The application reports the database as ok, $((SECONDS - started)) s after the server was ready."
+log "The application reports the database as ok, $((SECONDS - ready_at)) s after the server was ready."
 summary "| Application | $url reports the database ok |"
