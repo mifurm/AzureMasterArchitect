@@ -13,6 +13,7 @@ OpenID Connect, and every third-party tool it runs is pinned to a commit or a ch
 | [Deploy](../.github/workflows/cd.yml) | push to `main` (documentation-only pushes are ignored), manual | CI and Security, then build and verify the image, then the AI evaluation and red team, then deploy to Azure. |
 | [AI assurance](../.github/workflows/ai-assurance.yml) | pull requests that touch the AI code, **weekly (Mon 05:43 UTC)**, called by Deploy, manual | Attacks and evaluates the AI parts of the assistant; an optional step with the modes `gate`, `report` and `off` ([ai-assurance.md](./ai-assurance.md)). In a release it attacks the image that is about to be deployed. |
 | [Infrastructure](../.github/workflows/infrastructure.yml) | manual | `plan` shows what the template would change (nothing is changed); `apply` provisions without releasing an image. |
+| [Start database](../.github/workflows/start-database.yml) | manual | Starts the PostgreSQL server after the tenant's nightly stop, then waits until the application reports the database as ok. [start-database.sh](../scripts/ci/start-database.sh) does the work and also runs from a shell. |
 | [Dependabot](../.github/dependabot.yml) | weekly | Pull requests for npm packages, the base image digest and the pinned actions, with a 7-day cooldown. |
 
 ```text
@@ -154,6 +155,7 @@ broken image (the service answered throughout).
 | Re-run a failed run | Re-run failed jobs, or all jobs (artifacts are overwritten). The verified image is kept for **one day**; if you add required reviewers, approve within a day or re-run from the start. |
 | Preview an infrastructure change | Actions, **Infrastructure**, `plan`. |
 | Re-apply a changed repository variable (for example `PUBLIC_DEMO_INGRESS`) | Actions, **Infrastructure**, `apply`. |
+| Bring saved calls back after the nightly database stop | `gh workflow run start-database.yml`, then `gh run watch --exit-status` and pick the run (about four minutes), or Actions, **Start database**, Run workflow. It is done when `GET /api/health` reports the database as ok. It runs from `main` only, like every workflow that signs in to Azure, and waits for a deployment that is running. With an Azure session of your own: `AZURE_RESOURCE_GROUP=<rg> scripts/ci/start-database.sh`. |
 | Roll back by hand | `az containerapp update -g <rg> -n <app> --image <earlier image> --revision-suffix rb1`. Earlier images stay in the registry as `<commit>` tags. |
 | Find what runs now | `az containerapp show -g <rg> -n <app> --query "{image:properties.template.containers[0].image, commit:tags.\"deployed-commit\", ai:tags.\"ai-assurance\"}"` |
 
@@ -211,6 +213,8 @@ These are the PSRule findings accepted for the synthetic demonstration, listed i
   region of a new environment, and `AZURE_AI_SERVICES_LOCATION` the Speech region.
 - **The nightly database stop** (see the README) does not affect releases. It does affect the Infrastructure workflow and
   infrastructure changes in Deploy, which start the server first and therefore take about two minutes longer at night.
+  The server stays stopped until something starts it: the Start database workflow does that on demand. Nothing starts it on a
+  schedule; a morning start would be an automation of its own (see the README).
 - **The AI assurance step adds about five minutes to a release** (the image is loaded and attacked after the build) and its
   weekly run uses one more runner. In `report` or `off` mode it cannot stop a release, not even when a tier crashes (the
   jobs are `continue-on-error` then, and the verdict reads the missing result as an error and only warns). In `gate` mode a
