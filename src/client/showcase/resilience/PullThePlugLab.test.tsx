@@ -1,5 +1,5 @@
 import { cleanup, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { dependencyNames, type DependencyName } from "../../../shared/ministry/resilience/topology";
 import { defaultLatencyAssumptions, modelLatency } from "../../../shared/ministry/resilience/sovereignty";
 import { failureModes } from "../../../shared/ministry/resilience/failure-modes";
@@ -10,9 +10,8 @@ import { pullThePlugMeta } from "./index";
 import { TransportError, type ResilienceTransport } from "./transport";
 
 // The lab streams a call in real time (a turn every 5 to 120 ms) and these tests wait for the page to catch up. A loaded CI
-// runner needs far longer than the default second for that, so every wait here gets five seconds and every test twenty.
+// runner needs far longer than the default second for that, so every wait here gets five seconds.
 configure({ asyncUtilTimeout: 5000 });
-vi.setConfig({ testTimeout: 20_000 });
 
 afterEach(() => {
   cleanup();
