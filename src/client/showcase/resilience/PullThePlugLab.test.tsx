@@ -1,5 +1,5 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { cleanup, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { dependencyNames, type DependencyName } from "../../../shared/ministry/resilience/topology";
 import { defaultLatencyAssumptions, modelLatency } from "../../../shared/ministry/resilience/sovereignty";
 import { failureModes } from "../../../shared/ministry/resilience/failure-modes";
@@ -8,6 +8,11 @@ import { I18nProvider } from "../../i18n";
 import { PullThePlugLab } from "./PullThePlugLab";
 import { pullThePlugMeta } from "./index";
 import { TransportError, type ResilienceTransport } from "./transport";
+
+// The lab streams a call in real time (a turn every 5 to 120 ms) and these tests wait for the page to catch up. A loaded CI
+// runner needs far longer than the default second for that, so every wait here gets five seconds and every test twenty.
+configure({ asyncUtilTimeout: 5000 });
+vi.setConfig({ testTimeout: 20_000 });
 
 afterEach(() => {
   cleanup();
@@ -133,32 +138,29 @@ describe("Pull the plug lab", () => {
     // The countdown exists only while a circuit is open. With the 300 ms cooldown of the other tests that is a window a loaded
     // runner can miss, so this one keeps the circuit open well past the call. Stay under 10 s: the label reads "10.0 s" after.
     plane = createAiPlane({ ...planeOptions, breakerCooldownMs: 5_000 });
-    const patient = { timeout: 5000 };
     renderLab({ turnIntervalMs: 60 });
     await click("Kill hub A");
     await click("Start call at Oulu");
 
     const indicator = screen.getByRole("status", { name: "Failover indicator" });
-    await waitFor(() => expect(indicator).toHaveTextContent("Served by hub B, failed over from hub A"), patient);
+    await waitFor(() => expect(indicator).toHaveTextContent("Served by hub B, failed over from hub A"));
     expect(stat("Serving hub").getByText("B")).toBeInTheDocument();
     expect(operationalBadge()).toHaveTextContent("Operational plane: UP");
     expect(stat("AI assistance").getByText("Degraded")).toBeInTheDocument();
 
-    await waitFor(() => expect(screen.getAllByText(/circuit open, probe in \d\.\d s/).length).toBeGreaterThan(0), patient);
+    await waitFor(() => expect(screen.getAllByText(/circuit open, probe in \d\.\d s/).length).toBeGreaterThan(0));
     expect(plane.state().dependencies.filter((entry) => entry.hub === "A" && entry.breaker.state === "open").length).toBeGreaterThan(0);
   });
 
   it("lists the missing context when the call overflows with replication lag", async () => {
-    // The call streams in real time (40 ms a turn), so a loaded CI runner needs more than the default second to see it through.
-    const patient = { timeout: 5000 };
     renderLab({ turnIntervalMs: 40 });
     await click("Start call at Oulu");
-    await screen.findByText(/#2 · /, undefined, patient);
+    await screen.findByText(/#2 · /);
 
     fireEvent.change(screen.getByLabelText(/Replication lag between hubs/), { target: { value: "6000" } });
     await click("Overflow this call Oulu → Vaasa");
 
-    const missing = await screen.findByLabelText("Missing AI context", undefined, patient);
+    const missing = await screen.findByLabelText("Missing AI context");
     const lines = within(missing).getAllByRole("listitem").map((item) => item.textContent ?? "");
     expect(lines[0]).toMatch(/^Transcript turns? 0/);
     expect(lines.every((line) => line.includes("not replicated to hub B"))).toBe(true);
@@ -166,10 +168,10 @@ describe("Pull the plug lab", () => {
     expect(screen.getAllByText("AI context for this call is incomplete (see list). Continue with ERICA and the caller; nothing was reconstructed.").length).toBeGreaterThan(1);
     expect(screen.queryByText("Nothing missing")).not.toBeInTheDocument();
 
-    await screen.findByText("finished", undefined, patient);
+    await screen.findByText("finished");
     expect(screen.queryByText("The resilience API is not responding")).not.toBeInTheDocument();
     expect(plane.sessions.list()[0]).toMatchObject({ centre: "vaasa", ownerHub: "B" });
-  }, 15_000);
+  });
 
   it("carries everything over when replication has no lag", async () => {
     renderLab({ turnIntervalMs: 40 });
@@ -196,11 +198,11 @@ describe("Pull the plug lab", () => {
     await click("Start call at Oulu");
     await screen.findByText(/#0 · /);
     await click("Kill ASR on both hubs");
-    await waitFor(() => expect(stat("Time to degrade").getByText(/^\d+ ms$|^\d\.\d s$/)).toBeInTheDocument(), { timeout: 3000 });
+    await waitFor(() => expect(stat("Time to degrade").getByText(/^\d+ ms$|^\d\.\d s$/)).toBeInTheDocument());
     expect(stat("Time to recover").getByText("\u2014")).toBeInTheDocument();
 
     await click("Restore everything");
-    await waitFor(() => expect(stat("Time to recover").getByText(/^\d+ ms$|^\d\.\d s$/)).toBeInTheDocument(), { timeout: 3000 });
+    await waitFor(() => expect(stat("Time to recover").getByText(/^\d+ ms$|^\d\.\d s$/)).toBeInTheDocument());
   });
 
   it("flags an extraction the evidence does not support instead of showing it as a fact", async () => {
