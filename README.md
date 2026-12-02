@@ -528,14 +528,21 @@ The application is built to survive it:
 - `GET /api/health` is the deep check: `200` with `database.status: "ok"`, or `503` with `status: "degraded"` and `database.status: "unavailable"`;
 - when the database returns the server reconnects without a restart. A wrong password or missing database is not an outage, so start-up still fails fast.
 
-To bring saved-call features back after the nightly stop:
+To bring saved-call features back after the nightly stop, run the **Start database** workflow. It signs in with OpenID Connect, starts the server and waits until `GET /api/health` reports the database as ok, which is about four minutes in all:
+
+```bash
+gh workflow run start-database.yml
+gh run watch --exit-status              # pick the run
+```
+
+Or by hand, with an Azure session of your own:
 
 ```bash
 az postgres flexible-server start -g rg-northstart-v1 --name northstar112-db-f5gwrzjnjo6hy   # about 2 minutes
 curl https://<app-fqdn>/api/health      # status "ok" once the server has reconnected (within about 30 s)
 ```
 
-Starting the server only lasts until the next 23:05 UTC. A lasting change has to come from the governance owner, for example an exemption for this synthetic demonstration, or a compliant design (Microsoft Entra-only authentication, which the tenant's audit policy asks for and this POC does not use). A scheduled morning start would respect the nightly stop but adds an automation that this repository does not provide.
+Starting the server only lasts until the next 23:05 UTC. A lasting change has to come from the governance owner, for example an exemption for this synthetic demonstration, or a compliant design (Microsoft Entra-only authentication, which the tenant's audit policy asks for and this POC does not use). A scheduled morning start would respect the nightly stop but adds an automation that this repository does not provide; the workflow above starts it when someone asks.
 
 ## CI/CD and shift-left security
 
@@ -549,6 +556,7 @@ GitHub Actions gates every pull request and every push to `main`, and deploys `m
 | **Deploy** | After the gates: verifies the image, runs the AI evaluation and red team against it, provisions the infrastructure when `infra/` changed, pushes the scanned image, releases it as a new revision, smoke-tests it and rolls back if it is unhealthy. Signs in to Azure with OpenID Connect; no secret is stored. |
 | **AI assurance** | Optional step of every release (`gate` by default, `report` or `off` with a recorded reason): synthetic attacks on the guard, the agent pipeline, the API (as the release image) and the LLM extractor's defences, a replay of the 1,014 scenarios, every score held to a committed baseline, and, when a model is configured, the same attacks on a real one. Also runs on pull requests that touch the AI code and weekly. See [docs/ai-assurance.md](./docs/ai-assurance.md). |
 | **Infrastructure** | On demand: show the plan, or apply without releasing an image. |
+| **Start database** | On demand: start the PostgreSQL server after the nightly stop and wait until the application reports the database as ok (`gh workflow run start-database.yml`). |
 
 Run the same gates locally before pushing:
 
@@ -619,8 +627,8 @@ src/server/            Express API and production host
 src/shared/            Shared domain contracts
 src/shared/ministry/   Pure logic and tests for the showcase labs; core/baseline.ts holds the cited published figures
 infra/                 Azure Container Apps infrastructure (main.bicep, env.bicepparam for pipelines, bicepconfig.json)
-.github/               Workflows (CI, Security, Deploy, Infrastructure) and Dependabot
-scripts/ci/            Pipeline scripts: tool installer, smoke test, provision, release, Azure bootstrap, image verification
+.github/               Workflows (CI, Security, Deploy, Infrastructure, Start database) and Dependabot
+scripts/ci/            Pipeline scripts: tool installer, smoke test, provision, release, database start, Azure bootstrap, image verification
 docs/                  Assurance and handover evidence; cicd.md describes the pipelines
 ```
 
