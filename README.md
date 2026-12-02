@@ -528,7 +528,7 @@ The application is built to survive it:
 - `GET /api/health` is the deep check: `200` with `database.status: "ok"`, or `503` with `status: "degraded"` and `database.status: "unavailable"`;
 - when the database returns the server reconnects without a restart. A wrong password or missing database is not an outage, so start-up still fails fast.
 
-To bring saved-call features back after the nightly stop, run the **Start database** workflow. It signs in with OpenID Connect, starts the server and waits until `GET /api/health` reports the database as ok, which is about four minutes in all:
+To bring saved-call features back after the nightly stop, run the **Start database** workflow. It signs in with OpenID Connect, starts the server and waits until `GET /api/health` reports the database as ok, which takes about three minutes from a stopped server (the first real run: 2 min 36 s, 125 s of it the server starting) and under a minute if the server is already running:
 
 ```bash
 gh workflow run start-database.yml

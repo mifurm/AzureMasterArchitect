@@ -6,7 +6,7 @@ name: Start database
 # application reports the database as ok; nothing is redeployed or restarted (README, "When the database is stopped").
 #
 #   gh workflow run start-database.yml
-#   gh run watch --exit-status            # pick the run; it takes about four minutes
+#   gh run watch --exit-status            # pick the run; about three minutes from a stopped server, under one if it is running
 #
 # It signs in the way the other Azure workflows do (OpenID Connect, no stored secret) and uses the production environment, so it
 # runs from main only. It shares the lock of the deployments, so a request made during a deployment waits for it.
