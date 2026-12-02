@@ -170,7 +170,9 @@ run compares against the last recorded `deployed-commit`, so an infrastructure c
   its version, URL and digest together and let Security prove it.
 - **Install scripts are off in CI** (`npm ci --ignore-scripts`), the build job has no cloud credentials, and the deploy job
   runs only the scanned image artifact.
-- **The container image** pins its base by digest, starts `node` directly, and carries no npm, package cache or logs.
+- **The container image** pins its base by digest, starts `node` directly, and carries no npm, package cache or logs. Its
+  runtime stage runs `apk upgrade`, so an Alpine fix published between two rebuilds of the base image does not hold up a
+  release (the scan blocks a fixable HIGH finding).
 - **Azure access** uses OpenID Connect with a federated credential scoped to one repository, one environment and one branch,
   and a delegated role-assignment condition. `scripts/ci/bootstrap-azure.sh` is the only place that grants it.
 

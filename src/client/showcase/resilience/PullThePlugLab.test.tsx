@@ -39,12 +39,14 @@ const inProcessTransport = (plane: AiPlane): ResilienceTransport => ({
   }
 });
 
+const planeOptions = {
+  timeoutMs: 60, backoffMs: 2, breakerCooldownMs: 300, failFastMs: 1, slowExtraMs: 120, slowThresholdMs: 1_000, latency: quickLatency,
+  defaultReplicationLagMs: 0
+};
+
 let plane: AiPlane;
 beforeEach(() => {
-  plane = createAiPlane({
-    timeoutMs: 60, backoffMs: 2, breakerCooldownMs: 300, failFastMs: 1, slowExtraMs: 120, slowThresholdMs: 1_000, latency: quickLatency,
-    defaultReplicationLagMs: 0
-  });
+  plane = createAiPlane(planeOptions);
 });
 
 const renderLab = (props: { transport?: ResilienceTransport; turnIntervalMs?: number } = {}) =>
@@ -128,17 +130,21 @@ describe("Pull the plug lab", () => {
   });
 
   it("shows the failover indicator when hub A is killed, then the real circuit opening with a countdown", async () => {
+    // The countdown exists only while a circuit is open. With the 300 ms cooldown of the other tests that is a window a loaded
+    // runner can miss, so this one keeps the circuit open well past the call. Stay under 10 s: the label reads "10.0 s" after.
+    plane = createAiPlane({ ...planeOptions, breakerCooldownMs: 5_000 });
+    const patient = { timeout: 5000 };
     renderLab({ turnIntervalMs: 60 });
     await click("Kill hub A");
     await click("Start call at Oulu");
 
     const indicator = screen.getByRole("status", { name: "Failover indicator" });
-    await waitFor(() => expect(indicator).toHaveTextContent("Served by hub B, failed over from hub A"));
+    await waitFor(() => expect(indicator).toHaveTextContent("Served by hub B, failed over from hub A"), patient);
     expect(stat("Serving hub").getByText("B")).toBeInTheDocument();
     expect(operationalBadge()).toHaveTextContent("Operational plane: UP");
     expect(stat("AI assistance").getByText("Degraded")).toBeInTheDocument();
 
-    await waitFor(() => expect(screen.getAllByText(/circuit open, probe in \d\.\d s/).length).toBeGreaterThan(0));
+    await waitFor(() => expect(screen.getAllByText(/circuit open, probe in \d\.\d s/).length).toBeGreaterThan(0), patient);
     expect(plane.state().dependencies.filter((entry) => entry.hub === "A" && entry.breaker.state === "open").length).toBeGreaterThan(0);
   });
 
