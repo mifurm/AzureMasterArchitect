@@ -9,6 +9,7 @@ import { createSpeechConfig } from "./speech-config";
 const speechLocales = [
   { locale: "fi-FI", label: "Finnish", voice: "fi-FI-NooraNeural" },
   { locale: "sv-SE", label: "Swedish", voice: "sv-SE-SofieNeural" },
+  { locale: "pl-PL", label: "Polish", voice: "pl-PL-AgnieszkaNeural" },
   { locale: "en-US", label: "English", voice: "en-US-AvaMultilingualNeural" }
 ] as const;
 

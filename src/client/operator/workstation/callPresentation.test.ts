@@ -44,6 +44,23 @@ describe("call presentation", () => {
     expect(readingOf(line({ language: "English", original: "Hello", translated: undefined }), "en", same)).toEqual({ text: "Hello", translated: false });
   });
 
+  it("reads a Polish caller as said on a Polish screen, and in the language of the screen anywhere else", () => {
+    const polish = line({ language: "Polish", original: "Jestem na dworcu kolejowym.", translated: "I am at the railway station." });
+    const inFinnish = (text: string) => ({ "I am at the railway station.": "Olen rautatieasemalla." })[text] ?? text;
+    expect(readingOf(polish, "pl", same)).toEqual({ text: "Jestem na dworcu kolejowym.", translated: false });
+    expect(readingOf(polish, "en", same)).toEqual({ text: "I am at the railway station.", translated: true, target: "en" });
+    expect(readingOf(polish, "fi", inFinnish)).toEqual({ text: "Olen rautatieasemalla.", translated: true, target: "fi" });
+    // A Finnish caller on a Polish screen is read in Polish where the catalogue has the line, and in English where it has not.
+    const finnishCaller = line({ translated: "My chest hurts badly." });
+    expect(readingOf(finnishCaller, "pl", text => text === "My chest hurts badly." ? "Bardzo boli mnie w klatce piersiowej." : text))
+      .toEqual({ text: "Bardzo boli mnie w klatce piersiowej.", translated: true, target: "pl" });
+    expect(readingOf(finnishCaller, "pl", same)).toMatchObject({ translated: true, target: "en" });
+    // No translation is named for a Polish call on a Polish screen, and Polish is the target of a Finnish one.
+    expect(translationTarget(viewWith({ language: "Polish" }, [polish]), "pl", same)).toBeUndefined();
+    expect(translationTarget(viewWith({ language: "Polish" }, [polish]), "fi", inFinnish)).toBe("Finnish");
+    expect(translationTarget(viewWith({ language: "Finnish" }, [finnishCaller]), "pl", () => "Bardzo boli mnie w klatce piersiowej.")).toBe("Polish");
+  });
+
   it("shows the number of a voice call and the channel of the others in the queue", () => {
     expect(waitingTitle(call({ channel: "voice", number: "+358 40 555 0112" }))).toBe("+358 40 555 0112");
     expect(waitingTitle(call({ channel: "ecall" }))).toBe("eCall · vehicle");

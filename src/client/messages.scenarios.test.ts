@@ -2,16 +2,21 @@
 import { describe, expect, it } from "vitest";
 import { scenarios } from "../server/data/scenarios";
 import { messages } from "./messages";
+import { polishMessages } from "./messages-pl";
 
-/** The six scenarios the shift plays; the eCall contact reuses one of them. */
-const shiftScenarios = ["fi-chest-pain", "sv-fall", "en-non-urgent", "ru-ambiguous-location", "en-hidden-emergency", "fi-correction"];
+/** The ten scenarios the shift plays (the six original ones and the four Polish ones); the eCall contact reuses one of them. */
+const shiftScenarios = [
+  "fi-chest-pain", "sv-fall", "en-non-urgent", "ru-ambiguous-location", "en-hidden-emergency", "fi-correction",
+  "pl-chest-pain", "pl-ambiguous-location", "pl-correction", "pl-hidden-emergency"
+];
 
 /** Names, addresses, numbers, identifiers and international abbreviations read the same in every language. */
 const neutral = new Set([
   "Mannerheimintie 20, Helsinki", "Mannerheimintie 20, 00100 Helsinki", "Mannerheimintie 20, 00100 Helsinki, apartment 8",
   "Mannerheimintie 20, 00100 Helsinki, apartment 18", "Aurakatu 12, Turku", "Aurakatu 12, 20100 Turku",
-  "Elina Korhonen", "+358 40 555 0112", "18",
-  "INC-DRAFT-2401", "INC-DRAFT-2402", "CONTACT-2403", "ALS", "BLS"
+  "Hämeenkatu 15, Tampere", "Hämeenkatu 15, 33100 Tampere",
+  "Elina Korhonen", "+358 40 555 0112", "Agnieszka Nowak", "+358 41 555 0187", "18",
+  "INC-DRAFT-2401", "INC-DRAFT-2402", "CONTACT-2403", "INC-DRAFT-2404", "ALS", "BLS"
 ]);
 
 /** What the operator reads from the scenario data, as the workstation shows it (the playback step labels are not shown). */
@@ -64,5 +69,41 @@ describe("scenario content in Finnish and Swedish", () => {
         return !finnish.trim() || !swedish.trim() || finnish === text;
       });
     expect(untranslated).toEqual([]);
+  });
+});
+
+describe("scenario content in Polish", () => {
+  /** Polish shares a few words with English (a status named "System", a town); anything else must differ. */
+  const sameInPolish = new Set(["System", "Helsinki", "Turku", "Tampere", "Operator"]);
+
+  it("names, in every language, a place that several towns share and each of those towns: the question that asks which one is built from the parts of the labels", () => {
+    const names = new Set<string>();
+    for (const scenario of scenarios.filter(item => shiftScenarios.includes(item.id))) {
+      for (const step of scenario.steps) {
+        const parts = (step.locations ?? []).map(location => location.label.split(",").map(part => part.trim()));
+        if (parts.length > 1 && parts.every(part => part[0] === parts[0][0] && part.length > 1) && !/\d/.test(parts[0][0])) {
+          names.add(parts[0][0]);
+          for (const part of parts) names.add(part.slice(1).join(", "));
+        }
+      }
+    }
+    expect(names.size).toBeGreaterThan(3);
+    const missing = [...names].filter(name => !Object.hasOwn(messages, name) || !Object.hasOwn(polishMessages, name));
+    expect(missing).toEqual([]);
+  });
+  it("has a Polish text of its own for everything the shift scenarios put on screen", () => {
+    const untranslated = [...shownStrings()]
+      .filter(text => !neutral.has(text) && !sameInPolish.has(text))
+      .filter(text => !Object.hasOwn(polishMessages, text) || polishMessages[text as keyof typeof polishMessages] === text);
+    expect(untranslated).toEqual([]);
+  });
+
+  it("says in the catalogue exactly what the Polish callers and operators say, so a Polish call reads the same wherever its English reading is shown", () => {
+    const lines = scenarios.filter(scenario => shiftScenarios.includes(scenario.id)).flatMap(scenario => scenario.steps.flatMap(step => step.transcript))
+      .filter(line => line.language === "Polish");
+    expect(lines.length).toBeGreaterThan(10);
+    const different = lines.filter(line => polishMessages[line.translated as keyof typeof polishMessages] !== line.original)
+      .map(line => `${line.id}: ${line.original} / ${polishMessages[line.translated as keyof typeof polishMessages]}`);
+    expect(different).toEqual([]);
   });
 });

@@ -2,17 +2,11 @@ import { BrandMark } from "./operator/chrome/BrandMark";
 import { Icon } from "./operator/icons";
 import { MenuButton, type MenuEntry } from "./operator/ui/Menu";
 import { useHotkeys } from "./operator/useHotkeys";
-import { useI18n, type UiLanguage } from "./i18n";
+import { interfaceLanguages, useI18n } from "./i18n";
 import { useAppMode } from "./mode";
 import { themes, useTheme } from "./theme";
 import { Radio, RadioGroup } from "./operator/ui/RadioGroup";
 import "./launcher.css";
-
-const languages: { id: UiLanguage; label: string }[] = [
-  { id: "fi", label: "FI" },
-  { id: "sv", label: "SV" },
-  { id: "en", label: "EN" }
-];
 
 /** The workstation in outline: the queue, the call, the map and the one decision, in the product's own colours. */
 function WorkstationPreview() {
@@ -159,7 +153,7 @@ export function Launcher() {
         <span className="ln-brand"><BrandMark size={30} /><span>Northstar <b>112</b></span></span>
         <div className="ln-tools">
           <RadioGroup label={t("Interface language")}>
-            {languages.map(item => (
+            {interfaceLanguages.map(item => (
               <Radio key={item.id} checked={language === item.id} lang={item.id} onSelect={() => setLanguage(item.id)}>{item.label}</Radio>
             ))}
           </RadioGroup>

@@ -3,7 +3,7 @@ import type { Language, RecordingSummary, ShadowReview, ShadowReviewInput, Simul
 import { api } from "./api";
 import { useI18n } from "./i18n";
 
-const referenceLanguages: Language[] = ["Finnish", "Swedish", "English", "Russian", "Ukrainian", "Arabic", "Sámi", "Unsupported"];
+const referenceLanguages: Language[] = ["Finnish", "Swedish", "English", "Polish", "Russian", "Ukrainian", "Arabic", "Sámi", "Unsupported"];
 const areas: ShadowReviewInput["area"][] = ["transcript", "translation", "facts", "draft"];
 const outcomes: ShadowReviewInput["outcome"][] = ["match", "omitted", "meaning-changed", "uncertain"];
 

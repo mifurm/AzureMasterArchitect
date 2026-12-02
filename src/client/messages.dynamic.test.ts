@@ -47,6 +47,23 @@ describe("translating the sentences the server writes around run-time values", (
     expect(translateDynamic("sv", "apartment 18", same)).toBe("lägenhet 18");
   });
 
+  it("reads the same sentences in Polish, naming the unit and the role in the nominative", () => {
+    expect(translateDynamic("pl", "MED-214 approved by human operator", same)).toBe("Decyzją człowieka (rola: operator) zatwierdzono MED-214");
+    expect(translateDynamic("pl", "MED-214 was explicitly approved by role dispatcher for Hämeenkatu 15, 33100 Tampere. No live dispatch endpoint exists.", same))
+      .toBe("Wyraźnie zatwierdzono MED-214 (rola: dyspozytor) dla adresu Hämeenkatu 15, 33100 Tampere. Rzeczywisty interfejs dysponowania nie istnieje.");
+    expect(translateDynamic("pl", "Role operator reviewed revision 2; acknowledged uncertainties: none. Checked with the crew.", same))
+      .toBe("Rola operator sprawdziła wersję 2; niepewności przyjęte do wiadomości: brak. Checked with the crew.");
+    expect(translateDynamic("pl", "Proposal rejected by human supervisor. Response by hand: not recorded.", same))
+      .toBe("Propozycja odrzucona decyzją człowieka (rola: kierownik zmiany). Reakcja podjęta ręcznie: jeszcze niezapisana.");
+    expect(translateDynamic("pl", "Mannerheimintie 20, 00100 Helsinki, apartment 18", same)).toBe("Mannerheimintie 20, 00100 Helsinki, mieszkanie 18");
+    expect(translateDynamic("pl", "apartment 8", same)).toBe("mieszkanie 8");
+    expect(translateDynamic("pl", "MED-214 ranked first by eligibility, capability, distance, and availability.", same))
+      .toBe("MED-214 – pierwsze miejsce w rankingu według kwalifikowalności, możliwości, odległości i dostępności.");
+    expect(translateDynamic("pl", "A5: Old Church, Turku selected by operator; other candidates are unverified.", same))
+      .toBe("A5: Old Church, Turku – wybrane (rola: operator); pozostali kandydaci są niezweryfikowani.");
+    expect(translateDynamic("pl", "location: \"A\" → \"B\" confirmed by operator.", same)).toBe("location: „A” → „B”; potwierdzone (rola: operator).");
+  });
+
   it("keeps what a person typed exactly as typed, and translates the values inside the sentence", () => {
     const text = 'response: "ALS ambulance proposed; dispatch requires operator approval" → "MED-214 approved by human operator". Previous source references retained; human review required.';
     const finnish = localise("fi", text);
@@ -93,7 +110,10 @@ describe("translating the sentences the server writes around run-time values", (
       const session = approveDispatch(chosen, "operator", unit(chosen));
       return approveRecord(session, { role: "operator", acknowledgedFields: session.record!.unconfirmedFields, note: "Onset time to be asked again by the crew." } as never);
     })();
-    const sessions = [approved, undecided, rejected, worked, chosen, alertedAfterVerify, play("sv-fall"), play("ru-ambiguous-location"), play("en-non-urgent"), play("en-hidden-emergency"), play("fi-correction")];
+    const sessions = [
+      approved, undecided, rejected, worked, chosen, alertedAfterVerify, play("sv-fall"), play("ru-ambiguous-location"), play("en-non-urgent"), play("en-hidden-emergency"), play("fi-correction"),
+      play("pl-chest-pain"), play("pl-ambiguous-location"), play("pl-correction"), play("pl-hidden-emergency")
+    ];
     // What a person typed is theirs, in whatever language they typed it.
     const typed = new Set(["Dispatch proposal rejected", "Manual transcript note added", "Operator note added"]);
 
@@ -102,14 +122,14 @@ describe("translating the sentences the server writes around run-time values", (
       for (const event of session.audit) {
         if (bookkeeping(event.action)) continue;
         for (const text of [event.actor, event.action, ...(typed.has(event.action) ? [] : [event.detail.replace(/ Onset time to be asked again by the crew\.$/, "")])]) {
-          for (const language of ["fi", "sv"] as const) {
-            // "System" and a few names read the same in Swedish.
-            if (localise(language, text) === text && !(language === "sv" && /^(System|Operator)$/.test(text))) missing.push(`${language}: ${text}`);
+          for (const language of ["fi", "sv", "pl"] as const) {
+            // "System" and a few names read the same in Swedish and in Polish.
+            if (localise(language, text) === text && !(language !== "fi" && /^(System|Operator)$/.test(text))) missing.push(`${language}: ${text}`);
           }
         }
       }
       if (session.record?.response) {
-        for (const language of ["fi", "sv"] as const) if (localise(language, session.record.response) === session.record.response) missing.push(`${language}: ${session.record.response}`);
+        for (const language of ["fi", "sv", "pl"] as const) if (localise(language, session.record.response) === session.record.response) missing.push(`${language}: ${session.record.response}`);
       }
     }
     expect([...new Set(missing)]).toEqual([]);
@@ -120,7 +140,7 @@ describe("translating the sentences the server writes around run-time values", (
     const record = hidden.record!;
     expect(record).toBeDefined();
     const fixed = ["Not confirmed", "Not asked", "No caller statements yet", "No dispatch decision has been made", ...record.unconfirmedFields];
-    const missing = fixed.flatMap(text => (["fi", "sv"] as const).filter(language => localise(language, text) === text).map(language => `${language}: ${text}`));
+    const missing = fixed.flatMap(text => (["fi", "sv", "pl"] as const).filter(language => localise(language, text) === text).map(language => `${language}: ${text}`));
     expect(missing).toEqual([]);
     // A summary of several statements is read a line at a time, so a line the catalogue knows is translated even beside one it does not.
     expect(recordValueText("summary", "No caller statements yet\nSomething only the caller said", text => localise("fi", text)))

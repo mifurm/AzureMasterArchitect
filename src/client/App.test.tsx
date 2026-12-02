@@ -147,13 +147,14 @@ describe("operator application", () => {
       ), { headers: { "Content-Type": "application/json" } });
     });
     render(<App />);
-    await screen.findByText("Showing 1,014 of 1,014 synthetic examples");
+    const total = scenarios.length.toLocaleString("en-GB");
+    await screen.findByText(`Showing ${total} of ${total} synthetic examples`);
     const search = screen.getByRole("searchbox", { name: "Search synthetic examples" });
     fireEvent.change(search, { target: { value: "expanded-0001" } });
-    expect(screen.getByText("Showing 1 of 1,014 synthetic examples")).toBeInTheDocument();
+    expect(screen.getByText(`Showing 1 of ${total} synthetic examples`)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Chest pain.*Expanded example/ })).toBeInTheDocument();
     fireEvent.change(search, { target: { value: "no-such-example" } });
-    expect(screen.getByText("Showing 0 of 1,014 synthetic examples")).toBeInTheDocument();
+    expect(screen.getByText(`Showing 0 of ${total} synthetic examples`)).toBeInTheDocument();
     expect(screen.getByText("No synthetic examples match this search.")).toBeInTheDocument();
   });
   it("requires assertion review and reloads a stale fact draft before confirming the latest source", async () => {

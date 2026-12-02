@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-import { evaluationScenarios } from "../data/scenarios.js";
+import { evaluationScenarios, polishScenarios, scenarios } from "../data/scenarios.js";
 import { evaluateScenarios } from "./evaluation.js";
 
 describe("POC evaluation", () => {
@@ -69,6 +69,14 @@ describe("POC evaluation", () => {
     // No scenario was replayed in Ukrainian, so no replay pass rate is reported rather than a misleading 0.
     expect(ukrainian?.replayedScenarios).toBe(0);
     expect(ukrainian?.replaySafetyPassRate).toBeUndefined();
+  });
+
+  it("gives every replayed scenario a row, the Polish calls included, and does not call Polish unsupported", () => {
+    const everything = evaluateScenarios(scenarios);
+    expect(everything.byLanguage.reduce((sum, item) => sum + item.replayedScenarios, 0)).toBe(everything.summary.scenarios);
+    const polish = everything.byLanguage.find((item) => item.language === "Polish");
+    expect(polish).toMatchObject({ replayedScenarios: polishScenarios.length, replaySafetyPassRate: 100, claimStatus: "limited evidence" });
+    expect(polish?.note).not.toMatch(/interpreter/i);
   });
 
   it("requires complete human-approval and audit coverage", () => {

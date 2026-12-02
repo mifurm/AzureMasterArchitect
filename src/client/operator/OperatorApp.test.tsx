@@ -1130,4 +1130,66 @@ describe("the call desk", () => {
       expect(within(screen.getByRole("list", { name: "Call progress" })).getByText("Locate").closest("li")).toHaveTextContent("by hand");
     });
   });
+
+  describe("a call in Polish", () => {
+    /** Adds the Polish call from the instructor's list and answers it from the queue, on the screen's own language. */
+    const takePolishCall = async (add: RegExp, number: RegExp) => {
+      render(<App initialMode="operator" />);
+      await advance(0.2);
+      fireEvent.click(screen.getByRole("radio", { name: "PL" }));
+      await advance(0.1);
+      fireEvent.click(screen.getByRole("button", { name: /^Menu użytkownika/ }));
+      fireEvent.click(screen.getByRole("menuitem", { name: /Sterowanie szkoleniem/ }));
+      fireEvent.click(screen.getByRole("button", { name: add }));
+      fireEvent.click(screen.getByRole("button", { name: "Gotowe" }));
+      fireEvent.click(screen.getByRole("button", { name: number }));
+      await advance(8);
+    };
+
+    it("is added from the instructor's list under the Polish tag, and a Polish speaker needs no translation on a Polish screen", async () => {
+      await takePolishCall(/Ból w klatce piersiowej\s+PL/, /\+358 41 555 0187/);
+      const transcript = screen.getByRole("log", { name: "Transkrypcja na żywo" });
+      expect(transcript).toHaveTextContent("Centrum alarmowe, co się stało?");
+      expect(transcript).toHaveTextContent("Mój mąż ma silny ból w klatce piersiowej i trudno mu oddychać.");
+      // The caller's own words stand alone: no English, no second reading.
+      expect(transcript).not.toHaveTextContent("My husband");
+      const language = document.querySelector(".op-ch-meta")!;
+      expect(language).toHaveTextContent("Polski");
+      expect(language).toHaveTextContent("Niepotrzebne");
+      expect(within(transcript).getAllByText(/Mój mąż ma silny ból/)[0].closest("[lang]")).toHaveAttribute("lang", "pl");
+    });
+
+    it("reads the same call in Finnish on a Finnish screen, under the Polish words, and names Finnish as the language it is translated into", async () => {
+      await takePolishCall(/Ból w klatce piersiowej\s+PL/, /\+358 41 555 0187/);
+      fireEvent.click(screen.getByRole("radio", { name: "FI" }));
+      await advance(0.2);
+      const transcript = screen.getByRole("log", { name: "Reaaliaikainen litterointi" });
+      expect(within(transcript).getByText("Mieheni rintaan sattuu kovasti ja hänen on vaikea hengittää.")).toBeInTheDocument();
+      expect(within(transcript).getByText(/Mój mąż ma silny ból w klatce piersiowej i trudno mu oddychać\./)).toBeInTheDocument();
+      const language = document.querySelector(".op-ch-meta")!;
+      expect(language).toHaveTextContent("Puola");
+      expect(language).toHaveTextContent("Suomi");
+    });
+
+    it("carries the call to a proposal at the address the caller gave, and the operator alerts the unit in Polish", async () => {
+      await takePolishCall(/Ból w klatce piersiowej\s+PL/, /\+358 41 555 0187/);
+      for (let step = 0; step < 24 && !screen.queryByRole("button", { name: /^Zadysponuj MED-214/ }); step++) await advance(3);
+      expect(screen.getByRole("region", { name: "Lokalizacja" })).toHaveTextContent("Hämeenkatu 15, 33100 Tampere");
+      fireEvent.click(screen.getByRole("button", { name: /^Zadysponuj MED-214/ }));
+      await advance(0.7);
+      expect(document.getElementById("op-armed-msg")).toHaveTextContent(/^Zadysponować MED-214 na adres Hämeenkatu 15, Tampere\? Przewidywany czas dojazdu: 4 min\./);
+      fireEvent.click(screen.getByRole("button", { name: /^Potwierdź zadysponowanie: MED-214/ }));
+      await advance(0.5);
+      expect(screen.getByText("Zadysponowane przez Ciebie")).toBeInTheDocument();
+      expect([...memory.sessions.values()].find(session => session.scenarioId === "pl-chest-pain")?.dispatchApproved).toBe(true);
+    });
+
+    it("asks which town the railway station is in, in Polish, and in Swedish with the Swedish names of the towns", async () => {
+      await takePolishCall(/Zasłabnięcie, niejednoznaczna lokalizacja/, /\+358 44 555 0138/);
+      expect(screen.getByText("W której gminie znajduje się dworzec kolejowy: Tampere lub Turku?")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("radio", { name: "SV" }));
+      await advance(0.2);
+      expect(screen.getByText("I vilken kommun ligger järnvägsstationen: Tammerfors eller Åbo?")).toBeInTheDocument();
+    });
+  });
 });

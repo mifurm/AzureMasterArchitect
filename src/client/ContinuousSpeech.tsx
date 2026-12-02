@@ -17,6 +17,7 @@ export interface ContinuousSpeechProps {
 const languages = {
   fi: { locale: "fi-FI", name: "Finnish" },
   sv: { locale: "sv-SE", name: "Swedish" },
+  pl: { locale: "pl-PL", name: "Polish" },
   en: { locale: "en-US", name: "English" }
 } as const;
 type LanguageCode = keyof typeof languages;

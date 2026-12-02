@@ -7,20 +7,31 @@ import {
   type ReactNode
 } from "react";
 import { messages, type MessageKey } from "./messages";
+import { polishMessages } from "./messages-pl";
 import { translateDynamic } from "./messages.dynamic";
 
-export type UiLanguage = "en" | "fi" | "sv";
+const locales = { en: "en-GB", fi: "fi-FI", sv: "sv-FI", pl: "pl-PL" } as const;
+export type UiLanguage = keyof typeof locales;
 export const languageStorageKey = "northstar112.ui-language";
-const locales = { en: "en-GB", fi: "fi-FI", sv: "sv-FI" } as const;
-const isLanguage = (value: string): value is UiLanguage =>
-  value === "en" || value === "fi" || value === "sv";
+const isLanguage = (value: string): value is UiLanguage => Object.hasOwn(locales, value);
+
+/** The interface languages in the order the pickers list them: the short label of the segmented control, the language's own name and its English name (a catalogue key). */
+export const interfaceLanguages: readonly { id: UiLanguage; label: string; name: string; english: string }[] = [
+  { id: "fi", label: "FI", name: "Suomi", english: "Finnish" },
+  { id: "sv", label: "SV", name: "Svenska", english: "Swedish" },
+  { id: "en", label: "EN", name: "English", english: "English" },
+  { id: "pl", label: "PL", name: "Polski", english: "Polish" }
+];
+
+const catalogueText = (language: Exclude<UiLanguage, "en">, key: MessageKey): string =>
+  language === "pl" ? polishMessages[key] : messages[key][language === "fi" ? 0 : 1];
 
 export const translate = (
   language: UiLanguage,
   key: MessageKey,
   values: Record<string, string | number> = {}
 ): string => {
-  const template = language === "en" ? key : messages[key][language === "fi" ? 0 : 1];
+  const template = language === "en" ? key : catalogueText(language, key);
   return template.replace(/\{(\w+)\}/g, (_placeholder, name: string) => {
     if (!Object.hasOwn(values, name)) {
       throw new Error(`Missing translation value: ${name}`);
