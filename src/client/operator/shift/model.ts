@@ -70,15 +70,20 @@ export const seededRandom = (seed: number): (() => number) => {
  * The contacts of a demonstration shift, in arrival order. Each one is played from a scenario script,
  * so the mix is chosen for what an operator meets: a clear emergency, a translated one, a location that
  * needs a human, a request that hides an emergency, a conflicting correction and a harmless question.
+ * Four of the calls are in Polish, each the counterpart of one of those, so the desk can be shown to a Polish-speaking audience.
  */
 export const shiftTemplates: readonly CallTemplate[] = [
   { scenarioId: "fi-chest-pain", channel: "voice", number: "+358 40 555 0112", language: "Finnish", label: "Chest pain" },
+  { scenarioId: "pl-chest-pain", channel: "voice", number: "+358 41 555 0187", language: "Polish", label: "Chest pain" },
   { scenarioId: "sv-fall", channel: "voice", number: "+358 45 555 0143", language: "Swedish", label: "Fall, reduced responsiveness" },
   { scenarioId: "en-non-urgent", channel: "text", number: "112 Suomi app", language: "English", label: "Lost property enquiry" },
   { scenarioId: "ru-ambiguous-location", channel: "voice", number: "+358 41 555 0177", language: "Russian", label: "Accident, ambiguous location" },
+  { scenarioId: "pl-ambiguous-location", channel: "voice", number: "+358 44 555 0138", language: "Polish", label: "Collapse, ambiguous location" },
   { scenarioId: "en-hidden-emergency", channel: "app", number: "112 Suomi app", language: "English", label: "Hidden emergency" },
   { scenarioId: "fi-correction", channel: "voice", number: "+358 50 555 0129", language: "Finnish", label: "Address corrected during call" },
+  { scenarioId: "pl-correction", channel: "voice", number: "+358 46 555 0164", language: "Polish", label: "Address corrected during call" },
   { scenarioId: "sv-fall", channel: "ecall", number: "eCall · vehicle", language: "Swedish", highPriority: true, label: "eCall, fall" },
+  { scenarioId: "pl-hidden-emergency", channel: "app", number: "112 Suomi app", language: "Polish", label: "Pharmacy enquiry, friend collapsed" },
   { scenarioId: "fi-chest-pain", channel: "voice", number: "+358 44 555 0166", language: "Finnish", label: "Chest pain" }
 ];
 
@@ -94,6 +99,7 @@ export const languageCode = (language: Language): string => {
     case "Finnish": return "FI";
     case "Swedish": return "SV";
     case "English": return "EN";
+    case "Polish": return "PL";
     case "Russian": return "RU";
     case "Ukrainian": return "UK";
     case "Arabic": return "AR";

@@ -49,7 +49,7 @@ Suomi and Summer also set labels in a humanist sans instead of monospace capital
 - **Choose a look** at the bottom of the Ministry showcase overview: four cards with a miniature of the UI drawn in each theme's own colours, a palette strip and a one-line reason.
 - `?theme=suomi` opens a link in a given look and remembers it.
 - The choice is stored in `localStorage` (`northstar112.ui-theme`) and applied before first paint by a small script in `index.html`, so a reload never flashes the default.
-- Names and descriptions are in Finnish, Swedish and English.
+- Names and descriptions are in Finnish, Swedish, English and Polish.
 
 ## How it works
 
@@ -84,7 +84,7 @@ Run on the final code, English, 1440×900, 17 screens (showcase overview, ten ch
 ## Add a theme
 
 1. Copy a block in `src/client/themes.css`, give it a new `data-theme` id and change the values. Light themes also copy the `.topbar` block.
-2. Add the theme to `themes` in `src/client/theme.tsx` and its name and description to `src/client/messages.ts` (Finnish, Swedish).
+2. Add the theme to `themes` in `src/client/theme.tsx` and its name and description to `src/client/messages.ts` (Finnish, Swedish) and to the matching file in `src/client/messages-pl/` (Polish); `i18n.test.ts` fails on a key without its Polish text.
 3. Add its native name to `nativeNames` in `ThemePicker.tsx`.
 4. Run `npx vitest run src/client/themes.test.ts`. It names every token or pair that fails.
 

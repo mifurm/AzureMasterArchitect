@@ -58,10 +58,10 @@ export const townOf = (label: string | undefined): string | undefined => {
 };
 
 /** The language each interface language is read in, for deciding when a translation is not needed. */
-export const operatorTongue: Record<UiLanguage, Language> = { fi: "Finnish", sv: "Swedish", en: "English" };
+export const operatorTongue: Record<UiLanguage, Language> = { fi: "Finnish", sv: "Swedish", en: "English", pl: "Polish" };
 
 const tongueOf = (language: Language): UiLanguage | undefined =>
-  language === "Finnish" ? "fi" : language === "Swedish" ? "sv" : language === "English" ? "en" : undefined;
+  (Object.keys(operatorTongue) as UiLanguage[]).find(screen => operatorTongue[screen] === language);
 
 /** What the operator reads for one line of the call. */
 export interface Reading {

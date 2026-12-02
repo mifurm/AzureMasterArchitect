@@ -139,6 +139,8 @@ export const operatorMessages = {
   "Fall, reduced responsiveness": ["Kaatuminen, heikentynyt vaste", "Fall, nedsatt reaktion"],
   "Lost property enquiry": ["Kadonneen omaisuuden tiedustelu", "Fråga om borttappad egendom"],
   "Accident, ambiguous location": ["Onnettomuus, epäselvä sijainti", "Olycka, oklar plats"],
+  "Collapse, ambiguous location": ["Romahdus, epäselvä sijainti", "Kollaps, oklar plats"],
+  "Pharmacy enquiry, friend collapsed": ["Apteekkitiedustelu, ystävä romahtanut", "Apoteksfråga, vän har kollapsat"],
   "Address corrected during call": ["Osoite korjattu puhelun aikana", "Adressen rättades under samtalet"],
   "eCall, fall": ["eCall, kaatuminen", "eCall, fall"],
   "eCall · vehicle": ["eCall · ajoneuvo", "eCall · fordon"],

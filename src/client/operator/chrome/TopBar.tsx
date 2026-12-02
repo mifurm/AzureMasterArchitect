@@ -1,4 +1,4 @@
-import { useI18n, type UiLanguage } from "../../i18n";
+import { interfaceLanguages, useI18n } from "../../i18n";
 import { useAppMode } from "../../mode";
 import { getHumanRole } from "../../roles";
 import { themes, useTheme } from "../../theme";
@@ -11,12 +11,6 @@ import { useNow, useShift, useShiftState } from "../shift/ShiftProvider";
 import { BrandMark } from "./BrandMark";
 import type { Page } from "./NavRail";
 import { Radio, RadioGroup } from "../ui/RadioGroup";
-
-const languages: { id: UiLanguage; label: string }[] = [
-  { id: "fi", label: "FI" },
-  { id: "sv", label: "SV" },
-  { id: "en", label: "EN" }
-];
 
 interface TopBarProps {
   onNavigate(page: Page): void;
@@ -65,8 +59,8 @@ export function TopBar({ onNavigate, onHelp, onTraining }: TopBarProps) {
     { id: "start", label: t("Start screen"), icon: "home", disabled: busy, onSelect: () => setMode("launcher") },
     { kind: "separator", narrowOnly: true },
     { kind: "heading", label: t("Interface language"), narrowOnly: true },
-    ...languages.map((item): MenuEntry => ({
-      id: `language-${item.id}`, label: tr(item.id === "fi" ? "Finnish" : item.id === "sv" ? "Swedish" : "English"),
+    ...interfaceLanguages.map((item): MenuEntry => ({
+      id: `language-${item.id}`, label: tr(item.english),
       checked: language === item.id, narrowOnly: true, onSelect: () => setLanguage(item.id)
     })),
     { kind: "heading", label: t("Theme"), narrowOnly: true },
@@ -136,7 +130,7 @@ export function TopBar({ onNavigate, onHelp, onTraining }: TopBarProps) {
       )}
 
       <RadioGroup className="op-seg op-seg-lang" label={t("Interface language")}>
-        {languages.map(item => (
+        {interfaceLanguages.map(item => (
           <Radio key={item.id} checked={language === item.id} lang={item.id} onSelect={() => setLanguage(item.id)}>
             {item.label}
           </Radio>

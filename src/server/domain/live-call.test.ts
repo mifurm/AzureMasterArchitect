@@ -128,6 +128,78 @@ describe("live synthetic call processing", () => {
     });
   });
 
+  describe("in Polish", () => {
+    const polish = (original: string, extra: Partial<LiveTranscriptInput> = {}) => turn(original, { language: "Polish", ...extra });
+
+    it("keeps a Polish call with its English translation in the assistant's hands, and extracts from both", () => {
+      const session = ingestLiveTurn(call(), polish("Mój mąż ma silny ból w klatce piersiowej.", {
+        translated: "My husband has severe chest pain.", translationLanguage: "English", translationStatus: "translated"
+      }));
+      expect(session.manualMode).toBe(false);
+      expect(session.transcript[0]).toMatchObject({ language: "Polish", translationLanguage: "English" });
+      expect(session.facts.find(fact => fact.key === "symptoms")).toMatchObject({ assertion: "present", status: "unconfirmed" });
+      expect(session.requiredCapabilities).toEqual(expect.arrayContaining(["ALS", "cardiac monitoring"]));
+    });
+
+    it("treats a Polish original that disagrees with its translation as a conflict for a person to settle", () => {
+      const session = ingestLiveTurn(call(), polish("Nie ma bólu w klatce piersiowej.", {
+        translated: "I have chest pain.", translationLanguage: "English", translationStatus: "translated"
+      }));
+      expect(session.facts.find(fact => fact.key === "symptoms")).toMatchObject({ status: "conflict" });
+    });
+
+    it("runs the bounded lost-property script in Polish, answers in Polish, and ends it on a Polish acknowledgement", () => {
+      let session = ingestLiveTurn(call(), polish("Potrzebuję informacji o rzeczach znalezionych."));
+      expect(session.nonUrgent).toMatchObject({ scriptId: "POC-LOST-PROPERTY", version: "1.3", state: "active" });
+      expect(session.transcript.find(line => line.source === "script")).toMatchObject({ language: "Polish", speaker: "Automated service" });
+      session = ingestLiveTurn(session, polish("Dziękuję, to wszystko."));
+      expect(session.nonUrgent?.state).toBe("completed");
+    });
+
+    it("stops the script for an emergency and for any turn that is not the Polish acknowledgement", () => {
+      const active = ingestLiveTurn(call(), polish("Rzeczy znalezione."));
+      expect(active.nonUrgent?.state).toBe("active");
+      expect(ingestLiveTurn(active, polish("Mój przyjaciel zasłabł i nie reaguje.")).nonUrgent?.state).toBe("escalated");
+      expect(ingestLiveTurn(active, polish("Dziękuję, ale mam jeszcze jedno pytanie.")).nonUrgent?.state).toBe("escalated");
+    });
+
+    // No script is running in the three tests below, which would otherwise escalate any turn that is not an acknowledgement.
+    it.each([
+      "Nie jestem pewien, czy ma ból w klatce piersiowej.",
+      "Nie jestem pewna, czy oddycha.",
+      "Nie mam pewności, co się stało.",
+      "Nie wiem, co się stało."
+    ])("pauses the assistant for a Polish caller who is not sure, man or woman: %s", original => {
+      const session = ingestLiveTurn(call(), polish(original));
+      expect(session).toMatchObject({ manualMode: true, status: "manual" });
+      expect(session.warning).toMatch(/uncertainty/);
+    });
+
+    it.each([
+      "Proszę o rozmowę z człowiekiem.",
+      "Proszę mnie połączyć z operatorem.",
+      "Połączcie mnie z dyspozytorem.",
+      "Chcę rozmawiać z prawdziwym człowiekiem.",
+      "Z człowiekiem chcę porozmawiać.",
+      "Przełączcie mnie na operatora."
+    ])("hands a Polish caller who asks for a person to one: %s", original => {
+      const session = ingestLiveTurn(call(), polish(original));
+      expect(session).toMatchObject({ manualMode: true, status: "escalated" });
+      expect(session.warning).toMatch(/requested a human/);
+    });
+
+    it("does not take an ordinary Polish report for a request to talk to someone", () => {
+      const session = ingestLiveTurn(call(), polish("Mój mąż mówi z trudem i nie oddycha normalnie."));
+      expect(session.manualMode).toBe(false);
+      expect(session.warning).toBeUndefined();
+    });
+
+    it("still sends a Polish line whose translation cannot be verified to a person", () => {
+      const session = ingestLiveTurn(call(), polish("Ból w klatce piersiowej.", { translated: "Rintakipua.", translationLanguage: "Arabic" as never }));
+      expect(session).toMatchObject({ manualMode: true, status: "manual" });
+    });
+  });
+
   it.each([
     { original: "У меня боль в груди.", language: "Russian" as const,
       translated: "I have chest pain.", translationLanguage: "English" as const },

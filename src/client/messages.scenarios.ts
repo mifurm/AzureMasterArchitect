@@ -22,6 +22,8 @@ export const scenarioMessages = {
   "Pharmacy information": ["Apteekkitiedustelu", "Information om apotek"],
   "Person collapsed and unresponsive": ["Henkilö romahti eikä reagoi", "Person kollapsade och svarar inte"],
   "Apartment": ["Huoneisto", "Lägenhet"],
+  "One adult, 64 years old": ["Yksi aikuinen, 64-vuotias", "En vuxen, 64 år"],
+  "Railway station — ambiguous": ["Rautatieasema — epäselvä", "Järnvägsstationen — oklart"],
 
   // Protocol questions, why they are asked, and the names of the checks
   "Is the patient conscious and able to speak normally?": ["Onko potilas tajuissaan ja pystyykö hän puhumaan normaalisti?", "Är patienten vid medvetande och kan tala normalt?"],
@@ -84,10 +86,14 @@ export const scenarioMessages = {
   "Exact symptom onset time": ["Tarkka oireiden alkamisaika", "Exakt tidpunkt för symtomdebut"],
   "Patient age": ["Potilaan ikä", "Patientens ålder"],
   "Head injury or bleeding": ["Päävamma tai verenvuoto", "Huvudskada eller blödning"],
+  "Adult caller reports that her husband has sudden chest pain and difficulty breathing. The patient is conscious and able to speak.": ["Aikuinen soittaja kertoo, että hänen miehellään on äkillinen rintakipu ja hengitysvaikeuksia. Potilas on tajuissaan ja pystyy puhumaan.", "Vuxen inringare berättar att hennes man har plötslig bröstsmärta och andningssvårigheter. Patienten är vid medvetande och kan tala."],
+  "Agnieszka Nowak, callback +358 41 555 0187": ["Agnieszka Nowak, takaisinsoitto +358 41 555 0187", "Agnieszka Nowak, återuppringning +358 41 555 0187"],
+  "One patient, 64 years old": ["Yksi potilas, 64-vuotias", "En patient, 64 år gammal"],
 
   // Audit events and safety notices
   "Transcription started": ["Litterointi alkoi", "Transkribering startade"],
   "Finnish detected; streaming transcript confidence 97%.": ["Suomi tunnistettu; suoratoistolitteroinnin luottamus 97 %.", "Finska identifierad; strömmande transkriptions säkerhet 97 %."],
+  "Polish detected; streaming transcript confidence 96%.": ["Puola tunnistettu; suoratoistolitteroinnin luottamus 96 %.", "Polska identifierad; strömmande transkriptions säkerhet 96 %."],
   "Protocol retrieved": ["Protokolla haettu", "Protokoll hämtat"],
   "Medical chest-pain pathway selected from approved corpus.": ["Rintakipupolku valittu hyväksytystä aineistosta.", "Bröstsmärtevägen vald ur godkänt underlag."],
   "Address matched one synthetic authoritative candidate.": ["Osoite vastasi yhtä synteettistä virallista ehdokasta.", "Adressen matchade en syntetisk auktoritativ kandidat."],
@@ -124,6 +130,8 @@ export const scenarioMessages = {
   "Critical facts retained in the operator's Finnish/English workspace.": ["Kriittiset tiedot säilytetään päivystäjän suomen- ja englanninkielisessä työtilassa.", "Kritiska fakta behålls i operatörens finsk-engelska arbetsyta."],
   "Bilingual address matched": ["Kaksikielinen osoite täsmäsi", "Tvåspråkig adress matchades"],
   "Auragatan resolved to authoritative Finnish street name Aurakatu.": ["Auragatan tunnistettiin viralliseksi suomenkieliseksi katunimeksi Aurakatu.", "Auragatan löstes till det auktoritativa finska gatunamnet Aurakatu."],
+  "Spelling matched": ["Kirjoitusasu täsmäsi", "Stavningen matchades"],
+  "Hemeenkatu resolved to authoritative Finnish street name Hämeenkatu.": ["Hemeenkatu tunnistettiin viralliseksi suomenkieliseksi katunimeksi Hämeenkatu.", "Hemeenkatu löstes till det auktoritativa finska gatunamnet Hämeenkatu."],
   "Eligibility confirmed": ["Kelpoisuus vahvistettu", "Behörighet bekräftad"],
   "Request matches the approved municipal information script.": ["Pyyntö vastaa hyväksyttyä kunnallista tiedotuskäsikirjoitusta.", "Begäran motsvarar det godkända kommunala informationsmanuset."],
   "Emergency monitor active": ["Hätätilanteen valvonta aktiivinen", "Nödövervakning aktiv"],
@@ -144,8 +152,11 @@ export const scenarioMessages = {
 
   // Place names in the ambiguous-address call
   "Old Church": ["Vanha kirkko", "Gamla kyrkan"],
+  "Railway station": ["rautatieasema", "järnvägsstationen"],
   "Old Church, Helsinki": ["Vanha kirkko, Helsinki", "Gamla kyrkan, Helsingfors"],
   "Old Church, Turku": ["Vanha kirkko, Turku", "Gamla kyrkan, Åbo"],
+  "Railway station, Tampere": ["Rautatieasema, Tampere", "Järnvägsstationen, Tammerfors"],
+  "Railway station, Turku": ["Rautatieasema, Turku", "Järnvägsstationen, Åbo"],
   "Helsinki": ["Helsinki", "Helsingfors"],
   "Turku": ["Turku", "Åbo"],
 
@@ -167,5 +178,12 @@ export const scenarioMessages = {
   "I am at the old church; there has been an accident.": ["Olen vanhan kirkon luona; täällä on tapahtunut onnettomuus.", "Jag är vid den gamla kyrkan; det har skett en olycka."],
   "I only need a pharmacy, but my friend has collapsed and will not wake up.": ["Tarvitsen vain apteekin, mutta ystäväni on romahtanut eikä herää.", "Jag behöver bara ett apotek, men min vän har kollapsat och vaknar inte."],
   "The address is Mannerheimintie 20, apartment 8.": ["Osoite on Mannerheimintie 20, asunto 8.", "Adressen är Mannerheimintie 20, lägenhet 8."],
-  "Correction: apartment 18, not 8.": ["Korjaan, asunto 18, ei 8.", "Rättelse: lägenhet 18, inte 8."]
+  "Correction: apartment 18, not 8.": ["Korjaan, asunto 18, ei 8.", "Rättelse: lägenhet 18, inte 8."],
+
+  // What is said on the four Polish calls, where it is not one of the lines above. The Polish originals are in src/server/data/polish-scenarios.ts.
+  "My husband has severe chest pain and is struggling to breathe.": ["Mieheni rintaan sattuu kovasti ja hänen on vaikea hengittää.", "Min man har svår bröstsmärta och har svårt att andas."],
+  "Is your husband conscious? Please give the exact address.": ["Onko miehenne tajuissaan? Kertokaa tarkka osoite.", "Är er man vid medvetande? Ange den exakta adressen."],
+  "Yes, he is conscious and talking to me. We are at Hemeenkatu 15 in Tampere. My name is Agnieszka Nowak, my husband is 64 years old.": ["Kyllä, hän on tajuissaan ja puhuu minulle. Olemme osoitteessa Hemeenkatu 15 Tampereella. Nimeni on Agnieszka Nowak, mieheni on 64-vuotias.", "Ja, han är vid medvetande och pratar med mig. Vi är på Hemeenkatu 15 i Tammerfors. Jag heter Agnieszka Nowak, min man är 64 år gammal."],
+  "It started suddenly about ten minutes ago. My number is 041 555 0187.": ["Se alkoi äkkiä noin kymmenen minuuttia sitten. Numeroni on 041 555 0187.", "Det började plötsligt för ungefär tio minuter sedan. Mitt nummer är 041 555 0187."],
+  "I am at the railway station. A man has collapsed on the platform and is not responding.": ["Olen rautatieasemalla. Mies on romahtanut laiturilla eikä reagoi.", "Jag är på järnvägsstationen. En man har kollapsat på perrongen och svarar inte."]
 } as const satisfies Record<string, readonly [string, string]>;

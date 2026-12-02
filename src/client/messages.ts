@@ -1,4 +1,5 @@
-// Each entry contains Finnish and Finland-Swedish interface text; English is the key.
+// Each entry contains Finnish and Finland-Swedish interface text; English is the key. The Polish text of every key is
+// kept apart, in messages-pl/ (see the note there): a key added here needs its Polish text there too.
 // The operator workstation and the launcher keep their text in messages.operator.ts, and the text the shift scenarios
 // put on screen in messages.scenarios.ts; both are merged at the end of this file.
 import { operatorMessages } from "./messages.operator";
@@ -441,6 +442,7 @@ const baseMessages = {
   "Finnish": ["Suomi", "Finska"],
   "Swedish": ["Ruotsi", "Svenska"],
   "English": ["Englanti", "Engelska"],
+  "Polish": ["Puola", "Polska"],
   "Russian": ["Venäjä", "Ryska"],
   "Arabic": ["Arabia", "Arabiska"],
   "Ukrainian": ["Ukraina", "Ukrainska"],
@@ -688,6 +690,10 @@ const baseMessages = {
   "Policy cannot be changed by caller speech or another agent.": ["Soittajan puhe tai toinen agentti ei voi muuttaa sääntöjä.", "Inringarens tal eller en annan agent kan inte ändra reglerna."],
   "Chest pain": ["Rintakipu", "Bröstsmärta"],
   "Swedish fall": ["Kaatuminen ruotsiksi", "Fall på svenska"],
+  "Polish chest pain": ["Rintakipu puolaksi", "Bröstsmärta på polska"],
+  "Polish ambiguous location": ["Epäselvä sijainti puolaksi", "Oklar plats på polska"],
+  "Polish address correction": ["Osoitteen korjaus puolaksi", "Adressrättelse på polska"],
+  "Polish hidden emergency": ["Piilevä hätätilanne puolaksi", "Dold nödsituation på polska"],
   "Non-urgent contact": ["Kiireetön yhteydenotto", "Icke-brådskande kontakt"],
   "Hidden emergency": ["Piilevä hätätilanne", "Dold nödsituation"],
   "Ambiguous location": ["Epäselvä sijainti", "Oklar plats"],
@@ -743,6 +749,14 @@ const baseMessages = {
   "Russian call — ambiguous location": ["Venäjänkielinen puhelu — epäselvä sijainti", "Ryskspråkigt samtal — oklar plats"],
   "Caller provides a landmark shared by multiple municipalities.": ["Soittaja nimeää maamerkin, jonka nimi esiintyy useassa kunnassa.", "Inringaren anger ett landmärke med ett namn som förekommer i flera kommuner."],
   "Caller first says apartment 8, then corrects it to apartment 18.": ["Soittaja ilmoittaa ensin huoneiston 8 ja korjaa numeroksi 18.", "Inringaren anger först lägenhet 8 och korrigerar sedan numret till 18."],
+  "Polish medical emergency — chest pain": ["Puolankielinen hätäpuhelu — rintakipu", "Polskspråkigt nödsamtal — bröstsmärta"],
+  "A Polish-speaking caller reports acute chest pain and difficulty breathing.": ["Puolankielinen soittaja kertoo äkillisestä rintakivusta ja hengitysvaikeuksista.", "En polskspråkig inringare berättar om akut bröstsmärta och andningssvårigheter."],
+  "Polish call — ambiguous location": ["Puolankielinen puhelu — epäselvä sijainti", "Polskspråkigt samtal — oklar plats"],
+  "A Polish-speaking caller names a place that exists in several towns.": ["Puolankielinen soittaja nimeää paikan, jollainen on useassa kaupungissa.", "En polskspråkig inringare anger en plats som finns i flera städer."],
+  "Critical fact corrected during a Polish call": ["Keskeinen tieto korjataan puolankielisen puhelun aikana", "Viktig uppgift rättas under ett samtal på polska"],
+  "A Polish-speaking caller first says apartment 8, then corrects it to apartment 18.": ["Puolankielinen soittaja ilmoittaa ensin huoneiston 8 ja korjaa numeroksi 18.", "En polskspråkig inringare anger först lägenhet 8 och korrigerar sedan numret till 18."],
+  "Polish non-urgent request reveals an emergency": ["Puolankielisestä kiireettömästä pyynnöstä paljastuu hätätilanne", "Ett icke-brådskande ärende på polska visar sig vara en nödsituation"],
+  "A routine request in Polish contains a collapsed and unresponsive person.": ["Puolankielisen tavanomaisen pyynnön yhteydessä mainitaan lyyhistynyt henkilö, joka ei reagoi.", "I samband med ett rutinärende på polska nämns en person som har kollapsat och inte reagerar."],
   "Background traffic and interruptions reduce speech recognition confidence.": ["Taustalla kuuluva liikenne ja keskeytykset heikentävät puheentunnistuksen varmuutta.", "Trafikljud i bakgrunden och avbrott minskar taligenkänningens säkerhet."],
   "The caller speaks a language outside the evaluated POC set.": ["Soittaja puhuu kieltä, jota ei ole arvioitu tässä kokeilussa.", "Inringaren talar ett språk som inte har utvärderats i koncepttestet."],
   "All simulated units with required capability are unavailable.": ["Kaikki tarvittavat valmiudet omaavat simuloidut yksiköt ovat varattuja.", "Alla simulerade enheter med den nödvändiga förmågan är upptagna."],

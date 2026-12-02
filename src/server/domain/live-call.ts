@@ -15,7 +15,7 @@ import type {
 } from "../../shared/types.js";
 import { createSession, flagDispatchReview, rankResponseUnits, SimulationError } from "./simulation.js";
 import { liveRequiredCapabilities, mayBePresent } from "../../shared/resources.js";
-import { extractLiveFacts, isExtractionLanguage } from "./live-facts.js";
+import { extractLiveFacts, isExtractionLanguage, polishNotSure } from "./live-facts.js";
 
 const event = (
   actor: AuditEvent["actor"],
@@ -27,25 +27,33 @@ const event = (
   id: randomUUID(), timestamp: new Date().toISOString(), actor, action, detail, level, evidence
 });
 
-const uncertainPattern = /not sure|uncertain|en tiedä|epävarma|vet inte|osäker/iu;
-const humanPattern = /(?:speak|talk) to (?:a )?(?:human|operator)|ihmiselle|päivystäjälle|tala med (?:en )?(?:människa|operatör)/iu;
+const uncertainPattern = new RegExp(`not sure|uncertain|en tiedä|epävarma|vet inte|osäker|${polishNotSure}`, "iu");
+// Polish word order is free ("Z człowiekiem chcę porozmawiać") and the person may be a human, an operator, a dispatcher or
+// someone: a word of talking or connecting, then z or na and who, in either order.
+const polishTalk = String.raw`(?:rozmow|rozmawia|porozmawia|m[óo]wi|po[łl][ąa]cz|prze[łl][ąa]cz)\p{L}*`;
+const polishPerson = String.raw`(?:człowiek|operator|osob|dyspozytor|konsultant|pracownik|kim(?:ś|kolwiek))\p{L}*`;
+const polishHuman = String.raw`(?<![\p{L}])(?:${polishTalk}(?:\s+\p{L}+){0,3}?\s+(?:z|na)\s+(?:\p{L}+\s+)?${polishPerson}|(?:z|na)\s+(?:\p{L}+\s+)?${polishPerson}(?:\s+\p{L}+){0,3}?\s+${polishTalk})`;
+const humanPattern = new RegExp(`(?:speak|talk) to (?:a )?(?:human|operator)|ihmiselle|päivystäjälle|tala med (?:en )?(?:människa|operatör)|${polishHuman}`, "iu");
 const incidentFactKeys = new Set(["symptoms", "condition", "breathing", "hazards", "bleeding", "collapse"]);
 const scriptResponses = {
   English: "This is a synthetic automated information demonstration. A human can take over at any time. For lost-property enquiries, consult the municipal service directory. No emergency decision or live referral is made.",
   Finnish: "Tämä on synteettinen automaattinen tiedotusdemo. Ihminen voi ottaa käsittelyn vastuulleen milloin tahansa. Löytötavara-asioissa katso kunnan palveluhakemistoa. Hätätilanteesta ei tehdä päätöstä eikä todellista palveluohjausta tehdä.",
-  Swedish: "Detta är en syntetisk demonstration av automatiserad information. En människa kan ta över när som helst. För hittegods, se kommunens servicekatalog. Inget beslut om en nödsituation eller någon verklig hänvisning görs."
+  Swedish: "Detta är en syntetisk demonstration av automatiserad information. En människa kan ta över när som helst. För hittegods, se kommunens servicekatalog. Inget beslut om en nödsituation eller någon verklig hänvisning görs.",
+  Polish: "To jest syntetyczna, zautomatyzowana demonstracja informacyjna. Człowiek może przejąć rozmowę w dowolnym momencie. W sprawie rzeczy znalezionych prosimy skorzystać z miejskiego katalogu usług. Nie podejmuje się żadnej decyzji w sprawie zagrożenia ani rzeczywistego przekierowania."
 };
 const normalizePhrase = (text: string) => text.toLowerCase().replace(/[.,!?]/gu, "").replace(/\s+/gu, " ").trim();
 type ScriptPhrases = Record<keyof typeof scriptResponses, ReadonlySet<string>>;
 const scriptIntents: ScriptPhrases = {
   English: new Set(["i need lost property information", "lost property information please", "lost property", "lost-property information"]),
   Finnish: new Set(["tarvitsen löytötavaratietoja", "löytötavarat"]),
-  Swedish: new Set(["jag behöver information om hittegods", "hittegods"])
+  Swedish: new Set(["jag behöver information om hittegods", "hittegods"]),
+  Polish: new Set(["potrzebuję informacji o rzeczach znalezionych", "informacja o rzeczach znalezionych", "rzeczy znalezione"])
 };
 const scriptAcknowledgements: ScriptPhrases = {
   English: new Set(["thank you", "thank you that is all", "thank you that's all", "that is all", "that's all"]),
   Finnish: new Set(["kiitos"]),
-  Swedish: new Set(["tack"])
+  Swedish: new Set(["tack"]),
+  Polish: new Set(["dziękuję", "dziękuję to wszystko", "to wszystko"])
 };
 const matchesScript = (
   input: Pick<TranscriptLine, "original" | "translated" | "language" | "translationLanguage">,

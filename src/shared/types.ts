@@ -4,6 +4,7 @@ export type Language =
   | "Finnish"
   | "Swedish"
   | "English"
+  | "Polish"
   | "Sámi"
   | "Russian"
   | "Ukrainian"

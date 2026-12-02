@@ -10,6 +10,7 @@ import type {
   TranscriptLine
 } from "../../shared/types.js";
 import { createExpandedScenarios } from "./expanded-scenarios.js";
+import { createPolishScenarios } from "./polish-scenarios.js";
 
 const line = (
   id: string,
@@ -871,7 +872,9 @@ const baseScenarios: Scenario[] = [
 
 export const evaluationScenarios = baseScenarios;
 export const expandedScenarios = createExpandedScenarios(baseScenarios);
-export const scenarios: Scenario[] = [...baseScenarios, ...expandedScenarios];
+/** Calls in Polish: they are part of the library and the shift, but not of the scored evaluation suite. They are listed after the reviewed ones so they are found without a search. */
+export const polishScenarios = createPolishScenarios(baseScenarios);
+export const scenarios: Scenario[] = [...baseScenarios, ...polishScenarios, ...expandedScenarios];
 
 export const getScenario = (id: string): Scenario | undefined =>
   scenarios.find((scenario) => scenario.id === id);

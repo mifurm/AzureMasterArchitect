@@ -21,7 +21,7 @@ const silenceNoticeSeconds = 6;
 const speakerIcon = { Caller: "user", Operator: "headset", "Automated service": "sparkles" } as const;
 
 /** What a screen reader needs to pronounce a caller's own words: the language they were spoken in (unset when it is not known). */
-const spoken: Partial<Record<Language, string>> = { Finnish: "fi", Swedish: "sv", English: "en", Russian: "ru", Ukrainian: "uk", Arabic: "ar", "Sámi": "se" };
+const spoken: Partial<Record<Language, string>> = { Finnish: "fi", Swedish: "sv", English: "en", Polish: "pl", Russian: "ru", Ukrainian: "uk", Arabic: "ar", "Sámi": "se" };
 
 function FactChip({ item, onSelect }: { item: FactView; onSelect(key: string): void }) {
   const { tr, t } = useI18n();

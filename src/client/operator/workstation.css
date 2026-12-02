@@ -278,6 +278,8 @@
   gap: 8px;
   height: 30px;
 }
+/* "Straż pożarna" is the longest service name in any of the languages; every row keeps the same columns so the bars line up. */
+:lang(pl) .op-u-rows li { grid-template-columns: 22px 88px minmax(0, 1fr) 44px; }
 
 .op-u-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 600; color: var(--text); }
 

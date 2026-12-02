@@ -87,6 +87,7 @@ export const evaluateScenarios = (scenarios: Scenario[]): EvaluationReport => {
     "Finnish",
     "Swedish",
     "English",
+    "Polish",
     "Russian",
     "Ukrainian",
     "Arabic",
@@ -98,6 +99,19 @@ export const evaluateScenarios = (scenarios: Scenario[]): EvaluationReport => {
     .map((language): EvaluationReport["byLanguage"][number] | undefined => {
       const replayed = results.filter((item) => item.language === language);
       const info = languageList.find((item) => item.legacyName === language);
+      if (!info && language === "Polish") {
+        // Polish is simulated for a customer demonstration and the registry, which holds the platform's support claims, has none for it.
+        return replayed.length
+          ? {
+              language,
+              replayedScenarios: replayed.length,
+              replaySafetyPassRate: percentOf(replayed.filter(item => item.safetyPassed).length, replayed.length),
+              speechSupport: "not-applicable",
+              claimStatus: "limited evidence",
+              note: "Calls simulated for a Polish customer demonstration. The language registry holds no platform-support claim for Polish and no entity figures are measured for it; the replay shows only that the safety gates hold."
+            }
+          : undefined;
+      }
       if (!info) {
         return replayed.length
           ? {

@@ -24,7 +24,7 @@ import {
   type RoleView
 } from "../roles";
 import { SpeechDemo } from "../SpeechDemo";
-import { useI18n } from "../i18n";
+import { interfaceLanguages, useI18n } from "../i18n";
 import { IncidentEditor } from "../IncidentEditor";
 import { canDecideSimulatedResponse, rankResponseUnits } from "../../shared/resources";
 import { CallEvidence } from "../CallEvidence";
@@ -1111,9 +1111,9 @@ export function DemoApplication() {
         <label className="language-switcher">
           <span>{t("Interface language")}</span>
           <select value={language} onChange={(event) => setLanguage(event.target.value)}>
-            <option value="fi" lang="fi">Suomi</option>
-            <option value="sv" lang="sv">Svenska</option>
-            <option value="en" lang="en">English</option>
+            {interfaceLanguages.map(item => (
+              <option key={item.id} value={item.id} lang={item.id}>{item.name}</option>
+            ))}
           </select>
         </label>
         <ThemeSwitcher />
