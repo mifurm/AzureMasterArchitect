@@ -7,6 +7,7 @@ const holder = vi.hoisted(() => ({ api: {} as Record<string, unknown> }));
 vi.mock("../api", () => ({ api: new Proxy({}, { get: (_target, key) => holder.api[key as string] }) }));
 
 import { App } from "../App";
+import { languageStorageKey, translate } from "../i18n";
 
 let memory: ReturnType<typeof createMemoryApi>;
 
@@ -1191,5 +1192,92 @@ describe("the call desk", () => {
       await advance(0.2);
       expect(screen.getByText("I vilken kommun ligger järnvägsstationen: Tammerfors eller Åbo?")).toBeInTheDocument();
     });
+  });
+});
+
+describe("starting the database from the status bar", () => {
+  type Server = "Stopped" | "Starting" | "Ready";
+
+  /** A database that is stopped until it is started: the health check and the database route both read what it is doing. */
+  const stoppedDatabase = (problem?: "not-permitted" | "unreachable") => {
+    const database = { reachable: false, server: "Stopped" as Server };
+    const start = vi.fn(async () => {
+      database.server = "Starting";
+      return { state: "Starting" as const };
+    });
+    const status = vi.fn(async () => ({
+      database: { status: database.reachable ? "ok" as const : "unavailable" as const },
+      control: { configured: true, ...(problem && !database.reachable ? { problem } : { state: database.reachable ? "Ready" as const : database.server }) }
+    }));
+    holder.api = {
+      ...memory.api,
+      health: async () => ({
+        status: database.reachable ? "ok" as const : "degraded" as const, version: "test",
+        database: { status: database.reachable ? "ok" as const : "unavailable" as const }, dependencies: [], liveTurnQueue: { inFlight: 0, waiting: 0 }
+      }),
+      database: status,
+      startDatabase: start
+    };
+    return { database, start, status };
+  };
+  const statusBar = () => screen.getByRole("contentinfo", { name: "System status" });
+  const storage = () => within(statusBar()).getByText("Storage").parentElement!;
+
+  it("offers to start a stopped database, shows how it goes and takes the offer away when storage is back", async () => {
+    const { database, start, status } = stoppedDatabase();
+    render(<App initialMode="operator" />);
+    await advance(0.5);
+    expect(storage()).toHaveTextContent("Unavailable");
+    const offer = within(statusBar()).getByRole("button", { name: "Start database" });
+    expect(offer).toHaveAttribute("data-focus-next", "#op-main");
+
+    fireEvent.click(offer);
+    await advance(0.2);
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(within(statusBar()).queryByRole("button", { name: "Start database" })).not.toBeInTheDocument();
+    expect(storage()).toHaveTextContent(/Starting 0:0\d/);
+    expect(within(statusBar()).getByRole("status")).toHaveTextContent("Starting the database");
+
+    database.server = "Ready";
+    await advance(5);
+    expect(storage()).toHaveTextContent("Reconnecting");
+
+    database.reachable = true;
+    await advance(21);
+    expect(storage()).toHaveTextContent("In service");
+    expect(within(statusBar()).queryByRole("button", { name: "Start database" })).not.toBeInTheDocument();
+    const asked = status.mock.calls.length;
+    await advance(120);
+    expect(status).toHaveBeenCalledTimes(asked);
+  });
+
+  it("asks the server nothing about the database while storage works", async () => {
+    const status = vi.fn();
+    holder.api = { ...memory.api, database: status };
+    render(<App initialMode="operator" />);
+    await advance(120);
+    expect(storage()).toHaveTextContent("In service");
+    expect(status).not.toHaveBeenCalled();
+  });
+
+  it("says why there is no button where the application is not allowed to start the database", async () => {
+    stoppedDatabase("not-permitted");
+    render(<App initialMode="operator" />);
+    await advance(0.5);
+    expect(within(statusBar()).queryByRole("button", { name: "Start database" })).not.toBeInTheDocument();
+    expect(storage()).toHaveAttribute("title", "This application is not allowed to start it. Run the Start database workflow instead.");
+    expect(within(statusBar()).getByRole("status")).toHaveTextContent("This application is not allowed to start it. Run the Start database workflow instead.");
+  });
+
+  it("offers the start in Finnish and Polish", async () => {
+    for (const language of ["fi", "pl"] as const) {
+      localStorage.setItem(languageStorageKey, language);
+      stoppedDatabase();
+      render(<App initialMode="operator" />);
+      await advance(0.5);
+      const bar = screen.getByRole("contentinfo", { name: translate(language, "System status") });
+      expect(within(bar).getByRole("button", { name: translate(language, "Start database") })).toBeInTheDocument();
+      cleanup();
+    }
   });
 });

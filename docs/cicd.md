@@ -155,7 +155,8 @@ broken image (the service answered throughout).
 | Re-run a failed run | Re-run failed jobs, or all jobs (artifacts are overwritten). The verified image is kept for **one day**; if you add required reviewers, approve within a day or re-run from the start. |
 | Preview an infrastructure change | Actions, **Infrastructure**, `plan`. |
 | Re-apply a changed repository variable (for example `PUBLIC_DEMO_INGRESS`) | Actions, **Infrastructure**, `apply`. |
-| Bring saved calls back after the nightly database stop | `gh workflow run start-database.yml`, then `gh run watch --exit-status` and pick the run (about three minutes from a stopped server), or Actions, **Start database**, Run workflow. It is done when `GET /api/health` reports the database as ok. It runs from `main` only, like every workflow that signs in to Azure, and waits for a deployment that is running. With an Azure session of your own: `AZURE_RESOURCE_GROUP=<rg> scripts/ci/start-database.sh`. |
+| Bring saved calls back after the nightly database stop | `gh workflow run start-database.yml`, then `gh run watch --exit-status` and pick the run (about three minutes from a stopped server), or Actions, **Start database**, Run workflow. It is done when `GET /api/health` reports the database as ok. It runs from `main` only, like every workflow that signs in to Azure, and waits for a deployment that is running. With an Azure session of your own: `AZURE_RESOURCE_GROUP=<rg> scripts/ci/start-database.sh`. The application's **Start database** button does the same from its own screen once the grant below has been made. |
+| Let the application start the database (the **Start database** button) | Once, after the version with the button is deployed, by someone with Owner or User Access Administrator on the resource group: `scripts/ci/grant-database-start.sh --dry-run`, then without `--dry-run`. It reads `DATABASE_SERVER_ID` from the running application, creates the custom role *Northstar 112 Database Starter* (read the server, start it) and assigns it to the application's identity on that server only. The pipeline cannot do this: its identity may only assign the roles `infra/main.bicep` names and cannot create roles. Run it again if the Container App is re-created. Until then the button explains that the application is not allowed, and the workflow above works. |
 | Roll back by hand | `az containerapp update -g <rg> -n <app> --image <earlier image> --revision-suffix rb1`. Earlier images stay in the registry as `<commit>` tags. |
 | Find what runs now | `az containerapp show -g <rg> -n <app> --query "{image:properties.template.containers[0].image, commit:tags.\"deployed-commit\", ai:tags.\"ai-assurance\"}"` |
 
@@ -215,7 +216,8 @@ These are the PSRule findings accepted for the synthetic demonstration, listed i
   region of a new environment, and `AZURE_AI_SERVICES_LOCATION` the Speech region.
 - **The nightly database stop** (see the README) does not affect releases. It does affect the Infrastructure workflow and
   infrastructure changes in Deploy, which start the server first and therefore take about two minutes longer at night.
-  The server stays stopped until something starts it: the Start database workflow does that on demand. Nothing starts it on a
+  The server stays stopped until something starts it: the Start database workflow does that on demand, and so does the
+  application's own **Start database** button (README, "When the database is stopped"). Nothing starts it on a
   schedule; a morning start would be an automation of its own (see the README).
 - **The AI assurance step adds about five minutes to a release** (the image is loaded and attacked after the build) and its
   weekly run uses one more runner. In `report` or `off` mode it cannot stop a release, not even when a tier crashes (the

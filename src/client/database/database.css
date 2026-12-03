@@ -1,0 +1,31 @@
+/* The notice above the launcher and the guided demo while the database is stopped. Colours are the warning banner's own;
+   only the success tone and the layout are set here, from theme tokens. */
+.db-notice {
+  align-items: center;
+  margin: 0;
+  padding: 10px 16px;
+  border-width: 0 0 1px;
+  border-radius: 0;
+  font-size: 13px;
+}
+
+.db-notice.good {
+  color: var(--mint-pale);
+  border-color: color-mix(in srgb, var(--mint) 32%, transparent);
+  background: color-mix(in srgb, var(--mint) 9%, transparent);
+}
+
+.db-notice-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  min-width: 0;
+}
+
+.db-notice-clock { font-variant-numeric: tabular-nums; }
+.db-notice-start { flex: none; }
+
+/* The workstation's status bar offers the same action in its own, smaller form. */
+.op-sb-start { flex: none; }

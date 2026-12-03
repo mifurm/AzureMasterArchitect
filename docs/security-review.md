@@ -30,7 +30,7 @@ Not changed here; each is small and listed with its fix.
 
 | # | Severity | Finding | Fix |
 |---|---|---|---|
-| A-1 | Medium | The rate limiter has no `trust proxy`, so behind the Container Apps ingress every visitor shares one 600 requests per minute bucket (and `express-rate-limit` logs a validation error). One noisy client can lock everyone out. | `app.set("trust proxy", 1)`. |
+| A-1 | Fixed (was Medium) | The rate limiter had no `trust proxy`, so behind the Container Apps ingress every visitor shared one 600 requests per minute bucket (and `express-rate-limit` logged a validation error). One noisy client could lock everyone out. | `app.set("trust proxy", 1)` in `createApp`, made with the Start database button, whose six-a-minute limit would have made the shared bucket cheap to exhaust. A test gives two forwarded addresses separate buckets. |
 | A-2 | Medium, by design | The public demonstration has no client authentication: anyone can list, change and delete every saved call, obtain Speech and Maps tokens, and write to the incident register. Documented for synthetic data. | `AUTH_REQUIRE=true` with Entra ID before any non-synthetic use; keep `PUBLIC_DEMO_INGRESS=false` otherwise. |
 | A-3 | Medium | Content-Security-Policy is disabled (`helmet({ contentSecurityPolicy: false })`) because Speech and Maps need an allow-list. | Ship a Report-Only policy first, then enforce. |
 | A-4 | Low | `AUTH_DEV_TOKENS=true` (anyone can mint any role through `POST /api/auth/dev-token`) is rejected next to OIDC but not when `NODE_ENV=production`. It is off by default. | Refuse it in production. |

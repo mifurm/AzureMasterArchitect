@@ -127,6 +127,18 @@ else
   record FAIL "GET /api/health" "HTTP $status, database=${database:-unknown}"
 fi
 
+# Whether the application can start a stopped database (the Start database button) is reported and never required: it depends on
+# the environment's setting and on a one-time grant, and the image under test may be an earlier one that has no such route. What
+# is reported is what the route says: the application asks Azure only while the database is down, so it cannot know the grant.
+status="$(get /api/database)"
+if [[ "$status" == "200" && -n "$(json_get database.status)" ]]; then
+  if [[ "$(json_get control.configured)" == "True" ]]; then control="a database server is set for the Start database button"; else control="no database server is set for the Start database button"; fi
+  problem="$(json_get control.problem)"
+  record INFO "GET /api/database" "database $(json_get database.status); $control${problem:+; Azure said: $problem}"
+else
+  record INFO "GET /api/database" "not available in this version (HTTP $status)"
+fi
+
 status="$(get /api/scenarios)"
 count="$(json_length)"
 if [[ "$status" == "200" && "$count" -ge 1 ]]; then record PASS "GET /api/scenarios" "$count scenarios"; else record FAIL "GET /api/scenarios" "HTTP $status, $count scenarios"; fi

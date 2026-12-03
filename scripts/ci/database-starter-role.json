@@ -1,0 +1,19 @@
+{
+  "properties": {
+    "roleName": "Northstar 112 Database Starter",
+    "description": "Reads an Azure Database for PostgreSQL flexible server and starts it when it is stopped. It cannot stop, restart, change or delete the server, and it reads no data.",
+    "type": "CustomRole",
+    "permissions": [
+      {
+        "actions": [
+          "Microsoft.DBforPostgreSQL/flexibleServers/read",
+          "Microsoft.DBforPostgreSQL/flexibleServers/start/action"
+        ],
+        "notActions": [],
+        "dataActions": [],
+        "notDataActions": []
+      }
+    ],
+    "assignableScopes": []
+  }
+}

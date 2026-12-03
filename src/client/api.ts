@@ -1,4 +1,7 @@
 import type {
+  DatabaseServerState,
+  DatabaseStartResult,
+  DatabaseStatus,
   FactReview,
   EvaluationReport,
   ExecutiveReport,
@@ -34,6 +37,26 @@ export interface AuditIntegrity {
   storedHead: string;
 }
 
+const databaseStates: readonly string[] = ["Ready", "Stopped", "Starting", "Stopping", "Updating", "Disabled", "Dropping", "Unknown"];
+
+/** Anything that is not the status route's answer, such as an error page or another route's JSON, is not a status. */
+const isDatabaseStatus = (value: unknown): value is DatabaseStatus => {
+  if (typeof value !== "object" || value === null) return false;
+  const { database, control } = value as Partial<DatabaseStatus>;
+  return (database?.status === "ok" || database?.status === "unavailable") &&
+    typeof control?.configured === "boolean" &&
+    (control.state === undefined || databaseStates.includes(control.state)) &&
+    (control.problem === undefined || control.problem === "not-permitted" || control.problem === "unreachable");
+};
+
+/** Why a request to start the database did not go through, as far as the person needs to know. */
+export class DatabaseStartError extends Error {
+  constructor(readonly kind: "busy" | "not-permitted" | "unreachable" | "failed") {
+    super(`The database could not be started (${kind}).`);
+    this.name = "DatabaseStartError";
+  }
+}
+
 const request = async <T>(
   url: string,
   options?: RequestInit
@@ -66,6 +89,29 @@ export const api = {
   },
   verifyAudit: (sessionId: string) =>
     request<AuditIntegrity>(`/api/sessions/${encodeURIComponent(sessionId)}/audit/verify`),
+  /** Whether saved calls work and whether this environment can start the database; rejects when the answer is not a status. */
+  database: async (signal?: AbortSignal): Promise<DatabaseStatus> => {
+    const response = await fetch("/api/database", { signal, headers: { Accept: "application/json" } });
+    if (!response.ok) throw new Error(`The database status check failed with status ${response.status}.`);
+    const body: unknown = await response.json();
+    if (!isDatabaseStatus(body)) throw new Error("The database status check did not answer a status.");
+    return body;
+  },
+  /** Asks the server to start the stopped database. Resolves once Azure has accepted it; the server then takes minutes. */
+  startDatabase: async (): Promise<DatabaseStartResult> => {
+    const response = await fetch("/api/database/start", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: "{}"
+    });
+    if (response.ok) {
+      const body = (await response.json().catch(() => ({}))) as Partial<DatabaseStartResult>;
+      return { state: (body.state as DatabaseServerState | undefined) ?? "Starting" };
+    }
+    throw new DatabaseStartError(
+      response.status === 403 ? "not-permitted" : response.status === 409 ? "busy" : response.status === 502 ? "unreachable" : "failed"
+    );
+  },
   fleetConfiguration: () => request<FleetConfiguration>("/api/fleet/config"),
   mapsToken: () => request<{ token: string }>("/api/maps/token"),
   fleetRoute: (sessionId: string, unitId: string, signal?: AbortSignal) =>

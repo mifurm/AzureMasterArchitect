@@ -259,6 +259,12 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
               secretRef: 'database-url'
             }
             {
+              // Which server the application may start when the nightly stop has taken it down. It is a resource ID, not a secret;
+              // starting it needs the role that scripts/ci/grant-database-start.sh gives the application's identity.
+              name: 'DATABASE_SERVER_ID'
+              value: databaseServer.id
+            }
+            {
               name: 'NODE_ENV'
               value: 'production'
             }
