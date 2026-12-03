@@ -96,5 +96,9 @@ else
 fi
 
 log
-log "Done. $app may now read $database and start it, and do nothing else with it."
-log "Azure can take a few minutes to apply the assignment. Then GET /api/database reports the state of the server while the database is stopped."
+if ((dry_run)); then
+  log "Dry run: nothing was changed. Without --dry-run, $app may read $database and start it, and do nothing else with it."
+else
+  log "Done. $app may now read $database and start it, and do nothing else with it."
+  log "Azure can take a few minutes to apply the assignment. Then GET /api/database reports the state of the server while the database is stopped."
+fi
