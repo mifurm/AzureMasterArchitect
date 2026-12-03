@@ -80,7 +80,7 @@ All three critics-and-author readings agreed on a **hybrid on A's frame**: from 
 
 | Where | What it says |
 |---|---|
-| Status bar | Telephony and ERICA: *Simulated* (hollow dot, never green). Maps: *Schematic*, always: the workstation draws its own maps whatever the platform has configured, so the bar never claims a street map the desk does not have. A permanent *Training environment · synthetic data* chip |
+| Status bar | Telephony and ERICA: *Simulated* (hollow dot, never green). Maps: *Schematic*, always: the workstation draws its own maps whatever the platform has configured, so the bar never claims a street map the desk does not have. Storage: *In service*, or *Unavailable* while the database is stopped, and then a **Start database** button beside it where the application may start it (README, "When the database is stopped"); the bar shows *Starting* with the minutes and seconds, then *Reconnecting*, until storage is back, and asks the server about the database only while storage is down. A permanent *Training environment · synthetic data* chip |
 | Top bar | An amber *Speed 4×* chip whenever the training speed is not real time, so scripted timestamps are never mistaken for a fault |
 | Facts, header | *Suggested* (violet, dashed) until a person confirms; *Stated by caller*, *From caller ID* or *From the call* for what is settled without a click; *Confirmed by you* |
 | Location | *Address matched* (the assistant) or *Location verified by you* (the operator) |

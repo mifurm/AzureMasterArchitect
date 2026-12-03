@@ -106,6 +106,14 @@ Four further calls are spoken in Polish (by the caller and, where the script has
 
 The Polish interface (`src/client/messages-pl/`) translates the same catalogue as the Finnish and Swedish, and `i18n.test.ts` fails on a missing, empty or stale entry or a changed placeholder. Live speech accepts Polish (`pl-PL`): the bounded fact extraction, negation and question rules, the rules that pause the assistant for a caller's doubt or request for a person, the lost-property script and its acknowledgement have Polish counterparts, and a Polish line whose translation cannot be verified is still sent to a person.
 
+## Starting the stopped database from the application
+
+The tenant's nightly stop takes the PostgreSQL server down while the application keeps running. The application now says so on the launcher, the guided demo and the workstation's status bar, and starts the server when asked (`POST /api/database/start`, `GET /api/database`, `src/server/database-control.ts`, `src/client/database/`). The server asks Azure Resource Manager to start the one server `DATABASE_SERVER_ID` names, with the application's managed identity; the workstation asks about the database only while its own health check reports storage down.
+
+What is verified: the control module against a fake Resource Manager (the URL and bearer token it sends, the state reading and its cache, the one-minute cool-down, one start for simultaneous requests, a refused start not counting as one, 401/403 as *not permitted* and everything else as *unreachable*, no token, subscription or Azure message in an error or a log line, and a `DATABASE_SERVER_ID` that is not exactly one server refused); the routes (415 for anything but JSON, 501 without a server, 403/409/502 for what went wrong, 429 after six requests a minute from one visitor and not for another behind the proxy, junk requests not spending that limit, the `administrator` role and a sign-in when `AUTH_REQUIRE=true`, and nothing in a request choosing the server); the hook, the notice and the status bar, in English, Finnish, Swedish and Polish; and a browser run of the built application against a database that stays down until the fake control starts it (banner, progress, reconnecting, ready, one start sent, keyboard focus handed to the main region).
+
+What is not: the call to the real Resource Manager. It needs the one-time grant (`scripts/ci/grant-database-start.sh`, which the pipeline's identity cannot make) and has not been run against the subscription from here; until it has, the application answers *not permitted* and the Start database workflow remains the way to start the server.
+
 ## Traceability
 
 | POC requirement | Implementation surface |

@@ -16,15 +16,16 @@ import operator2 from "./operator-2";
 import operator3 from "./operator-3";
 import scenarios from "./scenarios";
 import polishCalls from "./polish-calls";
+import database from "./database";
 
 export const polishParts: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   "general-1": general1, "general-2": general2, "general-3": general3, "general-4": general4, "general-5": general5,
   "operator-1": operator1, "operator-2": operator2, "operator-3": operator3,
-  scenarios, "polish-calls": polishCalls
+  scenarios, "polish-calls": polishCalls, database
 };
 
 export const polishMessages: Record<MessageKey, string> = {
   ...general1, ...general2, ...general3, ...general4, ...general5,
   ...operator1, ...operator2, ...operator3,
-  ...scenarios, ...polishCalls
+  ...scenarios, ...polishCalls, ...database
 };

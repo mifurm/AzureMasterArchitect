@@ -641,5 +641,23 @@ export const operatorMessages = {
   "Alerts approved": ["Hyväksytyt hälytykset", "Godkända larm"],
   "Average processing time": ["Keskimääräinen käsittelyaika", "Genomsnittlig handläggningstid"],
   "Sessions per day": ["Istuntoja päivässä", "Sessioner per dag"],
-  "Sessions per day, last 14 days. Synthetic data.": ["Istuntoja päivässä, viimeiset 14 päivää. Synteettistä aineistoa.", "Sessioner per dag, senaste 14 dagarna. Syntetiska data."]
+  "Sessions per day, last 14 days. Synthetic data.": ["Istuntoja päivässä, viimeiset 14 päivää. Synteettistä aineistoa.", "Sessioner per dag, senaste 14 dagarna. Syntetiska data."],
+
+  // Starting the stopped database from the application
+  "Start database": ["Käynnistä tietokanta", "Starta databasen"],
+  "Starting": ["Käynnistyy", "Startar"],
+  "Reconnecting": ["Yhdistetään uudelleen", "Återansluter"],
+  "Database status": ["Tietokannan tila", "Databasens status"],
+  "The database is stopped": ["Tietokanta on pysäytetty", "Databasen är stoppad"],
+  "Starting the database": ["Tietokantaa käynnistetään", "Databasen startas"],
+  "The database is running": ["Tietokanta on käynnissä", "Databasen körs"],
+  "The database is ready": ["Tietokanta on valmis", "Databasen är klar"],
+  "Calls cannot be saved or reopened until it runs. Starting it takes about three minutes.": ["Puheluita ei voi tallentaa eikä avata uudelleen ennen kuin se on käynnissä. Käynnistys kestää noin kolme minuuttia.", "Samtal kan inte sparas eller öppnas igen förrän den körs. Starten tar cirka tre minuter."],
+  "This takes about three minutes. The page updates by itself.": ["Tämä kestää noin kolme minuuttia. Sivu päivittyy itsestään.", "Det tar cirka tre minuter. Sidan uppdateras av sig själv."],
+  "The application is reconnecting.": ["Sovellus yhdistää uudelleen.", "Applikationen återansluter."],
+  "Saved calls work again.": ["Tallennetut puhelut toimivat taas.", "Sparade samtal fungerar igen."],
+  "This application is not allowed to start it. Run the Start database workflow instead.": ["Tällä sovelluksella ei ole lupaa käynnistää sitä. Aja sen sijaan Start database -työnkulku.", "Den här applikationen får inte starta den. Kör arbetsflödet Start database i stället."],
+  "Azure did not say what the database server is doing. Checking again shortly.": ["Azure ei kertonut, mitä tietokantapalvelin tekee. Tarkistetaan pian uudelleen.", "Azure sa inte vad databasservern gör. Kontrollerar igen om en stund."],
+  "The database server is changing state. Try again in a minute.": ["Tietokantapalvelimen tila on muuttumassa. Yritä uudelleen minuutin kuluttua.", "Databasservern håller på att byta tillstånd. Försök igen om en minut."],
+  "The database could not be started. Try again.": ["Tietokantaa ei voitu käynnistää. Yritä uudelleen.", "Databasen kunde inte startas. Försök igen."]
 } satisfies Record<string, readonly [string, string]>;

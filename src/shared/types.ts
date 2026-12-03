@@ -418,6 +418,29 @@ export interface HealthResponse {
   timestamp: string;
 }
 
+/** What the PostgreSQL flexible server reports as its state; "Unknown" stands for a value this application does not know. */
+export type DatabaseServerState = "Ready" | "Stopped" | "Starting" | "Stopping" | "Updating" | "Disabled" | "Dropping" | "Unknown";
+
+/** Why the application cannot say, or change, what the server is doing: Azure refused it, or Azure did not answer. */
+export type DatabaseControlProblem = "not-permitted" | "unreachable";
+
+/** `GET /api/database`: whether saved calls work, and what the application can do about it. */
+export interface DatabaseStatus {
+  database: { status: "ok" | "unavailable" };
+  control: {
+    /** False when this environment has no server to start (local development, or the setting is absent). */
+    configured: boolean;
+    /** The server's state, read from Azure while the database is unreachable; "Ready" when it is reachable. */
+    state?: DatabaseServerState;
+    problem?: DatabaseControlProblem;
+  };
+}
+
+/** `POST /api/database/start`: 202 while the server starts, 200 when it already runs. Failures add `problem` or `state`. */
+export interface DatabaseStartResult {
+  state: DatabaseServerState;
+}
+
 export interface SpeechTokenResponse {
   token: string;
   region: string;

@@ -59,6 +59,7 @@
 | Replay or forged approval | Server-owned sessions | Strong identity, anti-replay tokens, durable event IDs |
 | Service failure | Manual mode, timeout scenario, database-reopen recovery of stored sessions, a circuit breaker around AI dependencies, a bounded live-turn admission queue, and an opt-in centre-local create/delete offline outbox | Multi-zone/multi-region design, full offline fallback for arbitrary mutations, and operational restore exercises |
 | Supply-chain compromise | Lock file, container build, `npm audit fix` applied to known advisories | CI signing, SBOM, vulnerability gates |
+| Anyone starting the stopped database from the public demonstration | The button can only start the server (the application's role holds `flexibleServers/read` and `flexibleServers/start/action`, on that one server); the server is fixed by `DATABASE_SERVER_ID`, never by a request; a start goes only to a stopped server, at most once a minute per running replica, six requests a minute from each visitor, JSON only; with `AUTH_REQUIRE=true` it needs the `administrator` role. The worst case is the server running until the next nightly stop. The role exists only after a person runs `scripts/ci/grant-database-start.sh`. | An authenticated start for any shared environment; alerting on starts outside working hours |
 
 ## Governance position
 

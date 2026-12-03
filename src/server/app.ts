@@ -6,6 +6,8 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { z } from "zod";
 import type {
+  DatabaseStartResult,
+  DatabaseStatus,
   HealthResponse,
   SpeechTokenResponse
 } from "../shared/types.js";
@@ -15,6 +17,7 @@ import { registerResilienceRoutes } from "./ministry/resilience/routes.js";
 import { evaluateScenarios } from "./domain/evaluation.js";
 import type { SessionStore } from "./data/session-store.js";
 import { StoreUnavailableError, isTransientStoreError } from "./data/resilient-store.js";
+import { DatabaseControlError, loadDatabaseControl, type DatabaseControl } from "./database-control.js";
 import {
   SimulationError,
   addManualTranscript,
@@ -156,12 +159,18 @@ const hasUnstorablePath = (path: string): boolean => {
   }
 };
 
-export const createApp = (sessions: SessionStore) => {
+export interface AppOptions {
+  /** Starts the environment's database server; by default the one DATABASE_SERVER_ID names, if any. */
+  databaseControl?: DatabaseControl;
+}
+
+export const createApp = (sessions: SessionStore, options: AppOptions = {}) => {
   if (process.env.POC_DATA_MODE && process.env.POC_DATA_MODE !== "synthetic-only") {
     throw new Error("This application only supports POC_DATA_MODE=synthetic-only. Operational use is not enabled.");
   }
   const protocols = loadProtocolCatalog();
-  const speechCredential = new DefaultAzureCredential();
+  const azureCredential = new DefaultAzureCredential();
+  const databaseControl = options.databaseControl ?? loadDatabaseControl(process.env, azureCredential);
   const fleetConfiguration = loadFleetConfiguration();
   const fabric = loadFabricConfiguration();
   const localFoundry = loadLocalFoundryConfig(process.env);
@@ -197,6 +206,9 @@ export const createApp = (sessions: SessionStore) => {
   }
   const app = express();
   app.disable("x-powered-by");
+  // One proxy, the Container Apps ingress, stands between a visitor and this process. Without this every visitor has the
+  // ingress's address, and the rate limits (600 requests a minute, six database starts a minute) would be one bucket for everybody.
+  app.set("trust proxy", 1);
   // The content security and cross-origin-embedder policies are left to the
   // operator: the client loads Azure Speech (WebSocket) and Azure Maps
   // (tiles, routing) directly from the browser, and a default-restrictive
@@ -241,15 +253,19 @@ export const createApp = (sessions: SessionStore) => {
     next();
   });
 
-  app.get("/api/health", async (_request, response) => {
-    let databaseAvailable = true;
+  // Whether saved calls can be stored. A known outage is a state to report; a failure nobody expected stays a 500 with a log line.
+  const databaseReachable = async (): Promise<boolean> => {
     try {
       await sessions.ping();
+      return true;
     } catch (error) {
-      // A reachable-but-unknown failure stays a 500 with a log line; only a known outage degrades health.
       if (!(error instanceof StoreUnavailableError) && !isTransientStoreError(error)) throw error;
-      databaseAvailable = false;
+      return false;
     }
+  };
+
+  app.get("/api/health", async (_request, response) => {
+    const databaseAvailable = await databaseReachable();
     const body: Omit<HealthResponse, "status"> & {
       status: HealthResponse["status"] | "degraded";
       database: { status: "ok" | "unavailable" };
@@ -266,6 +282,74 @@ export const createApp = (sessions: SessionStore) => {
       liveTurnQueue: { inFlight: liveTurnQueue.inFlight, waiting: liveTurnQueue.waiting }
     };
     response.status(databaseAvailable ? 200 : 503).json(body);
+  });
+
+  // The state of saved-call storage, and whether this application can start the server behind it. Always a 200: this is for
+  // a person's screen, not a probe. Azure is asked only while the database is unreachable.
+  app.get("/api/database", async (_request, response, next) => {
+    try {
+      const reachable = await databaseReachable();
+      const control: DatabaseStatus["control"] = { configured: databaseControl !== undefined };
+      if (databaseControl) {
+        if (reachable) {
+          control.state = "Ready";
+        } else {
+          try {
+            control.state = await databaseControl.state();
+          } catch (error) {
+            control.problem = error instanceof DatabaseControlError && error.problem !== "busy" ? error.problem : "unreachable";
+          }
+        }
+      }
+      const body: DatabaseStatus = { database: { status: reachable ? "ok" : "unavailable" }, control };
+      response.set("Cache-Control", "no-store").json(body);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Starts the stopped server, and nothing else: there is no way to stop, restart or change it from here. The server is the one
+  // DATABASE_SERVER_ID names, so nothing in a request chooses it. On a public demo anyone may press it, hence the tight limit.
+  // Requests that could never start anything do not spend the limit: a page on another site cannot send JSON without a preflight,
+  // which this server never answers, and an environment without a server has nothing to start.
+  const startDatabaseChecks: express.RequestHandler = (request, response, next) => {
+    if (!request.is("application/json")) {
+      response.status(415).json({ error: "Send the request as application/json." });
+      return;
+    }
+    if (!databaseControl) {
+      response.status(501).json({ error: "This environment cannot start its database from the application." });
+      return;
+    }
+    next();
+  };
+  const startDatabaseLimit = rateLimit({
+    windowMs: 60_000,
+    limit: 6,
+    standardHeaders: true,
+    legacyHeaders: false,
+    handler: (_request, response) => {
+      response.status(429).json({ error: "Too many requests to start the database. Try again in a minute." });
+    }
+  });
+  app.post("/api/database/start", startDatabaseChecks, startDatabaseLimit, async (request, response, next) => {
+    try {
+      assertRoleAuthorized(request, "administrator");
+      const state = await databaseControl!.start();
+      console.info(`Database start requested${request.auth ? ` by ${request.auth.subject}` : ""}; the server is ${state}.`);
+      const body: DatabaseStartResult = { state };
+      response.status(state === "Ready" ? 200 : 202).set("Cache-Control", "no-store").json(body);
+    } catch (error) {
+      if (!(error instanceof DatabaseControlError)) {
+        next(error);
+        return;
+      }
+      const status = error.problem === "not-permitted" ? 403 : error.problem === "busy" ? 409 : 502;
+      response.status(status).set("Cache-Control", "no-store").json({
+        error: error.message,
+        ...(error.problem === "busy" ? { state: error.state } : { problem: error.problem })
+      });
+    }
   });
 
   app.post("/api/auth/dev-token", async (request, response) => {
@@ -384,7 +468,7 @@ export const createApp = (sessions: SessionStore) => {
 
     if (speechEndpoint) {
       const accessToken = await resilience.get("azure-speech").run(() =>
-        speechCredential.getToken("https://cognitiveservices.azure.com/.default")
+        azureCredential.getToken("https://cognitiveservices.azure.com/.default")
       ).catch((error: unknown) => {
         if (error instanceof SimulationError) throw error;
         console.error("Azure AI Speech Microsoft Entra authentication failed.", error);

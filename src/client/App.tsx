@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { DatabaseNotice } from "./database/DatabaseNotice";
 import { DemoApplication } from "./demo/DemoApp";
 import { I18nProvider, useI18n } from "./i18n";
 import { Launcher } from "./Launcher";
@@ -25,9 +26,14 @@ function useDocumentTitle() {
 function ModeHost() {
   const { mode } = useAppMode();
   useDocumentTitle();
+  // The workstation reports storage in its own status bar and starts the database from there.
   if (mode === "operator") return <OperatorApp />;
-  if (mode === "demo") return <DemoApplication />;
-  return <Launcher />;
+  return (
+    <>
+      <DatabaseNotice />
+      {mode === "demo" ? <DemoApplication /> : <Launcher />}
+    </>
+  );
 }
 
 /** Entry point: the launcher offers the operator workstation and the guided demo; `?mode=` opens one directly. */
