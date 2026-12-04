@@ -205,14 +205,18 @@ Finland's 112 already runs six networked centres on the shared ERICA system with
 ```mermaid
 %%{init: {"flowchart": {"nodeSpacing": 24, "rankSpacing": 40, "padding": 8}}}%%
 flowchart LR
-    centres["Six interconnected<br/>emergency response centres<br/>networked call overflow,<br/>shared ERICA"]
-    erica["ERICA and telephony<br/>authoritative,<br/>independent of the AI"]
-    hubs["Two AI hubs (candidate: Azure Local)<br/>hub A serves centres 1 to 3,<br/>hub B serves 4 to 6 (illustrative)<br/>session state replicated between them<br/>speech, translation, extraction, summaries"]
-    central["Central Azure or<br/>controlled estate<br/>evaluation, model lifecycle,<br/>monitoring, policy"]
+    centres["Six emergency<br/>response centres<br/>(networked, with<br/>shared ERICA)"]
+    erica["ERICA and<br/>telephony<br/>(authoritative,<br/>independent of<br/>the AI)"]
+    hubA["AI hub A<br/>(Azure Local)<br/>centres 1 to 3<br/>(illustrative)"]
+    hubB["AI hub B<br/>(Azure Local)<br/>centres 4 to 6<br/>(illustrative)"]
+    central["Central Azure<br/>or controlled<br/>estate: evaluation,<br/>model lifecycle,<br/>monitoring, policy"]
 
     centres --> erica
-    centres --> hubs
-    hubs -. governance .-> central
+    centres --> hubA
+    centres --> hubB
+    hubA <-- "session<br/>state" --> hubB
+    hubA -. governance .-> central
+    hubB -. governance .-> central
 ```
 
 The **Pull the plug** lab (chapter 7) runs this against the real circuit breakers, timeouts and failover, with simulated model endpoints, and its capacity model shows why two hubs must be sized for the loss of one. At the published Midsummer 2026 volume (28,115 notifications in a day) and an assumed intraday peak, about 241 calls are in progress at once; the naive "half the peak plus 20 % headroom" sizing leaves the surviving hub at 166 % utilisation and 96 calls without AI. That is *modelled*; a GPU benchmark on the chosen hardware must replace it.
