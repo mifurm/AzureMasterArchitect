@@ -67,34 +67,23 @@ The figures are read from the Agency's 2025 annual accounts, its 2026–29 perfo
 The assistant sits **beside** the call-taker. Telephony, ERICA and dispatch stay authoritative and keep working if every AI component fails; the operator confirms what the assistant suggests and decides every alert. The workstation's phase line follows the Agency's own process: receive, locate, assess, alert, wrap up.
 
 ```mermaid
-flowchart LR
-    caller([Caller])
+sequenceDiagram
+    autonumber
+    actor Caller
+    participant Ops as Telephony and ERICA<br/>(authoritative)
+    participant AI as AI plane<br/>(advisory)
+    actor Op as Operator
 
-    subgraph ops ["Operational plane: never depends on the AI"]
-        direction TB
-        tel["Telephony"]
-        erica["ERICA<br/>call handling and dispatch"]
-        tel --> erica
-    end
-
-    subgraph ai ["AI plane: advisory, may fail"]
-        direction TB
-        asr["Speech recognition<br/>and language ID"]
-        tr["Translation"]
-        ext["Fact extraction<br/>and suggestions"]
-        chk["Schema, evidence<br/>and policy checks"]
-        asr --> tr --> ext
-        asr --> ext
-        ext --> chk
-    end
-
-    op["Operator assistant<br/>transcript, facts, next question,<br/>location, unit proposal, record draft"]
-
-    caller --> tel
-    tel -. "isolated audio copy" .-> asr
-    chk --> op
-    op -- "the operator confirms or corrects,<br/>then approves" --> erica
+    Caller->>Ops: calls 112
+    Note over Ops: The call, risk assessment and dispatch<br/>go on exactly as today
+    Ops-->>AI: isolated audio copy
+    AI-->>Op: transcript, facts, next question,<br/>location, units, record draft
+    Note over AI: May fail at any moment.<br/>The call and ERICA never notice.
+    Op->>Ops: confirms or corrects, then approves
+    Note over Op,Ops: A person decides every alert
 ```
+
+Inside the AI plane the audio goes through speech recognition and language identification, translation, fact extraction and suggestions, and schema, evidence and policy checks before the operator sees any of it.
 
 For the operator it:
 
@@ -214,19 +203,16 @@ Finland's 112 already runs six networked centres on the shared ERICA system with
 - **Failure behaviour:** speech recognition down, the transcript is hidden or marked unavailable; translation down, the established interpreter path; contradictory or unsupported output, flagged and never auto-written; hub or WAN down, the other hub or no AI at all; ERICA adapter down, the AI stays read-only; session transfer fails, the gap is shown.
 
 ```mermaid
+%%{init: {"flowchart": {"nodeSpacing": 24, "rankSpacing": 40, "padding": 8}}}%%
 flowchart LR
     centres["Six interconnected<br/>emergency response centres<br/>networked call overflow,<br/>shared ERICA"]
     erica["ERICA and telephony<br/>authoritative,<br/>independent of the AI"]
-    hubA["AI hub A<br/>candidate: Azure Local<br/>speech, translation,<br/>extraction, summaries"]
-    hubB["AI hub B<br/>candidate: Azure Local<br/>speech, translation,<br/>extraction, summaries"]
-    central["Central Azure or controlled estate<br/>evaluation, model lifecycle,<br/>monitoring, policy"]
+    hubs["Two AI hubs (candidate: Azure Local)<br/>hub A serves centres 1 to 3,<br/>hub B serves 4 to 6 (illustrative)<br/>session state replicated between them<br/>speech, translation, extraction, summaries"]
+    central["Central Azure or<br/>controlled estate<br/>evaluation, model lifecycle,<br/>monitoring, policy"]
 
     centres --> erica
-    centres -- "centres 1 to 3<br/>(illustrative)" --> hubA
-    centres -- "centres 4 to 6<br/>(illustrative)" --> hubB
-    hubA <-- "session state" --> hubB
-    hubA -. governance .-> central
-    hubB -. governance .-> central
+    centres --> hubs
+    hubs -. governance .-> central
 ```
 
 The **Pull the plug** lab (chapter 7) runs this against the real circuit breakers, timeouts and failover, with simulated model endpoints, and its capacity model shows why two hubs must be sized for the loss of one. At the published Midsummer 2026 volume (28,115 notifications in a day) and an assumed intraday peak, about 241 calls are in progress at once; the naive "half the peak plus 20 % headroom" sizing leaves the surviving hub at 166 % utilisation and 96 calls without AI. That is *modelled*; a GPU benchmark on the chosen hardware must replace it.
@@ -236,6 +222,7 @@ The **Pull the plug** lab (chapter 7) runs this against the real circuit breaker
 ### What this repository builds
 
 ```mermaid
+%%{init: {"flowchart": {"nodeSpacing": 18, "rankSpacing": 28, "padding": 6, "diagramPadding": 4}}}%%
 flowchart LR
     subgraph browser ["Browser"]
         ws["Operator workstation"]
