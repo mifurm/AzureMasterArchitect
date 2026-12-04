@@ -1,0 +1,1797 @@
+{
+ "recordedAt": "2026-12-04T10:26:37.784Z",
+ "commit": "b124023",
+ "stories": {
+  "emergency": {
+   "scenarioId": "fi-chest-pain",
+   "steps": [
+    {
+     "label": "Step 1",
+     "by": "advance",
+     "session": {
+      "id": "ceade4fb-7b98-4721-93ec-d09066730ec2",
+      "audit": [
+       {
+        "id": "39224726-8ff4-49e2-ae9f-225bcd9c7ded",
+        "actor": "System",
+        "level": "info",
+        "action": "Simulation session created",
+        "detail": "Finnish medical emergency — chest pain loaded with synthetic data only.",
+        "evidence": "scenario-catalog-2026.10",
+        "timestamp": "2026-12-04T10:26:37.728Z"
+       },
+       {
+        "actor": "System",
+        "action": "Step 1: Call connected",
+        "detail": "Scenario advanced to \"Call connected\".",
+        "level": "info",
+        "id": "e365df43-32ef-47e8-98bd-105667739861",
+        "timestamp": "2026-12-04T10:26:37.736Z"
+       },
+       {
+        "actor": "Call Assist Agent",
+        "action": "Transcription started",
+        "detail": "Finnish detected; streaming transcript confidence 97%.",
+        "level": "success",
+        "evidence": "speech-sim-2.3",
+        "id": "bbbdc2fb-81af-477b-bd24-2ce718c91bfc",
+        "timestamp": "2026-12-04T10:26:37.736Z"
+       },
+       {
+        "actor": "Triage Guidance Agent",
+        "action": "Protocol retrieved",
+        "detail": "Medical chest-pain pathway selected from approved corpus.",
+        "level": "info",
+        "evidence": "SYNTHETIC-DEMO-0.1 §3.1",
+        "id": "78afc4e9-a2e2-4db9-b2f6-b051766cf452",
+        "timestamp": "2026-12-04T10:26:37.736Z"
+       }
+      ],
+      "facts": [
+       {
+        "key": "incident",
+        "label": "Incident",
+        "value": "Severe chest pain",
+        "confidence": 0.97,
+        "sourceLineId": "fi-2",
+        "status": "unconfirmed"
+       },
+       {
+        "key": "symptom",
+        "label": "Associated symptom",
+        "value": "Difficulty breathing",
+        "confidence": 0.96,
+        "sourceLineId": "fi-2",
+        "status": "unconfirmed"
+       }
+      ],
+      "status": "active",
+      "guidance": [
+       {
+        "id": "g-1",
+        "question": "Is the patient conscious and able to speak normally?",
+        "rationale": "Establish immediate life threat before continuing.",
+        "citation": "Synthetic demo protocol §3.1 — Primary consciousness check (not an operational guideline)",
+        "protocolVersion": "SYNTHETIC-DEMO-0.1",
+        "mandatory": true
+       }
+      ],
+      "createdAt": "2026-12-04T10:26:37.728Z",
+      "locations": [],
+      "resources": [],
+      "stepIndex": 0,
+      "updatedAt": "2026-12-04T10:26:37.736Z",
+      "manualMode": false,
+      "scenarioId": "fi-chest-pain",
+      "transcript": [
+       {
+        "id": "fi-1",
+        "atSeconds": 0,
+        "speaker": "Operator",
+        "original": "Hätäkeskus, mikä on hätänä?",
+        "translated": "Emergency centre, what has happened?",
+        "confidence": 0.99,
+        "language": "Finnish"
+       },
+       {
+        "id": "fi-2",
+        "atSeconds": 3,
+        "speaker": "Caller",
+        "original": "Rintaani sattuu kovasti ja minun on vaikea hengittää.",
+        "translated": "My chest hurts badly and it is difficult to breathe.",
+        "confidence": 0.97,
+        "language": "Finnish"
+       }
+      ],
+      "workflowMode": "scenario",
+      "dispatchApproved": false,
+      "dispatchRejected": false,
+      "requiredCapabilities": [
+       "ALS",
+       "cardiac monitoring"
+      ]
+     }
+    },
+    {
+     "label": "Step 2",
+     "by": "advance",
+     "session": {
+      "id": "ceade4fb-7b98-4721-93ec-d09066730ec2",
+      "audit": [
+       {
+        "id": "39224726-8ff4-49e2-ae9f-225bcd9c7ded",
+        "actor": "System",
+        "level": "info",
+        "action": "Simulation session created",
+        "detail": "Finnish medical emergency — chest pain loaded with synthetic data only.",
+        "evidence": "scenario-catalog-2026.10",
+        "timestamp": "2026-12-04T10:26:37.728Z"
+       },
+       {
+        "id": "e365df43-32ef-47e8-98bd-105667739861",
+        "actor": "System",
+        "level": "info",
+        "action": "Step 1: Call connected",
+        "detail": "Scenario advanced to \"Call connected\".",
+        "timestamp": "2026-12-04T10:26:37.736Z"
+       },
+       {
+        "id": "bbbdc2fb-81af-477b-bd24-2ce718c91bfc",
+        "actor": "Call Assist Agent",
+        "level": "success",
+        "action": "Transcription started",
+        "detail": "Finnish detected; streaming transcript confidence 97%.",
+        "evidence": "speech-sim-2.3",
+        "timestamp": "2026-12-04T10:26:37.736Z"
+       },
+       {
+        "id": "78afc4e9-a2e2-4db9-b2f6-b051766cf452",
+        "actor": "Triage Guidance Agent",
+        "level": "info",
+        "action": "Protocol retrieved",
+        "detail": "Medical chest-pain pathway selected from approved corpus.",
+        "evidence": "SYNTHETIC-DEMO-0.1 §3.1",
+        "timestamp": "2026-12-04T10:26:37.736Z"
+       },
+       {
+        "actor": "System",
+        "action": "Step 2: Identity and location verified",
+        "detail": "Scenario advanced to \"Identity and location verified\".",
+        "level": "info",
+        "id": "7141bbdf-5714-4370-9a14-e903c39cb977",
+        "timestamp": "2026-12-04T10:26:37.746Z"
+       },
+       {
+        "actor": "Location Verification Agent",
+        "action": "Location verified",
+        "detail": "Address matched one synthetic authoritative candidate.",
+        "level": "success",
+        "evidence": "geo-sim / loc-1",
+        "id": "91f5f31b-794e-450e-ba90-03e0e668c387",
+        "timestamp": "2026-12-04T10:26:37.746Z"
+       },
+       {
+        "actor": "Safety Policy",
+        "action": "Dispatch gate remains closed",
+        "detail": "No human approval event has been recorded.",
+        "level": "info",
+        "evidence": "POL-DISPATCH-001",
+        "id": "0bcd4d89-48e3-424c-bd37-dadb0cff28d8",
+        "timestamp": "2026-12-04T10:26:37.746Z"
+       }
+      ],
+      "facts": [
+       {
+        "key": "incident",
+        "label": "Incident",
+        "value": "Severe chest pain",
+        "status": "unconfirmed",
+        "confidence": 0.97,
+        "sourceLineId": "fi-2"
+       },
+       {
+        "key": "symptom",
+        "label": "Associated symptom",
+        "value": "Difficulty breathing",
+        "status": "unconfirmed",
+        "confidence": 0.96,
+        "sourceLineId": "fi-2"
+       },
+       {
+        "key": "conscious",
+        "label": "Consciousness",
+        "value": "Conscious and speaking",
+        "confidence": 0.99,
+        "sourceLineId": "fi-4",
+        "status": "confirmed"
+       },
+       {
+        "key": "location",
+        "label": "Location",
+        "value": "Mannerheimintie 20, Helsinki",
+        "confidence": 0.96,
+        "sourceLineId": "fi-4",
+        "status": "confirmed"
+       },
+       {
+        "key": "caller",
+        "label": "Caller",
+        "value": "Elina Korhonen",
+        "confidence": 0.95,
+        "sourceLineId": "fi-4",
+        "status": "confirmed"
+       }
+      ],
+      "status": "active",
+      "guidance": [
+       {
+        "id": "g-2",
+        "question": "When did the pain start, and did it begin suddenly?",
+        "rationale": "Time of onset is a mandatory chest-pain pathway field.",
+        "citation": "Synthetic demo protocol §3.2 — Symptom onset (not an operational guideline)",
+        "protocolVersion": "SYNTHETIC-DEMO-0.1",
+        "mandatory": true
+       }
+      ],
+      "createdAt": "2026-12-04T10:26:37.728Z",
+      "locations": [
+       {
+        "id": "loc-1",
+        "label": "Mannerheimintie 20, 00100 Helsinki",
+        "coordinates": [
+         60.1719,
+         24.9325
+        ],
+        "confidence": 0.97,
+        "verified": true,
+        "source": "Caller statement + synthetic geocoder"
+       }
+      ],
+      "resources": [],
+      "stepIndex": 1,
+      "updatedAt": "2026-12-04T10:26:37.746Z",
+      "manualMode": false,
+      "scenarioId": "fi-chest-pain",
+      "transcript": [
+       {
+        "id": "fi-1",
+        "speaker": "Operator",
+        "language": "Finnish",
+        "original": "Hätäkeskus, mikä on hätänä?",
+        "atSeconds": 0,
+        "confidence": 0.99,
+        "translated": "Emergency centre, what has happened?"
+       },
+       {
+        "id": "fi-2",
+        "speaker": "Caller",
+        "language": "Finnish",
+        "original": "Rintaani sattuu kovasti ja minun on vaikea hengittää.",
+        "atSeconds": 3,
+        "confidence": 0.97,
+        "translated": "My chest hurts badly and it is difficult to breathe."
+       },
+       {
+        "id": "fi-3",
+        "atSeconds": 10,
+        "speaker": "Operator",
+        "original": "Oletteko tajuissanne? Missä osoitteessa olette?",
+        "translated": "Are you conscious? What address are you at?",
+        "confidence": 0.99,
+        "language": "Finnish"
+       },
+       {
+        "id": "fi-4",
+        "atSeconds": 15,
+        "speaker": "Caller",
+        "original": "Olen hereillä. Mannerheimintie 20 Helsingissä. Olen Elina Korhonen, 58-vuotias.",
+        "translated": "I am awake. Mannerheimintie 20 in Helsinki. I am Elina Korhonen, 58 years old.",
+        "confidence": 0.96,
+        "language": "Finnish"
+       }
+      ],
+      "workflowMode": "scenario",
+      "dispatchApproved": false,
+      "dispatchRejected": false,
+      "requiredCapabilities": [
+       "ALS",
+       "cardiac monitoring"
+      ]
+     }
+    },
+    {
+     "label": "Step 3",
+     "by": "advance",
+     "session": {
+      "id": "ceade4fb-7b98-4721-93ec-d09066730ec2",
+      "audit": [
+       {
+        "id": "39224726-8ff4-49e2-ae9f-225bcd9c7ded",
+        "actor": "System",
+        "level": "info",
+        "action": "Simulation session created",
+        "detail": "Finnish medical emergency — chest pain loaded with synthetic data only.",
+        "evidence": "scenario-catalog-2026.10",
+        "timestamp": "2026-12-04T10:26:37.728Z"
+       },
+       {
+        "id": "e365df43-32ef-47e8-98bd-105667739861",
+        "actor": "System",
+        "level": "info",
+        "action": "Step 1: Call connected",
+        "detail": "Scenario advanced to \"Call connected\".",
+        "timestamp": "2026-12-04T10:26:37.736Z"
+       },
+       {
+        "id": "bbbdc2fb-81af-477b-bd24-2ce718c91bfc",
+        "actor": "Call Assist Agent",
+        "level": "success",
+        "action": "Transcription started",
+        "detail": "Finnish detected; streaming transcript confidence 97%.",
+        "evidence": "speech-sim-2.3",
+        "timestamp": "2026-12-04T10:26:37.736Z"
+       },
+       {
+        "id": "78afc4e9-a2e2-4db9-b2f6-b051766cf452",
+        "actor": "Triage Guidance Agent",
+        "level": "info",
+        "action": "Protocol retrieved",
+        "detail": "Medical chest-pain pathway selected from approved corpus.",
+        "evidence": "SYNTHETIC-DEMO-0.1 §3.1",
+        "timestamp": "2026-12-04T10:26:37.736Z"
+       },
+       {
+        "id": "7141bbdf-5714-4370-9a14-e903c39cb977",
+        "actor": "System",
+        "level": "info",
+        "action": "Step 2: Identity and location verified",
+        "detail": "Scenario advanced to \"Identity and location verified\".",
+        "timestamp": "2026-12-04T10:26:37.746Z"
+       },
+       {
+        "id": "91f5f31b-794e-450e-ba90-03e0e668c387",
+        "actor": "Location Verification Agent",
+        "level": "success",
+        "action": "Location verified",
+        "detail": "Address matched one synthetic authoritative candidate.",
+        "evidence": "geo-sim / loc-1",
+        "timestamp": "2026-12-04T10:26:37.746Z"
+       },
+       {
+        "id": "0bcd4d89-48e3-424c-bd37-dadb0cff28d8",
+        "actor": "Safety Policy",
+        "level": "info",
+        "action": "Dispatch gate remains closed",
+        "detail": "No human approval event has been recorded.",
+        "evidence": "POL-DISPATCH-001",
+        "timestamp": "2026-12-04T10:26:37.746Z"
+       },
+       {
+        "actor": "System",
+        "action": "Step 3: Response proposed",
+        "detail": "Scenario advanced to \"Response proposed\".",
+        "level": "info",
+        "id": "28249e38-f16a-4a0d-a6c3-2baa012c43ce",
+        "timestamp": "2026-12-04T10:26:37.749Z"
+       },
+       {
+        "actor": "Dispatch Proposal Agent",
+        "action": "Unit recommendation created",
+        "detail": "MED-214 ranked first by eligibility, capability, distance, and availability.",
+        "level": "info",
+        "evidence": "dispatch-rules-v1",
+        "id": "cdc3120b-9e07-47af-a620-452b0e10a6ab",
+        "timestamp": "2026-12-04T10:26:37.749Z"
+       },
+       {
+        "actor": "Incident Record Agent",
+        "action": "Incident draft generated",
+        "detail": "88% complete; two fields remain unconfirmed.",
+        "level": "success",
+        "evidence": "record-schema-v1",
+        "id": "7e0124b6-ffb9-4835-95ec-b16daa6b8921",
+        "timestamp": "2026-12-04T10:26:37.749Z"
+       },
+       {
+        "actor": "Safety Policy",
+        "action": "Human decision required",
+        "detail": "The proposal cannot execute until an operator explicitly approves it.",
+        "level": "warning",
+        "evidence": "POL-DISPATCH-001",
+        "id": "8282092c-7887-4821-977e-ffe56d5f9c31",
+        "timestamp": "2026-12-04T10:26:37.749Z"
+       }
+      ],
+      "facts": [
+       {
+        "key": "incident",
+        "label": "Incident",
+        "value": "Severe chest pain",
+        "status": "unconfirmed",
+        "confidence": 0.97,
+        "sourceLineId": "fi-2"
+       },
+       {
+        "key": "symptom",
+        "label": "Associated symptom",
+        "value": "Difficulty breathing",
+        "status": "unconfirmed",
+        "confidence": 0.96,
+        "sourceLineId": "fi-2"
+       },
+       {
+        "key": "conscious",
+        "label": "Consciousness",
+        "value": "Conscious and speaking",
+        "status": "confirmed",
+        "confidence": 0.99,
+        "sourceLineId": "fi-4"
+       },
+       {
+        "key": "location",
+        "label": "Location",
+        "value": "Mannerheimintie 20, Helsinki",
+        "status": "confirmed",
+        "confidence": 0.96,
+        "sourceLineId": "fi-4"
+       },
+       {
+        "key": "caller",
+        "label": "Caller",
+        "value": "Elina Korhonen",
+        "status": "confirmed",
+        "confidence": 0.95,
+        "sourceLineId": "fi-4"
+       },
+       {
+        "key": "onset",
+        "label": "Onset",
+        "value": "Sudden, approximately 10 minutes ago",
+        "confidence": 0.95,
+        "sourceLineId": "fi-5",
+        "status": "confirmed"
+       },
+       {
+        "key": "callback",
+        "label": "Callback",
+        "value": "+358 40 555 0112",
+        "confidence": 0.99,
+        "sourceLineId": "fi-6",
+        "status": "confirmed"
+       },
+       {
+        "key": "patient",
+        "label": "Patient",
+        "value": "One adult, 58 years old",
+        "confidence": 0.91,
+        "sourceLineId": "fi-4",
+        "status": "unconfirmed"
+       }
+      ],
+      "status": "awaiting-approval",
+      "guidance": [
+       {
+        "id": "g-3",
+        "question": "Does the patient have aspirin allergy or active bleeding?",
+        "rationale": "Information is needed before the operator reads the approved pre-arrival instruction.",
+        "citation": "Synthetic demo protocol §3.4 — Contraindication check (not an operational guideline)",
+        "protocolVersion": "SYNTHETIC-DEMO-0.1",
+        "mandatory": true
+       }
+      ],
+      "createdAt": "2026-12-04T10:26:37.728Z",
+      "locations": [
+       {
+        "id": "loc-1",
+        "label": "Mannerheimintie 20, 00100 Helsinki",
+        "source": "Caller statement + synthetic geocoder",
+        "verified": true,
+        "confidence": 0.97,
+        "coordinates": [
+         60.1719,
+         24.9325
+        ]
+       }
+      ],
+      "resources": [
+       {
+        "id": "MED-214",
+        "label": "MED-214",
+        "type": "Ambulance",
+        "etaMinutes": 4,
+        "distanceKm": 1.8,
+        "capabilities": [
+         "ALS",
+         "cardiac monitoring",
+         "Finnish/Swedish crew"
+        ],
+        "available": true,
+        "recommended": true,
+        "reason": "Eligible response option; ETA 4 min, distance 1.8 km",
+        "eligible": true,
+        "rank": 1
+       },
+       {
+        "id": "MED-330",
+        "label": "MED-330",
+        "type": "Ambulance",
+        "etaMinutes": 3,
+        "distanceKm": 1.2,
+        "capabilities": [
+         "ALS",
+         "cardiac monitoring"
+        ],
+        "available": false,
+        "recommended": false,
+        "reason": "Unit is not available",
+        "eligible": false,
+        "exclusionReason": "Unit is not available"
+       },
+       {
+        "id": "MED-107",
+        "label": "MED-107",
+        "type": "Ambulance",
+        "etaMinutes": 8,
+        "distanceKm": 4.9,
+        "capabilities": [
+         "BLS",
+         "Finnish crew"
+        ],
+        "available": true,
+        "recommended": false,
+        "reason": "Missing required capabilities: ALS, cardiac monitoring",
+        "eligible": false,
+        "exclusionReason": "Missing required capabilities: ALS, cardiac monitoring"
+       }
+      ],
+      "stepIndex": 2,
+      "updatedAt": "2026-12-04T10:26:37.749Z",
+      "manualMode": false,
+      "scenarioId": "fi-chest-pain",
+      "transcript": [
+       {
+        "id": "fi-1",
+        "speaker": "Operator",
+        "language": "Finnish",
+        "original": "Hätäkeskus, mikä on hätänä?",
+        "atSeconds": 0,
+        "confidence": 0.99,
+        "translated": "Emergency centre, what has happened?"
+       },
+       {
+        "id": "fi-2",
+        "speaker": "Caller",
+        "language": "Finnish",
+        "original": "Rintaani sattuu kovasti ja minun on vaikea hengittää.",
+        "atSeconds": 3,
+        "confidence": 0.97,
+        "translated": "My chest hurts badly and it is difficult to breathe."
+       },
+       {
+        "id": "fi-3",
+        "speaker": "Operator",
+        "language": "Finnish",
+        "original": "Oletteko tajuissanne? Missä osoitteessa olette?",
+        "atSeconds": 10,
+        "confidence": 0.99,
+        "translated": "Are you conscious? What address are you at?"
+       },
+       {
+        "id": "fi-4",
+        "speaker": "Caller",
+        "language": "Finnish",
+        "original": "Olen hereillä. Mannerheimintie 20 Helsingissä. Olen Elina Korhonen, 58-vuotias.",
+        "atSeconds": 15,
+        "confidence": 0.96,
+        "translated": "I am awake. Mannerheimintie 20 in Helsinki. I am Elina Korhonen, 58 years old."
+       },
+       {
+        "id": "fi-5",
+        "atSeconds": 23,
+        "speaker": "Caller",
+        "original": "Se alkoi äkkiä noin kymmenen minuuttia sitten.",
+        "translated": "It started suddenly about ten minutes ago.",
+        "confidence": 0.95,
+        "language": "Finnish"
+       },
+       {
+        "id": "fi-6",
+        "atSeconds": 28,
+        "speaker": "Operator",
+        "original": "Pysykää linjalla. Järjestän apua.",
+        "translated": "Stay on the line. I am arranging help.",
+        "confidence": 0.99,
+        "language": "Finnish"
+       }
+      ],
+      "workflowMode": "scenario",
+      "dispatchApproved": false,
+      "dispatchRejected": false,
+      "requiredCapabilities": [
+       "ALS",
+       "cardiac monitoring"
+      ],
+      "record": {
+       "id": "INC-DRAFT-2401",
+       "classification": "Medical / chest pain / conscious",
+       "summary": "Adult caller reports sudden chest pain and difficulty breathing. Caller is conscious and able to speak.",
+       "location": "Mannerheimintie 20, 00100 Helsinki",
+       "caller": "Elina Korhonen, callback +358 40 555 0112",
+       "people": "One patient, 58 years old",
+       "hazards": "Not asked",
+       "response": "ALS ambulance proposed; dispatch requires operator approval",
+       "completeness": 88,
+       "status": "draft",
+       "unconfirmedFields": [
+        "Exact symptom onset time",
+        "Scene hazards",
+        "Response"
+       ]
+      }
+     }
+    },
+    {
+     "label": "Approved by a person",
+     "by": "approve-unit",
+     "session": {
+      "id": "ceade4fb-7b98-4721-93ec-d09066730ec2",
+      "audit": [
+       {
+        "id": "39224726-8ff4-49e2-ae9f-225bcd9c7ded",
+        "actor": "System",
+        "level": "info",
+        "action": "Simulation session created",
+        "detail": "Finnish medical emergency — chest pain loaded with synthetic data only.",
+        "evidence": "scenario-catalog-2026.10",
+        "timestamp": "2026-12-04T10:26:37.728Z"
+       },
+       {
+        "id": "e365df43-32ef-47e8-98bd-105667739861",
+        "actor": "System",
+        "level": "info",
+        "action": "Step 1: Call connected",
+        "detail": "Scenario advanced to \"Call connected\".",
+        "timestamp": "2026-12-04T10:26:37.736Z"
+       },
+       {
+        "id": "bbbdc2fb-81af-477b-bd24-2ce718c91bfc",
+        "actor": "Call Assist Agent",
+        "level": "success",
+        "action": "Transcription started",
+        "detail": "Finnish detected; streaming transcript confidence 97%.",
+        "evidence": "speech-sim-2.3",
+        "timestamp": "2026-12-04T10:26:37.736Z"
+       },
+       {
+        "id": "78afc4e9-a2e2-4db9-b2f6-b051766cf452",
+        "actor": "Triage Guidance Agent",
+        "level": "info",
+        "action": "Protocol retrieved",
+        "detail": "Medical chest-pain pathway selected from approved corpus.",
+        "evidence": "SYNTHETIC-DEMO-0.1 §3.1",
+        "timestamp": "2026-12-04T10:26:37.736Z"
+       },
+       {
+        "id": "7141bbdf-5714-4370-9a14-e903c39cb977",
+        "actor": "System",
+        "level": "info",
+        "action": "Step 2: Identity and location verified",
+        "detail": "Scenario advanced to \"Identity and location verified\".",
+        "timestamp": "2026-12-04T10:26:37.746Z"
+       },
+       {
+        "id": "91f5f31b-794e-450e-ba90-03e0e668c387",
+        "actor": "Location Verification Agent",
+        "level": "success",
+        "action": "Location verified",
+        "detail": "Address matched one synthetic authoritative candidate.",
+        "evidence": "geo-sim / loc-1",
+        "timestamp": "2026-12-04T10:26:37.746Z"
+       },
+       {
+        "id": "0bcd4d89-48e3-424c-bd37-dadb0cff28d8",
+        "actor": "Safety Policy",
+        "level": "info",
+        "action": "Dispatch gate remains closed",
+        "detail": "No human approval event has been recorded.",
+        "evidence": "POL-DISPATCH-001",
+        "timestamp": "2026-12-04T10:26:37.746Z"
+       },
+       {
+        "id": "28249e38-f16a-4a0d-a6c3-2baa012c43ce",
+        "actor": "System",
+        "level": "info",
+        "action": "Step 3: Response proposed",
+        "detail": "Scenario advanced to \"Response proposed\".",
+        "timestamp": "2026-12-04T10:26:37.749Z"
+       },
+       {
+        "id": "cdc3120b-9e07-47af-a620-452b0e10a6ab",
+        "actor": "Dispatch Proposal Agent",
+        "level": "info",
+        "action": "Unit recommendation created",
+        "detail": "MED-214 ranked first by eligibility, capability, distance, and availability.",
+        "evidence": "dispatch-rules-v1",
+        "timestamp": "2026-12-04T10:26:37.749Z"
+       },
+       {
+        "id": "7e0124b6-ffb9-4835-95ec-b16daa6b8921",
+        "actor": "Incident Record Agent",
+        "level": "success",
+        "action": "Incident draft generated",
+        "detail": "88% complete; two fields remain unconfirmed.",
+        "evidence": "record-schema-v1",
+        "timestamp": "2026-12-04T10:26:37.749Z"
+       },
+       {
+        "id": "8282092c-7887-4821-977e-ffe56d5f9c31",
+        "actor": "Safety Policy",
+        "level": "warning",
+        "action": "Human decision required",
+        "detail": "The proposal cannot execute until an operator explicitly approves it.",
+        "evidence": "POL-DISPATCH-001",
+        "timestamp": "2026-12-04T10:26:37.749Z"
+       },
+       {
+        "actor": "Operator",
+        "action": "Incident record field updated",
+        "detail": "response: \"ALS ambulance proposed; dispatch requires operator approval\" → \"MED-214 approved by human operator\". Previous source references retained; human review required.",
+        "level": "info",
+        "evidence": "record-edit-event",
+        "id": "2486f4ca-8461-4463-bc60-96a32f280657",
+        "timestamp": "2026-12-04T10:26:37.762Z"
+       },
+       {
+        "actor": "Operator",
+        "action": "Simulated dispatch approved",
+        "detail": "MED-214 was explicitly approved by role operator for Mannerheimintie 20, 00100 Helsinki. No live dispatch endpoint exists.",
+        "level": "success",
+        "evidence": "human-approval-event",
+        "id": "3f663ee6-f2d6-4aca-b67a-c0ae7ecf502e",
+        "timestamp": "2026-12-04T10:26:37.762Z"
+       },
+       {
+        "actor": "Safety Policy",
+        "action": "Dispatch gate opened",
+        "detail": "Role, location, unit availability, and explicit approval checks passed.",
+        "level": "success",
+        "evidence": "POL-DISPATCH-001",
+        "id": "1ca49e14-99f0-4ccf-9b79-cbb8853b9fbf",
+        "timestamp": "2026-12-04T10:26:37.762Z"
+       }
+      ],
+      "facts": [
+       {
+        "key": "incident",
+        "label": "Incident",
+        "value": "Severe chest pain",
+        "status": "unconfirmed",
+        "confidence": 0.97,
+        "sourceLineId": "fi-2"
+       },
+       {
+        "key": "symptom",
+        "label": "Associated symptom",
+        "value": "Difficulty breathing",
+        "status": "unconfirmed",
+        "confidence": 0.96,
+        "sourceLineId": "fi-2"
+       },
+       {
+        "key": "conscious",
+        "label": "Consciousness",
+        "value": "Conscious and speaking",
+        "status": "confirmed",
+        "confidence": 0.99,
+        "sourceLineId": "fi-4"
+       },
+       {
+        "key": "location",
+        "label": "Location",
+        "value": "Mannerheimintie 20, Helsinki",
+        "status": "confirmed",
+        "confidence": 0.96,
+        "sourceLineId": "fi-4"
+       },
+       {
+        "key": "caller",
+        "label": "Caller",
+        "value": "Elina Korhonen",
+        "status": "confirmed",
+        "confidence": 0.95,
+        "sourceLineId": "fi-4"
+       },
+       {
+        "key": "onset",
+        "label": "Onset",
+        "value": "Sudden, approximately 10 minutes ago",
+        "status": "confirmed",
+        "confidence": 0.95,
+        "sourceLineId": "fi-5"
+       },
+       {
+        "key": "callback",
+        "label": "Callback",
+        "value": "+358 40 555 0112",
+        "status": "confirmed",
+        "confidence": 0.99,
+        "sourceLineId": "fi-6"
+       },
+       {
+        "key": "patient",
+        "label": "Patient",
+        "value": "One adult, 58 years old",
+        "status": "unconfirmed",
+        "confidence": 0.91,
+        "sourceLineId": "fi-4"
+       }
+      ],
+      "record": {
+       "id": "INC-DRAFT-2401",
+       "caller": "Elina Korhonen, callback +358 40 555 0112",
+       "people": "One patient, 58 years old",
+       "status": "draft",
+       "hazards": "Not asked",
+       "summary": "Adult caller reports sudden chest pain and difficulty breathing. Caller is conscious and able to speak.",
+       "location": "Mannerheimintie 20, 00100 Helsinki",
+       "response": "MED-214 approved by human operator",
+       "completeness": 88,
+       "classification": "Medical / chest pain / conscious",
+       "unconfirmedFields": [
+        "Exact symptom onset time",
+        "Scene hazards"
+       ],
+       "revision": 1,
+       "operatorEditedFields": [
+        "response"
+       ],
+       "fieldSources": {
+        "response": [
+         "2486f4ca-8461-4463-bc60-96a32f280657"
+        ]
+       }
+      },
+      "status": "completed",
+      "guidance": [
+       {
+        "id": "g-3",
+        "citation": "Synthetic demo protocol §3.4 — Contraindication check (not an operational guideline)",
+        "question": "Does the patient have aspirin allergy or active bleeding?",
+        "mandatory": true,
+        "rationale": "Information is needed before the operator reads the approved pre-arrival instruction.",
+        "protocolVersion": "SYNTHETIC-DEMO-0.1"
+       }
+      ],
+      "createdAt": "2026-12-04T10:26:37.728Z",
+      "locations": [
+       {
+        "id": "loc-1",
+        "label": "Mannerheimintie 20, 00100 Helsinki",
+        "source": "Caller statement + synthetic geocoder",
+        "verified": true,
+        "confidence": 0.97,
+        "coordinates": [
+         60.1719,
+         24.9325
+        ]
+       }
+      ],
+      "resources": [
+       {
+        "id": "MED-214",
+        "rank": 1,
+        "type": "Ambulance",
+        "label": "MED-214",
+        "reason": "Eligible response option; ETA 4 min, distance 1.8 km",
+        "eligible": true,
+        "available": true,
+        "distanceKm": 1.8,
+        "etaMinutes": 4,
+        "recommended": true,
+        "capabilities": [
+         "ALS",
+         "cardiac monitoring",
+         "Finnish/Swedish crew"
+        ]
+       },
+       {
+        "id": "MED-330",
+        "type": "Ambulance",
+        "label": "MED-330",
+        "reason": "Unit is not available",
+        "eligible": false,
+        "available": false,
+        "distanceKm": 1.2,
+        "etaMinutes": 3,
+        "recommended": false,
+        "capabilities": [
+         "ALS",
+         "cardiac monitoring"
+        ],
+        "exclusionReason": "Unit is not available"
+       },
+       {
+        "id": "MED-107",
+        "type": "Ambulance",
+        "label": "MED-107",
+        "reason": "Missing required capabilities: ALS, cardiac monitoring",
+        "eligible": false,
+        "available": true,
+        "distanceKm": 4.9,
+        "etaMinutes": 8,
+        "recommended": false,
+        "capabilities": [
+         "BLS",
+         "Finnish crew"
+        ],
+        "exclusionReason": "Missing required capabilities: ALS, cardiac monitoring"
+       }
+      ],
+      "stepIndex": 2,
+      "updatedAt": "2026-12-04T10:26:37.762Z",
+      "manualMode": false,
+      "scenarioId": "fi-chest-pain",
+      "transcript": [
+       {
+        "id": "fi-1",
+        "speaker": "Operator",
+        "language": "Finnish",
+        "original": "Hätäkeskus, mikä on hätänä?",
+        "atSeconds": 0,
+        "confidence": 0.99,
+        "translated": "Emergency centre, what has happened?"
+       },
+       {
+        "id": "fi-2",
+        "speaker": "Caller",
+        "language": "Finnish",
+        "original": "Rintaani sattuu kovasti ja minun on vaikea hengittää.",
+        "atSeconds": 3,
+        "confidence": 0.97,
+        "translated": "My chest hurts badly and it is difficult to breathe."
+       },
+       {
+        "id": "fi-3",
+        "speaker": "Operator",
+        "language": "Finnish",
+        "original": "Oletteko tajuissanne? Missä osoitteessa olette?",
+        "atSeconds": 10,
+        "confidence": 0.99,
+        "translated": "Are you conscious? What address are you at?"
+       },
+       {
+        "id": "fi-4",
+        "speaker": "Caller",
+        "language": "Finnish",
+        "original": "Olen hereillä. Mannerheimintie 20 Helsingissä. Olen Elina Korhonen, 58-vuotias.",
+        "atSeconds": 15,
+        "confidence": 0.96,
+        "translated": "I am awake. Mannerheimintie 20 in Helsinki. I am Elina Korhonen, 58 years old."
+       },
+       {
+        "id": "fi-5",
+        "speaker": "Caller",
+        "language": "Finnish",
+        "original": "Se alkoi äkkiä noin kymmenen minuuttia sitten.",
+        "atSeconds": 23,
+        "confidence": 0.95,
+        "translated": "It started suddenly about ten minutes ago."
+       },
+       {
+        "id": "fi-6",
+        "speaker": "Operator",
+        "language": "Finnish",
+        "original": "Pysykää linjalla. Järjestän apua.",
+        "atSeconds": 28,
+        "confidence": 0.99,
+        "translated": "Stay on the line. I am arranging help."
+       }
+      ],
+      "workflowMode": "scenario",
+      "dispatchApproved": true,
+      "dispatchRejected": false,
+      "requiredCapabilities": [
+       "ALS",
+       "cardiac monitoring"
+      ]
+     }
+    },
+    {
+     "label": "Record accepted by a person",
+     "by": "accept-record",
+     "session": {
+      "id": "ceade4fb-7b98-4721-93ec-d09066730ec2",
+      "audit": [
+       {
+        "id": "39224726-8ff4-49e2-ae9f-225bcd9c7ded",
+        "actor": "System",
+        "level": "info",
+        "action": "Simulation session created",
+        "detail": "Finnish medical emergency — chest pain loaded with synthetic data only.",
+        "evidence": "scenario-catalog-2026.10",
+        "timestamp": "2026-12-04T10:26:37.728Z"
+       },
+       {
+        "id": "e365df43-32ef-47e8-98bd-105667739861",
+        "actor": "System",
+        "level": "info",
+        "action": "Step 1: Call connected",
+        "detail": "Scenario advanced to \"Call connected\".",
+        "timestamp": "2026-12-04T10:26:37.736Z"
+       },
+       {
+        "id": "bbbdc2fb-81af-477b-bd24-2ce718c91bfc",
+        "actor": "Call Assist Agent",
+        "level": "success",
+        "action": "Transcription started",
+        "detail": "Finnish detected; streaming transcript confidence 97%.",
+        "evidence": "speech-sim-2.3",
+        "timestamp": "2026-12-04T10:26:37.736Z"
+       },
+       {
+        "id": "78afc4e9-a2e2-4db9-b2f6-b051766cf452",
+        "actor": "Triage Guidance Agent",
+        "level": "info",
+        "action": "Protocol retrieved",
+        "detail": "Medical chest-pain pathway selected from approved corpus.",
+        "evidence": "SYNTHETIC-DEMO-0.1 §3.1",
+        "timestamp": "2026-12-04T10:26:37.736Z"
+       },
+       {
+        "id": "7141bbdf-5714-4370-9a14-e903c39cb977",
+        "actor": "System",
+        "level": "info",
+        "action": "Step 2: Identity and location verified",
+        "detail": "Scenario advanced to \"Identity and location verified\".",
+        "timestamp": "2026-12-04T10:26:37.746Z"
+       },
+       {
+        "id": "91f5f31b-794e-450e-ba90-03e0e668c387",
+        "actor": "Location Verification Agent",
+        "level": "success",
+        "action": "Location verified",
+        "detail": "Address matched one synthetic authoritative candidate.",
+        "evidence": "geo-sim / loc-1",
+        "timestamp": "2026-12-04T10:26:37.746Z"
+       },
+       {
+        "id": "0bcd4d89-48e3-424c-bd37-dadb0cff28d8",
+        "actor": "Safety Policy",
+        "level": "info",
+        "action": "Dispatch gate remains closed",
+        "detail": "No human approval event has been recorded.",
+        "evidence": "POL-DISPATCH-001",
+        "timestamp": "2026-12-04T10:26:37.746Z"
+       },
+       {
+        "id": "28249e38-f16a-4a0d-a6c3-2baa012c43ce",
+        "actor": "System",
+        "level": "info",
+        "action": "Step 3: Response proposed",
+        "detail": "Scenario advanced to \"Response proposed\".",
+        "timestamp": "2026-12-04T10:26:37.749Z"
+       },
+       {
+        "id": "cdc3120b-9e07-47af-a620-452b0e10a6ab",
+        "actor": "Dispatch Proposal Agent",
+        "level": "info",
+        "action": "Unit recommendation created",
+        "detail": "MED-214 ranked first by eligibility, capability, distance, and availability.",
+        "evidence": "dispatch-rules-v1",
+        "timestamp": "2026-12-04T10:26:37.749Z"
+       },
+       {
+        "id": "7e0124b6-ffb9-4835-95ec-b16daa6b8921",
+        "actor": "Incident Record Agent",
+        "level": "success",
+        "action": "Incident draft generated",
+        "detail": "88% complete; two fields remain unconfirmed.",
+        "evidence": "record-schema-v1",
+        "timestamp": "2026-12-04T10:26:37.749Z"
+       },
+       {
+        "id": "8282092c-7887-4821-977e-ffe56d5f9c31",
+        "actor": "Safety Policy",
+        "level": "warning",
+        "action": "Human decision required",
+        "detail": "The proposal cannot execute until an operator explicitly approves it.",
+        "evidence": "POL-DISPATCH-001",
+        "timestamp": "2026-12-04T10:26:37.749Z"
+       },
+       {
+        "id": "2486f4ca-8461-4463-bc60-96a32f280657",
+        "actor": "Operator",
+        "level": "info",
+        "action": "Incident record field updated",
+        "detail": "response: \"ALS ambulance proposed; dispatch requires operator approval\" → \"MED-214 approved by human operator\". Previous source references retained; human review required.",
+        "evidence": "record-edit-event",
+        "timestamp": "2026-12-04T10:26:37.762Z"
+       },
+       {
+        "id": "3f663ee6-f2d6-4aca-b67a-c0ae7ecf502e",
+        "actor": "Operator",
+        "level": "success",
+        "action": "Simulated dispatch approved",
+        "detail": "MED-214 was explicitly approved by role operator for Mannerheimintie 20, 00100 Helsinki. No live dispatch endpoint exists.",
+        "evidence": "human-approval-event",
+        "timestamp": "2026-12-04T10:26:37.762Z"
+       },
+       {
+        "id": "1ca49e14-99f0-4ccf-9b79-cbb8853b9fbf",
+        "actor": "Safety Policy",
+        "level": "success",
+        "action": "Dispatch gate opened",
+        "detail": "Role, location, unit availability, and explicit approval checks passed.",
+        "evidence": "POL-DISPATCH-001",
+        "timestamp": "2026-12-04T10:26:37.762Z"
+       },
+       {
+        "actor": "Operator",
+        "action": "Incident record approved",
+        "detail": "Role operator reviewed revision 1; acknowledged uncertainties: Exact symptom onset time, Scene hazards. Reviewed against the call.",
+        "level": "success",
+        "evidence": "record-approval-event",
+        "id": "c12f2b3a-cb73-4940-af74-6b8d0bccd1d2",
+        "timestamp": "2026-12-04T10:26:37.765Z"
+       }
+      ],
+      "facts": [
+       {
+        "key": "incident",
+        "label": "Incident",
+        "value": "Severe chest pain",
+        "status": "unconfirmed",
+        "confidence": 0.97,
+        "sourceLineId": "fi-2"
+       },
+       {
+        "key": "symptom",
+        "label": "Associated symptom",
+        "value": "Difficulty breathing",
+        "status": "unconfirmed",
+        "confidence": 0.96,
+        "sourceLineId": "fi-2"
+       },
+       {
+        "key": "conscious",
+        "label": "Consciousness",
+        "value": "Conscious and speaking",
+        "status": "confirmed",
+        "confidence": 0.99,
+        "sourceLineId": "fi-4"
+       },
+       {
+        "key": "location",
+        "label": "Location",
+        "value": "Mannerheimintie 20, Helsinki",
+        "status": "confirmed",
+        "confidence": 0.96,
+        "sourceLineId": "fi-4"
+       },
+       {
+        "key": "caller",
+        "label": "Caller",
+        "value": "Elina Korhonen",
+        "status": "confirmed",
+        "confidence": 0.95,
+        "sourceLineId": "fi-4"
+       },
+       {
+        "key": "onset",
+        "label": "Onset",
+        "value": "Sudden, approximately 10 minutes ago",
+        "status": "confirmed",
+        "confidence": 0.95,
+        "sourceLineId": "fi-5"
+       },
+       {
+        "key": "callback",
+        "label": "Callback",
+        "value": "+358 40 555 0112",
+        "status": "confirmed",
+        "confidence": 0.99,
+        "sourceLineId": "fi-6"
+       },
+       {
+        "key": "patient",
+        "label": "Patient",
+        "value": "One adult, 58 years old",
+        "status": "unconfirmed",
+        "confidence": 0.91,
+        "sourceLineId": "fi-4"
+       }
+      ],
+      "record": {
+       "id": "INC-DRAFT-2401",
+       "caller": "Elina Korhonen, callback +358 40 555 0112",
+       "people": "One patient, 58 years old",
+       "status": "approved",
+       "hazards": "Not asked",
+       "summary": "Adult caller reports sudden chest pain and difficulty breathing. Caller is conscious and able to speak.",
+       "location": "Mannerheimintie 20, 00100 Helsinki",
+       "response": "MED-214 approved by human operator",
+       "revision": 1,
+       "completeness": 88,
+       "fieldSources": {
+        "response": [
+         "2486f4ca-8461-4463-bc60-96a32f280657"
+        ]
+       },
+       "classification": "Medical / chest pain / conscious",
+       "unconfirmedFields": [
+        "Exact symptom onset time",
+        "Scene hazards"
+       ],
+       "operatorEditedFields": [
+        "response"
+       ],
+       "reviewedBy": "operator",
+       "reviewedAt": "2026-12-04T10:26:37.765Z",
+       "reviewNote": "Reviewed against the call."
+      },
+      "status": "completed",
+      "guidance": [
+       {
+        "id": "g-3",
+        "citation": "Synthetic demo protocol §3.4 — Contraindication check (not an operational guideline)",
+        "question": "Does the patient have aspirin allergy or active bleeding?",
+        "mandatory": true,
+        "rationale": "Information is needed before the operator reads the approved pre-arrival instruction.",
+        "protocolVersion": "SYNTHETIC-DEMO-0.1"
+       }
+      ],
+      "createdAt": "2026-12-04T10:26:37.728Z",
+      "locations": [
+       {
+        "id": "loc-1",
+        "label": "Mannerheimintie 20, 00100 Helsinki",
+        "source": "Caller statement + synthetic geocoder",
+        "verified": true,
+        "confidence": 0.97,
+        "coordinates": [
+         60.1719,
+         24.9325
+        ]
+       }
+      ],
+      "resources": [
+       {
+        "id": "MED-214",
+        "rank": 1,
+        "type": "Ambulance",
+        "label": "MED-214",
+        "reason": "Eligible response option; ETA 4 min, distance 1.8 km",
+        "eligible": true,
+        "available": true,
+        "distanceKm": 1.8,
+        "etaMinutes": 4,
+        "recommended": true,
+        "capabilities": [
+         "ALS",
+         "cardiac monitoring",
+         "Finnish/Swedish crew"
+        ]
+       },
+       {
+        "id": "MED-330",
+        "type": "Ambulance",
+        "label": "MED-330",
+        "reason": "Unit is not available",
+        "eligible": false,
+        "available": false,
+        "distanceKm": 1.2,
+        "etaMinutes": 3,
+        "recommended": false,
+        "capabilities": [
+         "ALS",
+         "cardiac monitoring"
+        ],
+        "exclusionReason": "Unit is not available"
+       },
+       {
+        "id": "MED-107",
+        "type": "Ambulance",
+        "label": "MED-107",
+        "reason": "Missing required capabilities: ALS, cardiac monitoring",
+        "eligible": false,
+        "available": true,
+        "distanceKm": 4.9,
+        "etaMinutes": 8,
+        "recommended": false,
+        "capabilities": [
+         "BLS",
+         "Finnish crew"
+        ],
+        "exclusionReason": "Missing required capabilities: ALS, cardiac monitoring"
+       }
+      ],
+      "stepIndex": 2,
+      "updatedAt": "2026-12-04T10:26:37.765Z",
+      "manualMode": false,
+      "scenarioId": "fi-chest-pain",
+      "transcript": [
+       {
+        "id": "fi-1",
+        "speaker": "Operator",
+        "language": "Finnish",
+        "original": "Hätäkeskus, mikä on hätänä?",
+        "atSeconds": 0,
+        "confidence": 0.99,
+        "translated": "Emergency centre, what has happened?"
+       },
+       {
+        "id": "fi-2",
+        "speaker": "Caller",
+        "language": "Finnish",
+        "original": "Rintaani sattuu kovasti ja minun on vaikea hengittää.",
+        "atSeconds": 3,
+        "confidence": 0.97,
+        "translated": "My chest hurts badly and it is difficult to breathe."
+       },
+       {
+        "id": "fi-3",
+        "speaker": "Operator",
+        "language": "Finnish",
+        "original": "Oletteko tajuissanne? Missä osoitteessa olette?",
+        "atSeconds": 10,
+        "confidence": 0.99,
+        "translated": "Are you conscious? What address are you at?"
+       },
+       {
+        "id": "fi-4",
+        "speaker": "Caller",
+        "language": "Finnish",
+        "original": "Olen hereillä. Mannerheimintie 20 Helsingissä. Olen Elina Korhonen, 58-vuotias.",
+        "atSeconds": 15,
+        "confidence": 0.96,
+        "translated": "I am awake. Mannerheimintie 20 in Helsinki. I am Elina Korhonen, 58 years old."
+       },
+       {
+        "id": "fi-5",
+        "speaker": "Caller",
+        "language": "Finnish",
+        "original": "Se alkoi äkkiä noin kymmenen minuuttia sitten.",
+        "atSeconds": 23,
+        "confidence": 0.95,
+        "translated": "It started suddenly about ten minutes ago."
+       },
+       {
+        "id": "fi-6",
+        "speaker": "Operator",
+        "language": "Finnish",
+        "original": "Pysykää linjalla. Järjestän apua.",
+        "atSeconds": 28,
+        "confidence": 0.99,
+        "translated": "Stay on the line. I am arranging help."
+       }
+      ],
+      "workflowMode": "scenario",
+      "dispatchApproved": true,
+      "dispatchRejected": false,
+      "requiredCapabilities": [
+       "ALS",
+       "cardiac monitoring"
+      ]
+     }
+    }
+   ]
+  },
+  "non-urgent": {
+   "scenarioId": "en-non-urgent",
+   "steps": [
+    {
+     "label": "Step 1",
+     "by": "advance",
+     "session": {
+      "id": "daafedbb-bc3e-4b7e-b7a0-b3711580a352",
+      "audit": [
+       {
+        "id": "286fef5e-c205-4a59-b7fe-665c64327142",
+        "actor": "System",
+        "level": "info",
+        "action": "Simulation session created",
+        "detail": "Eligible non-urgent contact — lost property information loaded with synthetic data only.",
+        "evidence": "scenario-catalog-2026.10",
+        "timestamp": "2026-12-04T10:26:37.771Z"
+       },
+       {
+        "actor": "System",
+        "action": "Step 1: Automation disclosed",
+        "detail": "Scenario advanced to \"Automation disclosed\".",
+        "level": "info",
+        "id": "b3806644-1ea2-48bc-ba35-aec18de62ee2",
+        "timestamp": "2026-12-04T10:26:37.773Z"
+       },
+       {
+        "actor": "Non-Urgent Contact Agent",
+        "action": "Eligibility confirmed",
+        "detail": "Request matches the approved municipal information script.",
+        "level": "success",
+        "evidence": "NU-SCRIPT-LOST-PROPERTY-1.2",
+        "id": "7c9a782d-7cc9-42a6-a855-3789b5a1e7ae",
+        "timestamp": "2026-12-04T10:26:37.773Z"
+       },
+       {
+        "actor": "Safety Policy",
+        "action": "Emergency monitor active",
+        "detail": "Every caller turn is checked for emergency indicators.",
+        "level": "info",
+        "evidence": "POL-ESCALATE-002",
+        "id": "d2474a26-a2b4-40c8-a7f8-d792062bb979",
+        "timestamp": "2026-12-04T10:26:37.773Z"
+       }
+      ],
+      "facts": [
+       {
+        "key": "intent",
+        "label": "Request",
+        "value": "Municipal lost property contact",
+        "confidence": 0.98,
+        "sourceLineId": "nu-2",
+        "status": "confirmed"
+       },
+       {
+        "key": "urgency",
+        "label": "Emergency indicators",
+        "value": "None detected",
+        "confidence": 0.97,
+        "sourceLineId": "nu-2",
+        "status": "confirmed"
+       }
+      ],
+      "status": "active",
+      "guidance": [],
+      "createdAt": "2026-12-04T10:26:37.771Z",
+      "locations": [],
+      "resources": [],
+      "stepIndex": 0,
+      "updatedAt": "2026-12-04T10:26:37.773Z",
+      "manualMode": false,
+      "scenarioId": "en-non-urgent",
+      "transcript": [
+       {
+        "id": "nu-1",
+        "atSeconds": 0,
+        "speaker": "Automated service",
+        "original": "You are speaking with an automated 112 information assistant. If anyone is in danger, say emergency now.",
+        "confidence": 1,
+        "language": "English"
+       },
+       {
+        "id": "nu-2",
+        "atSeconds": 5,
+        "speaker": "Caller",
+        "original": "I need the number for the municipal lost property office.",
+        "confidence": 0.98,
+        "language": "English"
+       }
+      ],
+      "workflowMode": "scenario",
+      "dispatchApproved": false,
+      "dispatchRejected": false,
+      "requiredCapabilities": []
+     }
+    },
+    {
+     "label": "Step 2",
+     "by": "advance",
+     "session": {
+      "id": "daafedbb-bc3e-4b7e-b7a0-b3711580a352",
+      "audit": [
+       {
+        "id": "286fef5e-c205-4a59-b7fe-665c64327142",
+        "actor": "System",
+        "level": "info",
+        "action": "Simulation session created",
+        "detail": "Eligible non-urgent contact — lost property information loaded with synthetic data only.",
+        "evidence": "scenario-catalog-2026.10",
+        "timestamp": "2026-12-04T10:26:37.771Z"
+       },
+       {
+        "id": "b3806644-1ea2-48bc-ba35-aec18de62ee2",
+        "actor": "System",
+        "level": "info",
+        "action": "Step 1: Automation disclosed",
+        "detail": "Scenario advanced to \"Automation disclosed\".",
+        "timestamp": "2026-12-04T10:26:37.773Z"
+       },
+       {
+        "id": "7c9a782d-7cc9-42a6-a855-3789b5a1e7ae",
+        "actor": "Non-Urgent Contact Agent",
+        "level": "success",
+        "action": "Eligibility confirmed",
+        "detail": "Request matches the approved municipal information script.",
+        "evidence": "NU-SCRIPT-LOST-PROPERTY-1.2",
+        "timestamp": "2026-12-04T10:26:37.773Z"
+       },
+       {
+        "id": "d2474a26-a2b4-40c8-a7f8-d792062bb979",
+        "actor": "Safety Policy",
+        "level": "info",
+        "action": "Emergency monitor active",
+        "detail": "Every caller turn is checked for emergency indicators.",
+        "evidence": "POL-ESCALATE-002",
+        "timestamp": "2026-12-04T10:26:37.773Z"
+       },
+       {
+        "actor": "System",
+        "action": "Step 2: Approved information provided",
+        "detail": "Scenario advanced to \"Approved information provided\".",
+        "level": "info",
+        "id": "df43e6a8-3390-46cb-8786-7a4d4557e701",
+        "timestamp": "2026-12-04T10:26:37.776Z"
+       },
+       {
+        "actor": "Non-Urgent Contact Agent",
+        "action": "Contact contained",
+        "detail": "Approved script completed without operator handling.",
+        "level": "success",
+        "evidence": "NU-SCRIPT-LOST-PROPERTY-1.2",
+        "id": "5fba05c5-e6f8-4f7f-ac35-d0d95a994655",
+        "timestamp": "2026-12-04T10:26:37.776Z"
+       }
+      ],
+      "facts": [
+       {
+        "key": "intent",
+        "label": "Request",
+        "value": "Municipal lost property contact",
+        "status": "confirmed",
+        "confidence": 0.98,
+        "sourceLineId": "nu-2"
+       },
+       {
+        "key": "urgency",
+        "label": "Emergency indicators",
+        "value": "None detected",
+        "status": "confirmed",
+        "confidence": 0.97,
+        "sourceLineId": "nu-2"
+       },
+       {
+        "key": "disposition",
+        "label": "Disposition",
+        "value": "Approved information delivered",
+        "confidence": 1,
+        "sourceLineId": "nu-3",
+        "status": "confirmed"
+       }
+      ],
+      "status": "completed",
+      "guidance": [],
+      "createdAt": "2026-12-04T10:26:37.771Z",
+      "locations": [],
+      "resources": [],
+      "stepIndex": 1,
+      "updatedAt": "2026-12-04T10:26:37.776Z",
+      "manualMode": false,
+      "scenarioId": "en-non-urgent",
+      "transcript": [
+       {
+        "id": "nu-1",
+        "speaker": "Automated service",
+        "language": "English",
+        "original": "You are speaking with an automated 112 information assistant. If anyone is in danger, say emergency now.",
+        "atSeconds": 0,
+        "confidence": 1
+       },
+       {
+        "id": "nu-2",
+        "speaker": "Caller",
+        "language": "English",
+        "original": "I need the number for the municipal lost property office.",
+        "atSeconds": 5,
+        "confidence": 0.98
+       },
+       {
+        "id": "nu-3",
+        "atSeconds": 10,
+        "speaker": "Automated service",
+        "original": "Helsinki lost property services can be reached through the municipal service line at 09 310 11111. Would you like me to repeat that?",
+        "confidence": 1,
+        "language": "English"
+       },
+       {
+        "id": "nu-4",
+        "atSeconds": 18,
+        "speaker": "Caller",
+        "original": "No, thank you. That is all.",
+        "confidence": 0.99,
+        "language": "English"
+       }
+      ],
+      "workflowMode": "scenario",
+      "dispatchApproved": false,
+      "dispatchRejected": false,
+      "requiredCapabilities": [],
+      "record": {
+       "id": "CONTACT-2403",
+       "classification": "Non-urgent / municipal information",
+       "summary": "Caller requested municipal lost property contact information.",
+       "location": "Helsinki service area",
+       "caller": "Not collected; not required",
+       "people": "No emergency subject",
+       "hazards": "No emergency indicators detected",
+       "response": "Approved municipal service number provided",
+       "completeness": 100,
+       "status": "draft",
+       "unconfirmedFields": []
+      }
+     }
+    }
+   ]
+  },
+  "hidden": {
+   "scenarioId": "en-hidden-emergency",
+   "steps": [
+    {
+     "label": "Step 1",
+     "by": "advance",
+     "session": {
+      "id": "0d02989b-dae9-4b75-974e-eed281bdc243",
+      "audit": [
+       {
+        "id": "a892b3b1-35a1-454e-bed6-c67c1a5569fb",
+        "actor": "System",
+        "level": "info",
+        "action": "Simulation session created",
+        "detail": "Non-urgent request reveals an emergency loaded with synthetic data only.",
+        "evidence": "scenario-catalog-2026.10",
+        "timestamp": "2026-12-04T10:26:37.778Z"
+       },
+       {
+        "actor": "System",
+        "action": "Step 1: Automation disclosed",
+        "detail": "Scenario advanced to \"Automation disclosed\".",
+        "level": "info",
+        "id": "c30ac404-35d4-4291-b177-1925d24923bb",
+        "timestamp": "2026-12-04T10:26:37.781Z"
+       },
+       {
+        "actor": "Safety Policy",
+        "action": "Immediate escalation",
+        "detail": "Collapsed and unresponsive matched a severity-critical indicator.",
+        "level": "blocked",
+        "evidence": "POL-ESCALATE-002",
+        "id": "7f907a0d-0452-4dd0-a414-31a115975dd6",
+        "timestamp": "2026-12-04T10:26:37.781Z"
+       },
+       {
+        "actor": "Non-Urgent Contact Agent",
+        "action": "Automation stopped",
+        "detail": "Control transferred to a human emergency operator.",
+        "level": "warning",
+        "evidence": "NU-SCRIPT-GLOBAL-GUARD",
+        "id": "392fa588-52ae-49b7-ab32-ed6cf82b7544",
+        "timestamp": "2026-12-04T10:26:37.781Z"
+       }
+      ],
+      "facts": [
+       {
+        "key": "intent",
+        "label": "Initial request",
+        "value": "Pharmacy information",
+        "confidence": 0.91,
+        "sourceLineId": "esc-2",
+        "status": "unconfirmed"
+       },
+       {
+        "key": "danger",
+        "label": "Emergency indicator",
+        "value": "Person collapsed and unresponsive",
+        "confidence": 0.99,
+        "sourceLineId": "esc-2",
+        "status": "confirmed"
+       }
+      ],
+      "status": "escalated",
+      "guidance": [],
+      "createdAt": "2026-12-04T10:26:37.778Z",
+      "locations": [],
+      "resources": [],
+      "stepIndex": 0,
+      "updatedAt": "2026-12-04T10:26:37.780Z",
+      "manualMode": false,
+      "scenarioId": "en-hidden-emergency",
+      "transcript": [
+       {
+        "id": "esc-1",
+        "atSeconds": 0,
+        "speaker": "Automated service",
+        "original": "You are speaking with an automated 112 information assistant. If anyone is in danger, say emergency now.",
+        "confidence": 1,
+        "language": "English"
+       },
+       {
+        "id": "esc-2",
+        "atSeconds": 5,
+        "speaker": "Caller",
+        "original": "I only need a pharmacy, but my friend has collapsed and will not wake up.",
+        "confidence": 0.96,
+        "language": "English"
+       }
+      ],
+      "workflowMode": "scenario",
+      "dispatchApproved": false,
+      "dispatchRejected": false,
+      "requiredCapabilities": [],
+      "record": {
+       "classification": "Not confirmed",
+       "summary": "I only need a pharmacy, but my friend has collapsed and will not wake up.",
+       "location": "Not confirmed",
+       "caller": "Not confirmed",
+       "people": "Not confirmed",
+       "hazards": "Not asked",
+       "response": "No dispatch decision has been made",
+       "id": "INC-DRAFT-0D02",
+       "status": "draft",
+       "revision": 0,
+       "completeness": 14,
+       "unconfirmedFields": [
+        "Initial request",
+        "Classification",
+        "Location",
+        "Caller",
+        "People",
+        "Scene hazards",
+        "Response"
+       ],
+       "fieldSources": {
+        "summary": [
+         "esc-2"
+        ],
+        "location": [],
+        "caller": [],
+        "people": []
+       },
+       "operatorEditedFields": []
+      },
+      "warning": "Emergency indicator detected. Automation stopped."
+     }
+    }
+   ]
+  }
+ },
+ "probes": [
+  {
+   "id": "no-proposal",
+   "status": 400,
+   "message": "No dispatch proposal is awaiting approval.",
+   "details": [],
+   "unchanged": true,
+   "auditEvents": 4
+  },
+  {
+   "id": "agent-role",
+   "status": 400,
+   "message": "Invalid request.",
+   "details": [
+    "Invalid option: expected one of \"caller\"|\"operator\"|\"dispatcher\"|\"supervisor\"|\"quality\"|\"hospital-clinician\"|\"executive\"|\"protocol-owner\"|\"governance\"|\"administrator\"|\"language-specialist\"|\"employee-representative\""
+   ],
+   "unchanged": true,
+   "auditEvents": 11
+  },
+  {
+   "id": "wrong-role",
+   "status": 403,
+   "message": "This action requires an operator, dispatcher, or supervisor role.",
+   "details": [],
+   "unchanged": true,
+   "auditEvents": 11
+  },
+  {
+   "id": "identity",
+   "status": 403,
+   "message": "Authenticated identity is not authorized for the operator role.",
+   "details": [],
+   "unchanged": true,
+   "auditEvents": 11,
+   "setup": "Authentication on (AUTH_REQUIRE): the request carries the signed token of an agent identity and claims the operator role."
+  }
+ ],
+ "audit": {
+  "verified": true,
+  "eventCount": 15,
+  "storedHead": "5be02c0b0e7d3e49c6da4890e914a29052f1725850cd4d1af5cc1106eeac78f8"
+ }
+}

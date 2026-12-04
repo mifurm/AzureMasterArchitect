@@ -33,6 +33,9 @@ import { ContinuousSpeech } from "../ContinuousSpeech";
 import { FleetMap } from "../FleetMap";
 import { EvaluationDashboard, ExecutiveDashboard } from "../ministry-reports";
 import { Showcase } from "../showcase/Showcase";
+import { CityPanel, RecordedCity, StoryPicker, loadRecording, storyById } from "../showcase/city";
+import type { StoryId } from "../../shared/ministry/city/recording";
+import { usePrefersReducedMotion } from "../showcase/channels/useReducedMotion";
 import { ModeSwitch } from "../ModeSwitch";
 import { ThemeSwitcher } from "../ThemePicker";
 
@@ -377,16 +380,24 @@ function OperatorWorkspace({
   embedded = false,
   demoScenarioId,
   autoStart = false,
-  onSessionChange
+  showPane,
+  onSessionChange,
+  onFailure
 }: {
   scenarios: ScenarioSummary[];
   role: HumanRole;
   embedded?: boolean;
   demoScenarioId?: string;
   autoStart?: boolean;
+  /** The guided demo asking for a pane to be put in front of the person. Only a request made after this workspace was mounted counts. */
+  showPane?: { pane: "assist" | "record"; tick: number };
   onSessionChange?: (session: SimulationSession | undefined) => void;
+  /** Told when the call could not start or could not move on by itself: the guided demo then offers a recording. */
+  onFailure?: (message: string) => void;
 }) {
   const { t, tr, locale } = useI18n();
+  const reportFailure = useRef(onFailure);
+  reportFailure.current = onFailure;
   const [scenarioId, setScenarioId] = useState(demoScenarioId ?? scenarios[0]?.id ?? "");
   const [scenarioSearch, setScenarioSearch] = useState("");
   const [session, setSession] = useState<SimulationSession>();
@@ -399,6 +410,14 @@ function OperatorWorkspace({
   const [savedSessionId, setSavedSessionId] = useState("");
   const [liveListening, setLiveListening] = useState(false);
   const acceptedSession = useRef<SimulationSession | undefined>(undefined);
+  // A call that starts again mounts a new workspace: it must open on its first pane, not on wherever the last one was left.
+  const paneRequestSeen = useRef(showPane?.tick ?? 0);
+  useEffect(() => {
+    if (showPane && showPane.tick !== paneRequestSeen.current) {
+      paneRequestSeen.current = showPane.tick;
+      setActivePane(showPane.pane);
+    }
+  }, [showPane]);
 
   const selectedScenario = scenarios.find((scenario) => scenario.id === scenarioId);
   const visibleScenarios = scenarios
@@ -441,14 +460,16 @@ function OperatorWorkspace({
   );
 
   const perform = useCallback(
-    async (operation: () => Promise<SimulationSession>) => {
+    async (operation: () => Promise<SimulationSession>, reportFailed = false) => {
       setBusy(true);
       setError(undefined);
       try {
         applySession(await operation());
         return true;
       } catch (caught) {
-        setError(caught instanceof Error ? caught.message : "Action failed.");
+        const message = caught instanceof Error ? caught.message : "Action failed.";
+        setError(message);
+        if (reportFailed) reportFailure.current?.(message);
         return false;
       } finally {
         setBusy(false);
@@ -466,14 +487,21 @@ function OperatorWorkspace({
       const firstStep = await api.advance(created.id);
       applySession(firstStep);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Unable to start scenario.");
+      const message = caught instanceof Error ? caught.message : "Unable to start scenario.";
+      setError(message);
+      reportFailure.current?.(message);
     } finally {
       setBusy(false);
     }
   }, [scenarioId, applySession]);
 
+  // One automatic start per mounted workspace: a failed start is retried by the person (a new run), never by this effect re-running.
+  const autoStarted = useRef(false);
   useEffect(() => {
-    if (autoStart && !session && scenarioId) void start();
+    if (autoStart && !session && scenarioId && !autoStarted.current) {
+      autoStarted.current = true;
+      void start();
+    }
   }, [autoStart, scenarioId, session, start]);
 
   useEffect(() => {
@@ -486,7 +514,7 @@ function OperatorWorkspace({
       return;
     }
     const timer = window.setTimeout(() => {
-      void perform(() => api.advance(session.id));
+      void perform(() => api.advance(session.id), true);
     }, embedded ? 3600 : 1800);
     return () => window.clearTimeout(timer);
   }, [autoPlay, session, busy, perform, embedded]);
@@ -773,7 +801,7 @@ function OperatorWorkspace({
                 <div className="panel-heading"><h3>{t("Location verification")}</h3><span>{t("dispatch prerequisite")}</span></div>
                 <LocationPanel locations={session?.locations ?? []} busy={busy} onVerify={roleProfile.canApproveDispatch ? verifyLocation : undefined} />
               </section>
-              <section className="panel">
+              <section className="panel" id="response-proposal" tabIndex={-1}>
                 <div className="panel-heading">
                   <h3>{t("Response proposal")}</h3>
                   <span className="human-badge">{t("HUMAN APPROVAL REQUIRED")}</span>
@@ -796,7 +824,7 @@ function OperatorWorkspace({
         )}
 
         {activePane === "record" && (
-          <section className="panel pane-panel">
+          <section className="panel pane-panel" id="record-pane" tabIndex={-1}>
             <div className="panel-heading"><h3>{t("Structured incident draft")}</h3><span>{t(shadow ? "evaluation-only draft" : "operator-owned record")}</span></div>
             <IncidentEditor record={session?.record} role={role} canEdit={!shadow && roleProfile.canApproveDispatch}
               liveOpen={session?.workflowMode === "live" && !session.callClosed} readOnlyEvaluation={shadow}
@@ -958,13 +986,82 @@ function RoleLab({
   );
 }
 
+/** A person's decision that has just reached the session: the guided demo then brings the city back into view to show what it set moving. */
+const decisionLanded = (before: SimulationSession, after: SimulationSession): boolean =>
+  (!before.dispatchApproved && after.dispatchApproved) ||
+  (!before.dispatchRejected && after.dispatchRejected) ||
+  (before.record?.status !== "approved" && after.record?.status === "approved");
+
 function BusinessDemo({ scenarios, onSessionChange }: {
   scenarios: ScenarioSummary[];
   onSessionChange: (session: SimulationSession | undefined) => void;
 }) {
   const { t, tr, locale } = useI18n();
+  const reducedMotion = usePrefersReducedMotion();
   const [session, setSession] = useState<SimulationSession>();
   const [run, setRun] = useState(0);
+  const [story, setStory] = useState<StoryId>("emergency");
+  const [paneRequest, setPaneRequest] = useState<{ pane: "assist" | "record"; tick: number }>({ pane: "assist", tick: 0 });
+  /** Why the live call could not start or go on, until it does. */
+  const [failure, setFailure] = useState<string>();
+  /** True while the city plays the recording of the real API in place of the live call. */
+  const [playback, setPlayback] = useState(false);
+  const latestRun = useRef(0);
+  latestRun.current = run;
+  const lastSeen = useRef<SimulationSession | undefined>(undefined);
+  const cityRef = useRef<HTMLElement>(null);
+  const storyDefinition = storyById(story);
+  const callOpen = session?.workflowMode === "live" && !session.callClosed;
+  const behavior: ScrollBehavior = reducedMotion ? "auto" : "smooth";
+  // The recording that stands in for a live call that fails is fetched now, while the network is there, not when it is needed.
+  useEffect(() => {
+    loadRecording().catch(() => undefined);
+  }, []);
+  const begin = (next: StoryId = story) => {
+    setStory(next);
+    setSession(undefined);
+    setFailure(undefined);
+    setPlayback(false);
+    lastSeen.current = undefined;
+    onSessionChange(undefined);
+    setRun((value) => value + 1);
+  };
+  const showCity = useCallback(() => {
+    cityRef.current?.querySelector(".cty-frame")?.scrollIntoView?.({ behavior, block: "start" });
+  }, [behavior]);
+  useEffect(() => {
+    if (run) showCity();
+  }, [run, showCity]);
+  // The notice that the live call failed, or that a recording is playing, sits above the city: bring it into view when it appears.
+  useEffect(() => {
+    if (failure || playback) cityRef.current?.querySelector(".demo-failure")?.scrollIntoView?.({ behavior, block: "start" });
+  }, [failure, playback, behavior]);
+  /** Takes the presenter to where the person decides, and puts the keyboard there too. */
+  const goTo = useCallback((id: string) => {
+    const target = document.getElementById(id);
+    target?.scrollIntoView?.({ behavior, block: "center" });
+    target?.focus?.({ preventScroll: true });
+  }, [behavior]);
+  const decide = useCallback((decision: "dispatch" | "record") => {
+    const target = decision === "dispatch" ? "response-proposal" : "record-pane";
+    if (document.getElementById(target)) {
+      goTo(target);
+      return;
+    }
+    // The decision is made in a pane of the workspace that is not the one open (the presenter may have looked at another): open it, then take the presenter there.
+    setPaneRequest(({ tick }) => ({ pane: decision === "dispatch" ? "assist" : "record", tick: tick + 1 }));
+    window.setTimeout(() => goTo(target), 120);
+  }, [goTo]);
+  const followCall = (next: SimulationSession | undefined) => {
+    // A call that was replaced while a request was still in flight must not move the city or the strip.
+    if (latestRun.current !== run) return;
+    const before = lastSeen.current;
+    lastSeen.current = next;
+    if (next) setFailure(undefined);
+    if (before && next && before.id === next.id && decisionLanded(before, next)) window.setTimeout(showCity, 250);
+    setSession(next);
+    onSessionChange(next);
+  };
   const stages = [
     ["LISTEN", "Speech becomes a live, translated transcript"],
     ["UNDERSTAND", "Critical facts are structured with provenance"],
@@ -980,14 +1077,14 @@ function BusinessDemo({ scenarios, onSessionChange }: {
   );
   return (
     <main className="demo-page">
-      <header className="demo-hero">
+      <header className={run ? "demo-hero compact" : "demo-hero"}>
         <div>
           <span className="eyebrow">{t("Guided business demonstration")}</span>
           <h1>{t("Every second back.")}<br /><em>{t("Every decision human.")}</em></h1>
           <p>{t("Watch one synthetic 112 call move through a safe, auditable AI-assisted workflow.")}</p>
+          <StoryPicker value={story} disabled={callOpen} onPick={(next) => (run && !playback ? begin(next) : setStory(next))} />
         </div>
-        <button className="demo-launch" disabled={session?.workflowMode === "live" && !session.callClosed}
-          onClick={() => { setSession(undefined); onSessionChange(undefined); setRun((value) => value + 1); }} type="button">
+        <button className="demo-launch" disabled={callOpen} onClick={() => begin()} type="button">
           <span>▶</span>
           {run ? t("Replay the story") : t("Run the story")}
         </button>
@@ -1010,6 +1107,34 @@ function BusinessDemo({ scenarios, onSessionChange }: {
           <p>{t("Available reproducible safety scenarios: {count}", { count: new Intl.NumberFormat(locale).format(scenarios.length) })}</p>
         </div>
       </details>
+      <section className="demo-city" ref={cityRef} aria-label={tr("Northstar City")}>
+        {failure && !playback && (
+          <div className="demo-failure" role="alert">
+            <div>
+              <strong>{tr(session ? "The live call was interrupted" : "The live call could not start")}</strong>
+              <span>{tr(failure)}</span>
+              <small>{tr(session ? "The city shows the last state it received." : "Nothing was recorded. The agents are standing by.")}</small>
+            </div>
+            <div className="demo-failure-actions">
+              <button className="secondary-button" type="button" onClick={() => begin()}>{tr("Try the call again")}</button>
+              <button className="primary-button" type="button" onClick={() => setPlayback(true)}>{tr("Play the recorded run")}</button>
+            </div>
+          </div>
+        )}
+        {playback ? (
+          <>
+            <div className="demo-failure recorded" role="status">
+              <div><strong>{tr("Playing a recording of the real API")}</strong><span>{tr("This is not a live call. The live demo needs the API and its database.")}</span></div>
+              <div className="demo-failure-actions">
+                <button className="secondary-button" type="button" onClick={() => begin()}>{tr("Back to the live call")}</button>
+              </div>
+            </div>
+            <RecordedCity key={story} story={story} />
+          </>
+        ) : (
+          <CityPanel session={session} onDecide={decide} onStart={run || callOpen ? undefined : () => begin()} starting={run > 0 && !session && !failure} />
+        )}
+      </section>
       <section className="demo-stage-strip">
         {stages.map(([name, detail], index) => (
           <div className={`${index === activeStage ? "active" : ""} ${index < activeStage ? "complete" : ""}`} key={name}>
@@ -1020,15 +1145,17 @@ function BusinessDemo({ scenarios, onSessionChange }: {
         ))}
       </section>
       <section className="demo-workspace">
-        {run ? (
+        {run && !playback ? (
           <OperatorWorkspace
             key={run}
             scenarios={scenarios}
             role="operator"
             embedded
-            demoScenarioId="fi-chest-pain"
+            demoScenarioId={storyDefinition.scenarioId}
             autoStart
-            onSessionChange={next => { setSession(next); onSessionChange(next); }}
+            showPane={paneRequest}
+            onSessionChange={followCall}
+            onFailure={(message) => { if (latestRun.current === run) setFailure(message); }}
           />
         ) : (
           <div className="demo-placeholder">

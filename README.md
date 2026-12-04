@@ -49,7 +49,7 @@ In the workstation, press `A` to answer the next call, `F` to jump to the facts 
 - bounded browser transcript outbox, retained operator-note drafts, measured processing latency, and an explicit human gap-resolution loop
 - live Azure neural-voice playback (text to speech)
 - demo container and Azure Container Apps infrastructure
-- a **Ministry showcase** (the opening view of the guided demo): a guided story of ten chapters and five deep-dive labs built on the Agency's published figures, with a provenance badge on every number (see [Ministry showcase](#ministry-showcase))
+- a **Ministry showcase** (the opening view of the guided demo): a guided story of ten chapters and six deep-dive labs built on the Agency's published figures, with a provenance badge on every number (see [Ministry showcase](#ministry-showcase))
 
 ## Ministry showcase
 
@@ -70,9 +70,9 @@ Keys: `←` / `→` change chapter, `N` shows presenter notes, `Esc` returns to 
 | 9 | AI Act evidence pack | An Annex III 5(d) dossier generated from the running system, gaps included | MEASURED (counts and checks), classification left to counsel |
 | 10 | The 2027 pilot design | Mittari 5 as a measurable plan with gates, a power calculator and a crossover schedule | TARGET, PILOT WILL MEASURE |
 
-More labs: **Quality at 100% coverage** (QA copilot), **Where is the caller?** (address resolution against handset position), **Inside the agents** (traced, bounded agents and a prompt-injection guard), **The calls that do not belong** (non-urgent classification with false containment first) and **eCall, text, devices and real-time text**.
+More labs: **The five agents at work** (Northstar City played from a recording of the real API, with no server), **Quality at 100% coverage** (QA copilot), **Where is the caller?** (address resolution against handset position), **Inside the agents** (traced, bounded agents and a prompt-injection guard), **The calls that do not belong** (non-urgent classification with false containment first) and **eCall, text, devices and real-time text**.
 
-Code layout: shared logic and tests live in `src/shared/ministry/<area>/` (`core`, `truth`, `language`, `resilience`, `capacity`, `assurance`, `agents`, `channels`, `trust`), the UI in `src/client/showcase/<area>/` with the shared kit in `core/`, and the resilience simulation API in `src/server/ministry/resilience/`. `src/shared/ministry/core/baseline.ts` holds every cited published figure with its source; labs import from it instead of retyping facts.
+Code layout: shared logic and tests live in `src/shared/ministry/<area>/` (`core`, `truth`, `language`, `resilience`, `capacity`, `assurance`, `agents`, `channels`, `trust`, `city`), the UI in `src/client/showcase/<area>/` with the shared kit in `core/`, and the resilience simulation API in `src/server/ministry/resilience/`. `src/shared/ministry/core/baseline.ts` holds every cited published figure with its source; labs import from it instead of retyping facts.
 
 Honest limits, stated in the product as well: the call-timeline durations are assumptions that the training-room pilot must replace; the benchmark's speech channel is assumed, so it tests extraction and read-back logic, not Azure recognition; language-identification, address, retrieval and non-urgent evaluation sets were written by the same engineers who built the logic and show the cases they thought of; translations and call scripts are not validated by native speakers; Northern Sámi has no Azure speech or translation support, so no accuracy is shown for it.
 
@@ -300,6 +300,17 @@ The **Customer context and value hypothesis** panel presents the [supplied case-
 8. Open **Executive** for the evidence-based value view and the activity gathered from this instance.
 9. Open **Assurance** to review policy controls and the POC boundary.
 10. Use **Operations** to replay adversarial and degraded-mode scenarios.
+
+### Northstar City: the five agents at work
+
+The Business demo opens on **Northstar City**: a small isometric city in which each of the five agents of the [scope](./scope.md) is a building and the operator has the pavilion at the centre. It animates the call as it happens, and draws only what the call's session recorded: every token that moves is a transcript line, a fact, a protocol question, a ranked unit, a record draft, an audit event or an approval that the real session gained since the last snapshot (`src/shared/ministry/city/`: `observe.ts` reads the state, `beats.ts` turns what is new into moves). Nothing is invented for the picture.
+
+- **Autonomy is drawn as storeys.** Each building is as tall as the scope lets its agent act: Call Assist L1, Triage Guidance about L1–L2 (the second storey is dashed), Non-Urgent Contact L3, Dispatch Proposal L1, Incident Record L2. L1 recommends, L2 prepares for a person to accept, L3 acts inside limits (the vocabulary of `ministry/trust/autonomy.ts`). The ceilings are the case-study scope, not a measurement; what each agent did on the call is counted from the session and tagged MEASURED.
+- **Three leashes hold them.** The barrier at the dispatch depot lifts only after a recorded human approval; the stamp on the operator's tray makes a record count only after a person accepts it; the fence round the non-urgent yard lets that agent act alone only inside its approved script, and it stops at the first sign of danger.
+- **Three calls** to choose from: *Chest pain* (an emergency: a person approves the dispatch, then accepts the record), *Non-urgent contact* (the one agent allowed to act alone finishes a contained contact) and *Hidden emergency* (a routine request that reveals one: the agent stops and the operator takes over). After a decision the page returns to the city, where the unit leaves.
+- **The proof drawer** under the city has four tabs. *Authority* sets each ceiling beside what the agent did on this call. *Ledger* lists the raw audit events and asks the server to verify the hash chain. *Test the gate* puts real requests to the approve route that the server must refuse (an agent's name as the role, a role without dispatch authority, an approval with nothing proposed), each followed by a fresh read of the session to show nothing changed; it says plainly that nobody signs in to this proof of concept and shows the refusal that needs sign-in as a recording. *If asked* answers the awkward questions, with the measured false-containment figure of the non-urgent agent and its limits.
+- **When the live call cannot be had** (the API is down, or its database is stopped for the night), the demo says so and offers **Play the recorded run**: the same city fed by `src/client/showcase/city/recordings.json`, a recording of the real API made in-process by `npm run city:record` (the real routes and policy code on an in-memory store; the one refusal that needs sign-in switched on is recorded with authentication on). A test records again and compares, so the file cannot drift from the engine; run `npm run city:record` and review the diff when it does. The same recording is the Ministry showcase lab **The five agents at work**, which needs no server.
+- **Language and motion.** Plates, tables and captions follow the interface language (Finnish, Swedish, English, Polish); the long answers in *If asked* stay English, as the long prose of the other labs does. With reduced motion nothing travels; the captions still say what would have moved.
 
 ### Live speech demonstration
 

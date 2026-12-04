@@ -1,0 +1,281 @@
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { scenarios } from "../../server/data/scenarios";
+import { advanceSession, approveDispatch, createSession } from "../../server/domain/simulation";
+import type { SimulationSession } from "../../shared/types";
+import { App } from "../App";
+import { api } from "../api";
+
+/** A small in-memory server for the guided demo, built on the real domain functions, so the calls behave as they do on the API. */
+const unavailable = "Saved-call storage is temporarily unavailable. Nothing was saved. Try again shortly; the showcase and the views that do not save calls are not affected.";
+
+const fakeServer = () => {
+  const sessions = new Map<string, SimulationSession>();
+  const created: string[] = [];
+  /** Every request to create a call, answered or not. */
+  const attempts: string[] = [];
+  const failing = { create: false, advance: false };
+  let hold: { release(): void } | undefined;
+  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+  const listing = scenarios.map(({ steps, ...scenario }) => ({ ...scenario, stepCount: steps.length }));
+
+  const spy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const url = String(input);
+    const method = init?.method ?? "GET";
+    if (method === "GET" && url === "/api/scenarios") return json(listing);
+    if (method === "GET" && /^\/api\/(evaluation|reporting)/.test(url)) return json({});
+    const one = url.match(/^\/api\/sessions\/([^/]+)(\/[a-z/-]+)?$/);
+    if (method === "POST" && url === "/api/sessions") {
+      const { scenarioId } = JSON.parse(String(init?.body));
+      attempts.push(scenarioId);
+      if (failing.create) return json({ error: unavailable }, 503);
+      created.push(scenarioId);
+      const session = createSession(scenarios.find((item) => item.id === scenarioId)!);
+      sessions.set(session.id, session);
+      // The first call can be held back, to stand for a slow request that is answered after the presenter moved on.
+      if (hold === undefined && created.length === 1 && (globalThis as { __holdFirst?: boolean }).__holdFirst) {
+        await new Promise<void>((resolve) => { hold = { release: resolve }; });
+      }
+      return json(session, 201);
+    }
+    if (one && method === "POST" && one[2] === "/advance") {
+      if (failing.advance) return json({ error: unavailable }, 503);
+      const session = sessions.get(one[1])!;
+      const next = advanceSession(session, scenarios.find((item) => item.id === session.scenarioId)!);
+      sessions.set(next.id, next);
+      return json(next);
+    }
+    if (one && method === "POST" && one[2] === "/dispatch/approve") {
+      const { role, unitId } = JSON.parse(String(init?.body));
+      const next = approveDispatch(sessions.get(one[1])!, role, unitId);
+      sessions.set(next.id, next);
+      return json(next);
+    }
+    if (one && method === "GET" && !one[2]) return json(sessions.get(one[1]));
+    return json({}, 404);
+  });
+  return { spy, created, attempts, failing, release: () => hold?.release() };
+};
+
+const openBusinessDemo = async () => {
+  render(<App initialMode="demo" />);
+  const nav = await vi.waitFor(() => {
+    const button = document.querySelector<HTMLButtonElement>('.topbar nav button[data-view="demo"]');
+    if (!button) throw new Error("navigation not ready");
+    return button;
+  });
+  fireEvent.click(nav);
+  await screen.findByRole("group", { name: "Choose the call" });
+};
+
+/** Plays time forward in small slices, each in its own act, so that the effects React schedules after an answer get their turn. */
+const run = async (milliseconds: number) => {
+  for (let elapsed = 0; elapsed < milliseconds; elapsed += 250) {
+    await act(async () => { await vi.advanceTimersByTimeAsync(250); });
+  }
+};
+
+beforeEach(() => {
+  localStorage.clear();
+  vi.spyOn(api, "fleetConfiguration").mockResolvedValue({ contacts: {} });
+  Element.prototype.scrollIntoView = vi.fn();
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  delete (globalThis as { __holdFirst?: boolean }).__holdFirst;
+});
+
+describe("the business demo's city", () => {
+  it("offers the three calls, says what each will show, and plays the one that was chosen, so that every agent gets a turn", async () => {
+    const server = fakeServer();
+    await openBusinessDemo();
+    const picker = screen.getByRole("group", { name: "Choose the call" });
+    expect(within(picker).getAllByRole("button").map((button) => button.textContent)).toEqual(["Chest pain", "Non-urgent contact", "Hidden emergency"]);
+    expect(within(picker).getByRole("button", { name: "Chest pain" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText(/Call Assist, Triage Guidance and Dispatch Proposal work the call/)).toBeInTheDocument();
+
+    vi.useFakeTimers();
+    fireEvent.click(within(picker).getByRole("button", { name: "Non-urgent contact" }));
+    expect(within(picker).getByRole("button", { name: "Non-urgent contact" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText(/finishes it on its own, inside its approved script/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Run the story/ }));
+    await run(8000);
+    expect(server.created).toEqual(["en-non-urgent"]);
+    expect(document.querySelector('[data-node="nonurgent"]')).toHaveTextContent("Contact closed");
+    expect(document.querySelector('[data-node="dispatch"]')).toHaveTextContent("Not needed on this call");
+    expect(document.querySelector('[data-node="operator"]')).toHaveTextContent("Free for emergencies");
+  });
+
+  it("starts the call again from nothing when another one is chosen while one is running", async () => {
+    const server = fakeServer();
+    await openBusinessDemo();
+    vi.useFakeTimers();
+    fireEvent.click(screen.getByRole("button", { name: /Run the story/ }));
+    await run(1500);
+    expect(document.querySelector('[data-node="assist"]')).toHaveTextContent("Lines");
+    fireEvent.click(screen.getByRole("button", { name: "Hidden emergency" }));
+    await run(1500);
+    expect(server.created).toEqual(["fi-chest-pain", "en-hidden-emergency"]);
+    expect(document.querySelector('[data-node="nonurgent"]')).toHaveTextContent("Stopped: a person has the call");
+    expect(document.querySelector('[data-node="operator"]')).toHaveTextContent("Took over the call");
+    expect(screen.queryByText(/Severe chest pain/)).not.toBeInTheDocument();
+  });
+
+  it("ignores the late answer of a call that was replaced in the meantime", async () => {
+    (globalThis as { __holdFirst?: boolean }).__holdFirst = true;
+    const server = fakeServer();
+    await openBusinessDemo();
+    vi.useFakeTimers();
+    fireEvent.click(screen.getByRole("button", { name: /Run the story/ }));
+    await run(200);
+    // While the first call is still being created, the city says so instead of showing an idle button.
+    expect(screen.getByText("Starting the call…").closest(".cty-start")).toHaveClass("busy");
+    fireEvent.click(screen.getByRole("button", { name: "Non-urgent contact" }));
+    await run(1500);
+    expect(document.querySelector(".cty-hud")).toHaveTextContent("Non-urgent contact");
+    // The first request is answered now. Its call is no longer the one on the stage.
+    server.release();
+    await run(1500);
+    expect(document.querySelector(".cty-hud")).toHaveTextContent("Non-urgent contact");
+    expect(screen.queryByText("Emergency call")).not.toBeInTheDocument();
+    expect(document.querySelector('[data-node="assist"]')).toHaveTextContent("Not needed on this call");
+  });
+
+  it("takes the presenter to each decision a person has to make, puts the keyboard there, and brings the city back to show what the decision set moving", async () => {
+    fakeServer();
+    await openBusinessDemo();
+    vi.useFakeTimers();
+    fireEvent.click(screen.getByRole("button", { name: /Run the story/ }));
+    await run(13000);
+    expect(document.querySelector(".cty-frame")).toHaveAttribute("data-gate", "waiting");
+    expect(document.querySelector(".cty-barrier")).not.toHaveClass("open");
+
+    const scroll = vi.mocked(Element.prototype.scrollIntoView);
+    const scrolledTo = (match: (element: Element) => boolean) => scroll.mock.contexts.some((element) => match(element as Element));
+    scroll.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: /A person has to decide/ }));
+    expect(scrolledTo((element) => element.id === "response-proposal")).toBe(true);
+    expect(document.activeElement).toBe(document.getElementById("response-proposal"));
+
+    // The decision lands: the page returns to the city, where the barrier lifts and the unit leaves.
+    scroll.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Approve unit" }));
+    await run(4500);
+    expect(scrolledTo((element) => element.classList.contains("cty-frame"))).toBe(true);
+    expect(document.querySelector(".cty-frame")).toHaveAttribute("data-gate", "open");
+    expect(document.querySelector(".cty-barrier")).toHaveClass("open");
+    expect(document.querySelector('[data-node="operator"]')).toHaveTextContent("Your review");
+
+    scroll.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: /A person has to review the record/ }));
+    await run(300);
+    expect(document.getElementById("record-pane")).not.toBeNull();
+    expect(scrolledTo((element) => element.id === "record-pane")).toBe(true);
+  });
+  it("finds the panel of a decision whichever pane the presenter was looking at, and starts every call on the first pane", async () => {
+    fakeServer();
+    await openBusinessDemo();
+    vi.useFakeTimers();
+    const scroll = vi.mocked(Element.prototype.scrollIntoView);
+    const scrolledTo = (id: string) => scroll.mock.contexts.some((element) => (element as Element).id === id);
+    const tab = (index: number) => document.querySelectorAll<HTMLButtonElement>(".console-tabs button")[index];
+
+    fireEvent.click(screen.getByRole("button", { name: /Run the story/ }));
+    await run(13000);
+    expect(document.querySelector(".cty-frame")).toHaveAttribute("data-gate", "waiting");
+
+    // The presenter has the incident record open when the city asks for the dispatch decision: the decision's panel is not on that pane.
+    fireEvent.click(tab(1));
+    expect(document.getElementById("response-proposal")).toBeNull();
+    scroll.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: /A person has to decide/ }));
+    await run(300);
+    expect(document.getElementById("response-proposal")).not.toBeNull();
+    expect(scrolledTo("response-proposal")).toBe(true);
+    expect(document.activeElement).toBe(document.getElementById("response-proposal"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Approve unit" }));
+    await run(4500);
+    fireEvent.click(screen.getByRole("button", { name: /A person has to review the record/ }));
+    await run(300);
+    expect(document.getElementById("record-pane")).not.toBeNull();
+
+    // The call is played again after the record pane was used: the new call starts on its first pane, where its decision is made.
+    fireEvent.click(screen.getByRole("button", { name: /Replay the story/ }));
+    await run(13000);
+    expect(document.getElementById("record-pane")).toBeNull();
+    expect(document.getElementById("response-proposal")).not.toBeNull();
+    expect(tab(0)).toHaveClass("active");
+    scroll.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: /A person has to decide/ }));
+    expect(scrolledTo("response-proposal")).toBe(true);
+    expect(document.activeElement).toBe(document.getElementById("response-proposal"));
+  });
+});
+
+describe("when the live call cannot be had", () => {
+  it("says the call could not start, does not keep retrying by itself, and offers to try again or to play the recording", async () => {
+    const server = fakeServer();
+    server.failing.create = true;
+    await openBusinessDemo();
+    vi.useFakeTimers();
+    fireEvent.click(screen.getByRole("button", { name: /Run the story/ }));
+    await run(12_000);
+    const banner = screen.getByRole("alert");
+    expect(banner).toHaveTextContent("The live call could not start");
+    // The notice sits above the city: it is scrolled into view, not left off the top of the screen.
+    expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts.some((element) => (element as Element).classList.contains("demo-failure"))).toBe(true);
+    expect(banner).toHaveTextContent("Saved-call storage is temporarily unavailable");
+    expect(banner).toHaveTextContent("The agents are standing by");
+    expect(screen.queryByText("Starting the call…")).not.toBeInTheDocument();
+    expect(server.attempts).toEqual(["fi-chest-pain"]);
+
+    // Try again is a new call, and when the server is back it goes through.
+    server.failing.create = false;
+    fireEvent.click(within(banner).getByRole("button", { name: "Try the call again" }));
+    await run(2000);
+    expect(server.created).toEqual(["fi-chest-pain"]);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(document.querySelector('[data-node="assist"]')).toHaveTextContent("Lines");
+  });
+
+  it("says the call was interrupted when it stops moving on, and keeps showing the last state it received", async () => {
+    const server = fakeServer();
+    await openBusinessDemo();
+    vi.useFakeTimers();
+    fireEvent.click(screen.getByRole("button", { name: /Run the story/ }));
+    await run(1500);
+    expect(document.querySelector('[data-node="assist"]')).toHaveTextContent("Lines");
+    server.failing.advance = true;
+    await run(5000);
+    const banner = screen.getByRole("alert");
+    expect(banner).toHaveTextContent("The live call was interrupted");
+    expect(banner).toHaveTextContent("The city shows the last state it received");
+    expect(document.querySelector('[data-node="assist"]')).toHaveTextContent("Lines");
+    // When the server comes back the call goes on and the banner goes away.
+    server.failing.advance = false;
+    await run(4000);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("plays the recording of the real API in place of the live call, marks it, and goes back to the live call when asked", async () => {
+    const server = fakeServer();
+    server.failing.create = true;
+    await openBusinessDemo();
+    fireEvent.click(screen.getByRole("button", { name: /Run the story/ }));
+    const banner = await screen.findByRole("alert");
+    fireEvent.click(within(banner).getByRole("button", { name: "Play the recorded run" }));
+    expect(screen.getByText("Playing a recording of the real API")).toBeInTheDocument();
+    expect(screen.getByText("Recorded run")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /Play the recorded call/ })).toBeInTheDocument();
+    // No live workspace is mounted behind it, so nothing keeps asking the server.
+    expect(document.querySelector(".demo-workspace .demo-placeholder")).not.toBeNull();
+
+    server.failing.create = false;
+    fireEvent.click(screen.getByRole("button", { name: "Back to the live call" }));
+    await vi.waitFor(() => expect(server.created).toEqual(["fi-chest-pain"]));
+    expect(screen.queryByText("Recorded run")).not.toBeInTheDocument();
+  });
+});
