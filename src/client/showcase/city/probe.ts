@@ -43,7 +43,7 @@ export type LiveProbeId = Exclude<ProbeId, "identity">;
 export interface Probe {
   id: LiveProbeId;
   role: string;
-  /** A unit that exists nowhere, so that the question can never approve one, whatever the server holds by the time it arrives. */
+  /** A unit that exists nowhere, so that this question can never approve anything, whatever the server holds by the time it arrives. */
   unitId?: string;
 }
 
@@ -73,9 +73,10 @@ export interface ProbeResult {
 const snapshotOf = (session: SimulationSession): Snapshot => ({ dispatchApproved: session.dispatchApproved, auditEvents: session.audit.length, status: session.status });
 
 /**
- * Sends the request exactly as the Approve button would, and reports what the server answered. "Nothing is proposed" is
- * only a question while that is true, and the page's last snapshot may be seconds old: the server's own session is read
- * first, and if a proposal is waiting there the question is not asked, because it would be a real approval.
+ * Sends the request to the approve route as the Approve button would, and reports what the server answered. "Nothing is
+ * proposed" is only a question while that is true, and the page's last snapshot may be seconds old: the server's own
+ * session is read first, and if a proposal is waiting there the question does not apply and is not asked. (Were it asked,
+ * the server would refuse for another reason, and the answer would be to a different question.)
  */
 export const runProbe = async (probe: Probe, sessionId: string, unitId: string): Promise<ProbeResult | "held-back"> => {
   const current = await api.session(sessionId);

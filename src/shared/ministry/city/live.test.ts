@@ -303,6 +303,28 @@ describe("a live call, which has no step index and holds the whole fleet from it
     expect(observeSession(danger).handover).toMatchObject({ kind: "escalated", event: { action: "Non-urgent automation escalated", level: "blocked" } });
   });
 
+  it("does not give an earlier turn's ruling as the reason a caller who asked for a person has the call", () => {
+    const hello = ingestLiveTurn(start(), turn("Hello, I have a question."));
+    const blocked = ingestLiveTurn(hello, turn("I need lost property information.", { atSeconds: 5 }));
+    // The policy blocked the non-urgent script for the line before, and the call went to manual mode.
+    expect(blocked.audit.some((event) => event.action === "Non-urgent entry blocked" && event.level === "blocked")).toBe(true);
+    expect(observeSession(blocked).handover).toMatchObject({ kind: "manual" });
+
+    const asked = ingestLiveTurn(blocked, turn("Please let me speak to a human operator.", { atSeconds: 9 }));
+    expect(asked.status).toBe("escalated");
+    const { handover } = observeSession(asked);
+    expect(handover).toMatchObject({ kind: "escalated", warning: "The caller requested a human. Automated handling is paused." });
+    // That ruling judged another line: it is not quoted, and the warning that the product wrote for this one is.
+    expect(handover?.event).toBeUndefined();
+  });
+
+  it("keeps quoting the ruling when it judged the very turn that stopped the call, and a scripted call's ruling, which names a rule rather than a line", () => {
+    const lost = ingestLiveTurn(start(), turn("Lost property information, please."));
+    const danger = ingestLiveTurn(lost, turn("My friend collapsed.", { atSeconds: 6 }));
+    expect(observeSession(danger).handover?.event).toMatchObject({ evidence: danger.transcript.at(-1)!.id });
+    expect(observeSession(play("en-hidden-emergency").at(-1)!).handover?.event).toMatchObject({ evidence: "POL-ESCALATE-002" });
+  });
+
   it("shows assistance paused in manual mode as paused, and a call that has ended as ended rather than as taken over", () => {
     const unsure = ingestLiveTurn(start(), turn("Hello?", { confidence: 0.4 }));
     expect(unsure.manualMode).toBe(true);

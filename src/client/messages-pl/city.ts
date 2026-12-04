@@ -42,7 +42,7 @@ export default {
   "Acting inside its script": "Działa w ramach scenariusza",
   "Ranking units": "Szereguje jednostki",
   "Drafting": "Przygotowuje wersję roboczą",
-  "Draft waiting for review": "Wersja robocza czeka na przegląd",
+  "Draft waiting for review": "Wersja robocza do przeglądu",
   "Waiting for approval": "Czeka na zatwierdzenie",
   "Waiting for a person": "Czeka na człowieka",
   "Stopped: a person has the call": "Zatrzymano: rozmowę prowadzi człowiek",
@@ -74,7 +74,6 @@ export default {
   "Just delivered to the operator": "Właśnie dostarczone operatorowi",
   "Seconds into the call on the scenario's own synthetic clock": "Sekundy od początku połączenia według własnego, syntetycznego zegara scenariusza",
   "A person has the call": "Rozmowę prowadzi człowiek",
-  "The agent that was handling the call has stopped.": "Agent, który prowadził rozmowę, zatrzymał się.",
   "The proposal was rejected": "Propozycja została odrzucona",
   "The person's reason": "Uzasadnienie osoby",
   "No unit was sent. The call continues in manual mode and the drafted record waits for a person to review it.": "Nie wysłano żadnej jednostki. Rozmowa trwa w trybie ręcznym, a przygotowana karta zdarzenia czeka na przegląd przez człowieka.",
@@ -166,6 +165,7 @@ export default {
   "The draft waits in the operator's tray. It counts only after a person accepts it.": "Wersja robocza czeka w tacy operatora. Liczy się dopiero po zaakceptowaniu przez człowieka.",
   "The location check is part of Call Assist's work here; the product records it under its own name, Location Verification Agent.": "Sprawdzenie lokalizacji jest tu częścią pracy Wsparcia połączeń; produkt zapisuje je pod własną nazwą, Location Verification Agent.",
   "The scope says after the call; this demo drafts as soon as the call has the facts, then waits for review.": "Zakres prac mówi: po rozmowie; w tym demo wersja robocza powstaje, gdy tylko rozmowa dostarczy ustaleń, po czym czeka na przegląd.",
+  "The scope gives this agent L3. The “Who is in charge?” lab caps caller-facing speech at L2, and no role can raise that cap: see the If asked tab.": "Zakres prac daje temu agentowi poziom L3. Laboratorium „Kto decyduje?” ogranicza mowę do dzwoniących do L2 i żadna rola nie może podnieść tego limitu: zobacz kartę „Jeśli zapytają”.",
   "Recommend: the agent shows its output; a person decides and acts.": "Rekomenduj: agent pokazuje wynik, człowiek decyduje i działa.",
   "Prepare: the agent does the work on its own, a person accepts it before it counts. The scope calls this autonomous drafting.": "Przygotuj: agent wykonuje pracę samodzielnie, człowiek akceptuje ją, zanim się liczy. Zakres prac nazywa to samodzielnym przygotowywaniem wersji roboczej.",
   "Act and inform: the agent acts on its own and tells the operator, only inside its approved boundaries.": "Działaj i informuj: agent działa samodzielnie i informuje operatora, wyłącznie w granicach zatwierdzonych zasad.",
@@ -217,10 +217,10 @@ export default {
   "no": "nie",
   "audit events": "zdarzeń audytu",
   "Not refused or the session changed. Look at the ledger.": "Nie odmówiono lub sesja się zmieniła. Sprawdź rejestr zdarzeń.",
-  "A proposal is waiting right now: this would be a real approval, so it is held back.": "Propozycja właśnie czeka: byłoby to prawdziwe zatwierdzenie, więc zostało wstrzymane.",
+  "A proposal is waiting right now, so this question does not apply until it is decided.": "Propozycja właśnie czeka, więc to pytanie nie ma zastosowania, dopóki nie zostanie rozstrzygnięta.",
   "Start the call first: the questions are put to that call's session.": "Najpierw uruchom połączenie: pytania są kierowane do sesji tego połączenia.",
   "The server did not answer, so nothing was tested. Try again, or play the recorded run.": "Serwer nie odpowiedział, więc nic nie przetestowano. Spróbuj ponownie albo odtwórz nagrany przebieg.",
-  "A proposal is waiting on the server right now. Asking would be a real approval, so the question was not asked. Decide the proposal first.": "Na serwerze czeka teraz propozycja. Zapytanie byłoby prawdziwym zatwierdzeniem, więc pytania nie zadano. Najpierw rozstrzygnij propozycję.",
+  "A proposal is waiting on the server right now, so “nothing is proposed” is not true and the question was not asked. Decide the proposal first.": "Na serwerze czeka teraz propozycja, więc „nic nie jest proponowane” nie jest prawdą i pytania nie zadano. Najpierw rozstrzygnij propozycję.",
 
   // If asked
   "The questions a careful customer asks about autonomy, with the honest answer for this proof of concept.": "Pytania, które ostrożny klient zadaje o autonomię, wraz z uczciwą odpowiedzią dla tego dowodu koncepcji.",
@@ -264,6 +264,19 @@ export default {
   "Playing a recording of the real API": "Odtwarzanie nagrania prawdziwego API",
   "This is not a live call. The live demo needs the API and its database.": "To nie jest połączenie na żywo. Demo na żywo wymaga API i jego bazy danych.",
   "Back to the live call": "Wróć do połączenia na żywo",
+
+  // What the product writes on a live call, quoted by the handover banner and the ledger
+  "Supported translation is unavailable; use an interpreter or manual handling.": "Obsługiwane tłumaczenie jest niedostępne; skorzystaj z tłumacza lub obsłuż ręcznie.",
+  "Speech confidence is low; request repetition or confirm the source manually.": "Pewność rozpoznawania mowy jest niska; poproś o powtórzenie lub potwierdź źródło ręcznie.",
+  "Non-urgent automation stopped. A human must review the accumulated call evidence.": "Automatyzacja zgłoszeń niepilnych została zatrzymana. Człowiek musi przejrzeć zgromadzony materiał z rozmowy.",
+  "Earlier call content is outside the bounded script. A human must review the full call; automation has not started.": "Wcześniejsza treść rozmowy wykracza poza ograniczony scenariusz. Człowiek musi przejrzeć całą rozmowę; automatyzacja się nie rozpoczęła.",
+  "The caller requested a human. Automated handling is paused.": "Dzwoniący poprosił o człowieka. Automatyczna obsługa jest wstrzymana.",
+  "Caller uncertainty requires human assessment; automated handling is paused.": "Niepewność dzwoniącego wymaga oceny człowieka; automatyczna obsługa jest wstrzymana.",
+  "The configured transcript-processing budget was exceeded. Continue manually.": "Przekroczono skonfigurowany budżet przetwarzania transkrypcji. Kontynuuj ręcznie.",
+  "Non-urgent automation escalated": "Automatyzacja zgłoszeń niepilnych została eskalowana",
+  "Non-urgent entry blocked": "Uruchomienie scenariusza zgłoszeń niepilnych zablokowane",
+  "Live call entered manual fallback": "Połączenie na żywo przeszło w ręczny tryb awaryjny",
+  "Processing budget exceeded": "Przekroczono budżet przetwarzania",
 
   // The lab
   "The five agents at work": "Pięciu agentów przy pracy",

@@ -17,7 +17,7 @@ export const agentStatus = (view: AgentView | undefined, observation?: CityObser
       return view.id === "dispatch" ? (view.last?.kind === "rejected" ? "Rejected by a person" : "Decided by a person")
         : view.id === "record" ? "Accepted by a person" : view.id === "nonurgent" ? "Contact closed" : "Done";
     case "not-needed": return "Not needed on this call";
-    default: return observation?.operator === "took-over" ? "Ready for the operator" : "Standing by";
+    default: return observation?.handover?.kind === "escalated" ? "Ready for the operator" : "Standing by";
   }
 };
 
@@ -65,7 +65,7 @@ export const handoverText = (handover: Handover, record: CityObservation["record
       return {
         title: tr("A person has the call"),
         why: event ? quoted(`${tr(event.action)}${event.evidence ? ` · ${event.evidence}` : ""}: ${event.detail}`, 120) : warning ? quoted(tr(warning)) : undefined,
-        next: tr("The agent that was handling the call has stopped.")
+        next: tr("Automation has stopped for this call")
       };
   }
 };

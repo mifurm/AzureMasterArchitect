@@ -1014,8 +1014,13 @@ function BusinessDemo({ scenarios, onSessionChange, apiProblem, onRetry }: {
   const [playback, setPlayback] = useState(false);
   const [retrying, setRetrying] = useState(false);
   const [stillDown, setStillDown] = useState(false);
+  /** Counts the presses of the offline button, so that pressing it again takes the recording back to its start. */
+  const [recordedRun, setRecordedRun] = useState(0);
   const latestRun = useRef(0);
   latestRun.current = run;
+  // `begin` is also called from an answer that arrives later: it must start the story that is chosen then, not the one chosen when it was asked.
+  const storyRef = useRef(story);
+  storyRef.current = story;
   // A workspace that was unmounted when the recording started may still be answered: its call is not the one on the stage.
   const playing = useRef(false);
   playing.current = playback;
@@ -1030,7 +1035,7 @@ function BusinessDemo({ scenarios, onSessionChange, apiProblem, onRetry }: {
   useEffect(() => {
     loadRecording().catch(() => undefined);
   }, []);
-  const begin = (next: StoryId = story) => {
+  const begin = (next: StoryId = storyRef.current) => {
     setStory(next);
     setSession(undefined);
     setFailure(undefined);
@@ -1112,7 +1117,8 @@ function BusinessDemo({ scenarios, onSessionChange, apiProblem, onRetry }: {
           <p>{t("Watch one synthetic 112 call move through a safe, auditable AI-assisted workflow.")}</p>
           <StoryPicker value={story} disabled={callOpen} onPick={(next) => (run && !playback ? begin(next) : setStory(next))} />
         </div>
-        <button className="demo-launch" disabled={callOpen || retrying} onClick={() => (offline ? setPlayback(true) : begin())} type="button">
+        <button className="demo-launch" disabled={callOpen || retrying} type="button"
+          onClick={() => { if (offline) { setPlayback(true); setRecordedRun((value) => value + 1); } else begin(); }}>
           <span>▶</span>
           {offline ? tr("Play the recorded run") : run ? t("Replay the story") : t("Run the story")}
         </button>
@@ -1132,7 +1138,7 @@ function BusinessDemo({ scenarios, onSessionChange, apiProblem, onRetry }: {
           </ul>
           <p>{t("The 18-operator illustration assumes 2.7 million annual calls, 320 seconds per call, 15% lower handling time and 2,000 productive hours per FTE. It is not observed staffing capacity, measured savings or a hiring commitment.")}</p>
           <p>{t("All value targets remain unvalidated. Measure comparable time, safe-completion denominators, quality, exclusions and operator correction burden before claiming improvement.")}</p>
-          <p>{t("Available reproducible safety scenarios: {count}", { count: new Intl.NumberFormat(locale).format(scenarios.length) })}</p>
+          {!offline && <p>{t("Available reproducible safety scenarios: {count}", { count: new Intl.NumberFormat(locale).format(scenarios.length) })}</p>}
         </div>
       </details>
       <section className="demo-city" ref={cityRef} aria-label={tr("Northstar City")}>
@@ -1164,7 +1170,7 @@ function BusinessDemo({ scenarios, onSessionChange, apiProblem, onRetry }: {
                 <button className="secondary-button" type="button" disabled={retrying} onClick={() => (offline ? retry() : begin())}>{tr("Back to the live call")}</button>
               </div>
             </div>
-            <RecordedCity key={story} story={story} />
+            <RecordedCity key={`${story}:${recordedRun}`} story={story} />
           </>
         ) : (
           <CityPanel session={session} onDecide={decide} onStart={run || callOpen || offline ? undefined : () => begin()} starting={starting} />

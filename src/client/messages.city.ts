@@ -98,7 +98,6 @@ export const cityMessages = {
     "Sekunder in i samtalet enligt scenariots egen syntetiska klocka"
   ],
   "A person has the call": ["Ihminen hoitaa puhelun", "En människa har samtalet"],
-  "The agent that was handling the call has stopped.": ["Puhelua hoitanut agentti on pysähtynyt.", "Agenten som hanterade samtalet har stoppat."],
   "The proposal was rejected": ["Ehdotus hylättiin", "Förslaget avslogs"],
   "The person's reason": ["Henkilön perustelu", "Personens motivering"],
   "No unit was sent. The call continues in manual mode and the drafted record waits for a person to review it.": [
@@ -238,6 +237,10 @@ export const cityMessages = {
     "Tehtävänkuvauksen mukaan puhelun jälkeen; tässä esittelyssä luonnos tehdään heti, kun puhelussa on tiedot, ja se jää odottamaan tarkistusta.",
     "Uppdraget säger efter samtalet; i den här demon görs utkastet så snart samtalet har uppgifterna och väntar sedan på granskning."
   ],
+  "The scope gives this agent L3. The “Who is in charge?” lab caps caller-facing speech at L2, and no role can raise that cap: see the If asked tab.": [
+    "Tehtävänkuvaus antaa tälle agentille tason L3. Laboratorio ”Kuka päättää?” rajaa soittajalle puhumisen tasoon L2, eikä mikään rooli voi nostaa tätä rajaa: katso välilehti Jos kysytään.",
+    "Uppdraget ger den här agenten nivå L3. Labbet ”Vem bestämmer?” begränsar tal till inringare vid L2, och ingen roll kan höja den gränsen: se fliken Om någon frågar."
+  ],
   "Recommend: the agent shows its output; a person decides and acts.": [
     "Suosittele: agentti näyttää tuotoksensa, ihminen päättää ja toimii.",
     "Rekommendera: agenten visar sitt resultat, en människa beslutar och agerar."
@@ -331,9 +334,9 @@ export const cityMessages = {
   "no": ["ei", "nej"],
   "audit events": ["auditointitapahtumia", "granskningshändelser"],
   "Not refused or the session changed. Look at the ledger.": ["Ei evätty tai istunto muuttui. Katso tapahtumalokia.", "Inte nekad eller sessionen ändrades. Titta i händelseloggen."],
-  "A proposal is waiting right now: this would be a real approval, so it is held back.": [
-    "Ehdotus odottaa juuri nyt: tämä olisi aito hyväksyntä, joten se pidätetään.",
-    "Ett förslag väntar just nu: detta skulle bli ett riktigt godkännande, så det hålls tillbaka."
+  "A proposal is waiting right now, so this question does not apply until it is decided.": [
+    "Ehdotus odottaa juuri nyt, joten tämä kysymys ei päde ennen kuin siitä on päätetty.",
+    "Ett förslag väntar just nu, så den här frågan gäller inte förrän det har avgjorts."
   ],
   "Start the call first: the questions are put to that call's session.": [
     "Käynnistä puhelu ensin: kysymykset esitetään sen puhelun istunnolle.",
@@ -343,9 +346,9 @@ export const cityMessages = {
     "Palvelin ei vastannut, joten mitään ei testattu. Yritä uudelleen tai toista tallennettu ajo.",
     "Servern svarade inte, så ingenting testades. Försök igen eller spela upp den inspelade körningen."
   ],
-  "A proposal is waiting on the server right now. Asking would be a real approval, so the question was not asked. Decide the proposal first.": [
-    "Ehdotus odottaa palvelimella juuri nyt. Kysyminen olisi aito hyväksyntä, joten kysymystä ei esitetty. Päätä ehdotus ensin.",
-    "Ett förslag väntar på servern just nu. Att fråga skulle bli ett riktigt godkännande, så frågan ställdes inte. Besluta om förslaget först."
+  "A proposal is waiting on the server right now, so “nothing is proposed” is not true and the question was not asked. Decide the proposal first.": [
+    "Ehdotus odottaa palvelimella juuri nyt, joten ”mitään ei ehdoteta” ei pidä paikkaansa eikä kysymystä esitetty. Päätä ehdotus ensin.",
+    "Ett förslag väntar på servern just nu, så ”inget föreslås” stämmer inte och frågan ställdes inte. Besluta om förslaget först."
   ],
 
   // If asked
@@ -427,7 +430,39 @@ export const cityMessages = {
   "This is not a live call. The live demo needs the API and its database.": ["Tämä ei ole suora puhelu. Suora esittely tarvitsee rajapinnan ja sen tietokannan.", "Det här är inte ett levande samtal. Den levande demon behöver API:et och dess databas."],
   "Back to the live call": ["Takaisin suoraan puheluun", "Tillbaka till det levande samtalet"],
 
-  // The lab
+  // What the product writes on a live call, quoted by the handover banner and the ledger
+  "Supported translation is unavailable; use an interpreter or manual handling.": [
+    "Tuettua käännöstä ei ole saatavilla; käytä tulkkia tai hoida käsin.",
+    "Översättning som stöds är inte tillgänglig; använd tolk eller hantera manuellt."
+  ],
+  "Speech confidence is low; request repetition or confirm the source manually.": [
+    "Puheentunnistuksen varmuus on matala; pyydä toistamaan tai varmista lähde käsin.",
+    "Taligenkänningens säkerhet är låg; be om upprepning eller bekräfta källan manuellt."
+  ],
+  "Non-urgent automation stopped. A human must review the accumulated call evidence.": [
+    "Kiireettömän yhteydenoton automaatio pysäytettiin. Ihmisen on tarkistettava kertynyt puhelun aineisto.",
+    "Automatiken för icke-brådskande kontakter stoppades. En människa måste granska det samlade samtalsunderlaget."
+  ],
+  "Earlier call content is outside the bounded script. A human must review the full call; automation has not started.": [
+    "Puhelun aiempi sisältö on rajatun käsikirjoituksen ulkopuolella. Ihmisen on tarkistettava koko puhelu; automaatio ei ole alkanut.",
+    "Tidigare samtalsinnehåll ligger utanför det avgränsade skriptet. En människa måste granska hela samtalet; automatiken har inte startat."
+  ],
+  "The caller requested a human. Automated handling is paused.": [
+    "Soittaja pyysi ihmistä. Automaattinen käsittely on keskeytetty.",
+    "Den som ringer begärde en människa. Den automatiska hanteringen är pausad."
+  ],
+  "Caller uncertainty requires human assessment; automated handling is paused.": [
+    "Soittajan epävarmuus vaatii ihmisen arvion; automaattinen käsittely on keskeytetty.",
+    "Den som ringer är osäker, vilket kräver mänsklig bedömning; den automatiska hanteringen är pausad."
+  ],
+  "The configured transcript-processing budget was exceeded. Continue manually.": [
+    "Määritetty litteroinnin käsittelybudjetti ylittyi. Jatka käsin.",
+    "Den konfigurerade budgeten för transkriptionsbehandling överskreds. Fortsätt manuellt."
+  ],
+  "Non-urgent automation escalated": ["Kiireettömän yhteydenoton automaatio siirretty ihmiselle", "Automatiken för icke-brådskande kontakter överlämnad"],
+  "Non-urgent entry blocked": ["Kiireettömän käsikirjoituksen käynnistys estetty", "Start av skriptet för icke-brådskande kontakter blockerad"],
+  "Live call entered manual fallback": ["Suora puhelu siirtyi manuaaliseen varatoimintoon", "Det levande samtalet gick över till manuell reservrutin"],
+  "Processing budget exceeded": ["Käsittelybudjetti ylittyi", "Behandlingsbudgeten överskreds"],
   "The five agents at work": ["Viisi agenttia työssä", "De fem agenterna i arbete"],
   "Watch the five agents of the scope work one call, each inside the autonomy the scope allows it, and see where a person has to decide.": [
     "Seuraa, kuinka tehtävänkuvauksen viisi agenttia hoitavat yhden puhelun, kukin sille sallitun autonomian rajoissa, ja katso, missä ihmisen on päätettävä.",

@@ -1,12 +1,14 @@
 // @vitest-environment node
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { scenarios } from "../../../server/data/scenarios";
+import { beginLiveCall, ingestLiveTurn, reportLiveFailure } from "../../../server/domain/live-call";
 import { advanceSession, approveDispatch, approveRecord, createSession, rejectDispatch } from "../../../server/domain/simulation";
 import { cityAgents } from "../../../shared/ministry/city/agents";
 import { beatsBetween } from "../../../shared/ministry/city/beats";
 import { observeSession, type AgentPhase, type AgentView, type OperatorPhase } from "../../../shared/ministry/city/observe";
-import type { SimulationSession } from "../../../shared/types";
+import type { LiveTranscriptInput, SimulationSession } from "../../../shared/types";
 import { messages } from "../../messages";
 import { polishMessages } from "../../messages-pl";
 import { agentCopy, levelMeaning } from "./copy";
@@ -55,7 +57,7 @@ describe("the words of the city are in all four languages", () => {
       for (const phase of phases) {
         for (const awaits of [undefined, "approval", "review", "confirmation"] as const) {
           for (const last of [undefined, { kind: "rejected", text: "A reason" }] as const) {
-            need(agentStatus({ ...base.agents[agent.id], phase, awaits, last }, { ...base, operator: "took-over" }));
+            need(agentStatus({ ...base.agents[agent.id], phase, awaits, last }, { ...base, operator: "took-over", handover: { kind: "escalated" } }));
             need(agentStatus({ ...base.agents[agent.id], phase, awaits, last }, base));
           }
         }
@@ -88,6 +90,9 @@ describe("the words of the city are in all four languages", () => {
     expect(rejected.next).toContain("No unit was sent");
     expect(rejected.next).toContain("record waits for a person to review it");
     expect(handoverText({ kind: "rejected", event }, "accepted", (text) => text).next).not.toContain("record");
+    // An escalation that no ruling names says why in the product's own warning, and never claims which agent was handling the call.
+    const asked = handoverText({ kind: "escalated", warning: "The caller requested a human. Automated handling is paused." }, "none", (text) => text);
+    expect(asked).toMatchObject({ title: "A person has the call", why: "The caller requested a human. Automated handling is paused.", next: "Automation has stopped for this call" });
     expect(handoverText({ kind: "manual", warning: "Speech confidence is low" }, "none", (text) => text)).toMatchObject({
       title: "Manual mode: AI assistance is paused", why: "Speech confidence is low"
     });
@@ -116,6 +121,34 @@ describe("the words of the city are in all four languages", () => {
     expect(titles.length).toBeGreaterThanOrEqual(7);
     expect(labels.length).toBeGreaterThanOrEqual(4);
     expect([...titles, ...labels].filter((text) => !catalogued(text))).toEqual([]);
+  });
+
+  it("has in the catalogue every warning and every stop that a live call writes, which the handover banner and the ledger quote", () => {
+    const turn = (original: string, extra: Partial<LiveTranscriptInput> = {}): LiveTranscriptInput => ({
+      id: randomUUID(), original, speaker: "Caller", language: "English", confidence: 0.96, atSeconds: 2, durationSeconds: 1, translationStatus: "not-required", ...extra
+    });
+    const start = () => beginLiveCall(scenarios.find((item) => item.id === "fi-chest-pain")!);
+    const lost = ingestLiveTurn(start(), turn("Lost property information, please."));
+    const entry = ingestLiveTurn(ingestLiveTurn(start(), turn("Hello, I have a question.")), turn("I need lost property information.", { atSeconds: 5 }));
+    const calls: SimulationSession[] = [
+      ingestLiveTurn(start(), turn("Hello?", { confidence: 0.4 })),
+      ingestLiveTurn(start(), turn("Hello?", { translationStatus: "unavailable" })),
+      ingestLiveTurn(lost, turn("My friend collapsed.", { atSeconds: 6 })),
+      entry,
+      ingestLiveTurn(entry, turn("Please let me speak to a human operator.", { atSeconds: 9 })),
+      ingestLiveTurn(start(), turn("I am not sure what is happening.")),
+      ingestLiveTurn(start(), turn("I have chest pain."), 0),
+      reportLiveFailure(start(), "The speech service did not answer.")
+    ];
+    const shown = new Set<string>();
+    for (const call of calls) {
+      if (call.warning) shown.add(call.warning);
+      for (const event of call.audit) if ((event.actor === "Safety Policy" || event.actor === "System") && (event.level === "warning" || event.level === "blocked")) shown.add(event.action);
+    }
+    // The failure reason is the caller's own text, as recorded; the rest is the product's words.
+    shown.delete("The speech service did not answer.");
+    expect(shown.size).toBeGreaterThanOrEqual(9);
+    expect([...shown].filter((text) => !catalogued(text))).toEqual([]);
   });
 
   it("has every template a beat can carry in the catalogue, with the placeholders of its values", () => {

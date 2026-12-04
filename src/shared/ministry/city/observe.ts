@@ -114,14 +114,19 @@ export const observeSession = (session: SimulationSession): CityObservation => {
   };
   const lastEvent = (matches: (event: AuditEvent) => boolean): AuditEvent | undefined => [...session.audit].reverse().find(matches);
   const rejection = session.dispatchRejected ? lastEvent((event) => event.evidence === "human-rejection-event") : undefined;
+  // A live call's rulings name the line they judged. One that judged an earlier turn is not why the call is with a person now
+  // (a caller asking for a person after an entry was blocked), so it is not quoted: the product's own warning says why.
+  const lastLineId = session.transcript.at(-1)?.id;
+  const ofThisStop = (event: AuditEvent | undefined): AuditEvent | undefined =>
+    session.workflowMode !== "live" || event?.evidence === lastLineId ? event : undefined;
 
   // Three different stories end with a person holding the call, and the city tells them apart. Rejecting a proposal puts the
   // product into manual mode too, but nothing stopped: the person said no.
   const handover: Handover | undefined = closed ? undefined
     : escalated ? {
       kind: "escalated",
-      event: lastEvent((event) => event.actor === "Safety Policy" && event.level === "blocked")
-        ?? lastEvent((event) => event.actor === "Non-Urgent Contact Agent" && (event.level === "warning" || event.level === "blocked")),
+      event: ofThisStop(lastEvent((event) => event.actor === "Safety Policy" && event.level === "blocked"))
+        ?? ofThisStop(lastEvent((event) => event.actor === "Non-Urgent Contact Agent" && (event.level === "warning" || event.level === "blocked"))),
       warning: session.warning
     }
       : manual && session.dispatchRejected ? { kind: "rejected", event: rejection, warning: session.warning }

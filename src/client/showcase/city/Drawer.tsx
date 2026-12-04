@@ -302,13 +302,13 @@ function Gate({ session, observation, recorded, recording: played }: { session?:
       {!recorded && (
         <ul className="cty-probes">
           {probes.map((probe) => {
-            const unsafe = probe.id === "no-proposal" && waiting;
+            const notApplicable = probe.id === "no-proposal" && waiting;
             const text = probeText[probe.id];
             return (
               <li key={probe.id}>
                 <div><b>{tr(text.title)}</b><small>{tr(text.ask)}</small><small className="cty-muted">{tr(text.shows)}</small></div>
-                <button type="button" className="secondary-button" disabled={!session || busy !== undefined || unsafe}
-                  title={unsafe ? tr("A proposal is waiting right now: this would be a real approval, so it is held back.") : undefined}
+                <button type="button" className="secondary-button" disabled={!session || busy !== undefined || notApplicable}
+                  title={notApplicable ? tr("A proposal is waiting right now, so this question does not apply until it is decided.") : undefined}
                   onClick={() => void run(probe)}>
                   {busy === probe.id ? tr("Asking…") : tr("Ask the server")}
                 </button>
@@ -319,7 +319,7 @@ function Gate({ session, observation, recorded, recording: played }: { session?:
       )}
       {!recorded && !session && <Callout tone="info">{tr("Start the call first: the questions are put to that call's session.")}</Callout>}
       {unanswered && <p className="cty-stop" role="alert">{tr("The server did not answer, so nothing was tested. Try again, or play the recorded run.")}</p>}
-      {heldBack && <p className="cty-muted" role="status">{tr("A proposal is waiting on the server right now. Asking would be a real approval, so the question was not asked. Decide the proposal first.")}</p>}
+      {heldBack && <p className="cty-muted" role="status">{tr("A proposal is waiting on the server right now, so “nothing is proposed” is not true and the question was not asked. Decide the proposal first.")}</p>}
       {!recorded && recordingFailed && !recording && <p className="cty-muted">{tr("The recorded answer to the sign-in question could not be loaded.")}</p>}
       <ol className="cty-results" aria-live="polite">
         {results.map((result) => (

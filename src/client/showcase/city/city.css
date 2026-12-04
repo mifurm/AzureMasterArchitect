@@ -307,7 +307,7 @@
 .cty-slot[data-side="left"] .cty-bubbles { bottom: auto; top: 0; right: calc(100% + 10px); justify-items: end; max-width: max(calc(var(--u) * 9), min(calc(var(--u) * 16), calc(var(--slot-x, 0.5) * 100cqw - var(--u) * 9.5 - 16px))); }
 .cty-slot[data-side="right"] .cty-bubbles { bottom: auto; top: 0; left: calc(100% + 10px); justify-items: start; }
 .cty-slot[data-side="below"] .cty-bubbles { bottom: auto; top: calc(100% + var(--u) * 9); }
-.cty-slot[data-side="above-right"] .cty-bubbles { left: 0; justify-items: start; max-width: calc(var(--u) * 22); }
+.cty-slot[data-side="above-right"] .cty-bubbles { left: calc(var(--u) * 2.4); justify-items: start; max-width: calc(var(--u) * 22); }
 /* The non-urgent agent's script lines are the longest on the stage: they open to its right, clear of the operator's inbox in the corner, and stop short of the depot. */
 .cty-slot[data-slot="nonurgent"] .cty-bubbles { max-width: calc(var(--u) * 20); }
 

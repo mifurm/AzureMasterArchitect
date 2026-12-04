@@ -16,6 +16,8 @@ const fakeServer = () => {
   const attempts: string[] = [];
   const failing = { create: false, advance: false, load: false };
   let hold: { release(): void } | undefined;
+  /** The answer to the demo's own data can be held back, to stand for a slow network. */
+  let loadHold: { promise: Promise<void>; release(): void } | undefined;
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
   const listing = scenarios.map(({ steps, ...scenario }) => ({ ...scenario, stepCount: steps.length }));
 
@@ -25,6 +27,7 @@ const fakeServer = () => {
     if (method === "GET" && url === "/api/scenarios") {
       // What a browser throws when nothing answers at all.
       if (failing.load) throw new TypeError("Failed to fetch");
+      if (loadHold) await loadHold.promise;
       return json(listing);
     }
     if (method === "GET" && /^\/api\/(evaluation|reporting)/.test(url)) return json({});
@@ -64,7 +67,15 @@ const fakeServer = () => {
     if (one && method === "GET" && !one[2]) return json(sessions.get(one[1]));
     return json({}, 404);
   });
-  return { spy, created, attempts, failing, release: () => hold?.release() };
+  return {
+    spy, created, attempts, failing, release: () => hold?.release(),
+    holdLoad: () => {
+      let release!: () => void;
+      const promise = new Promise<void>((resolve) => { release = resolve; });
+      loadHold = { promise, release };
+    },
+    releaseLoad: () => loadHold?.release()
+  };
 };
 
 const openBusinessDemo = async () => {
@@ -329,14 +340,23 @@ describe("when the live call cannot be had", () => {
     // A live call cannot be had without the API: the way on is the recording, and nothing pretends otherwise.
     expect(screen.queryByRole("button", { name: /Run the story/ })).not.toBeInTheDocument();
     expect(server.attempts).toEqual([]);
+    // Nothing is known about the scenarios while the API is out of reach: the demo does not claim there are none.
+    expect(screen.queryByText(/Available reproducible safety scenarios/)).not.toBeInTheDocument();
 
     // Trying again while it is still down says so, instead of looking as though nothing was pressed.
     fireEvent.click(within(banner).getByRole("button", { name: "Try again" }));
     expect(await within(banner).findByText("The API still does not answer.")).toBeInTheDocument();
 
-    fireEvent.click(within(banner).getByRole("button", { name: "Play the recorded run" }));
+    // The big button is the way to the recording too, and pressing it again takes the recording back to its start instead of doing nothing.
+    const hero = document.querySelector<HTMLButtonElement>(".demo-launch")!;
+    expect(hero).toHaveTextContent("Play the recorded run");
+    fireEvent.click(hero);
     expect(screen.getByText("Playing a recording of the real API")).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: /Play the recorded call/ }));
+    expect(document.querySelector('[data-node="assist"]')).toHaveTextContent("Lines");
+    fireEvent.click(hero);
     expect(await screen.findByRole("button", { name: /Play the recorded call/ })).toBeInTheDocument();
+    expect(document.querySelector('[data-node="assist"]')).toHaveTextContent("Standing by");
 
     // While it is still down, going back to the live call says so; when it is back, the call begins.
     fireEvent.click(screen.getByRole("button", { name: "Back to the live call" }));
@@ -347,6 +367,21 @@ describe("when the live call cannot be had", () => {
     await vi.waitFor(() => expect(server.created).toEqual(["fi-chest-pain"]));
     expect(screen.queryByText("Recorded run")).not.toBeInTheDocument();
     expect(screen.queryByText("The demo cannot reach its API")).not.toBeInTheDocument();
+  });
+
+  it("starts the story that is chosen when the API comes back, not the one that was chosen when it was asked for", async () => {
+    const server = fakeServer();
+    server.failing.load = true;
+    await openBusinessDemo();
+    const banner = await screen.findByRole("alert");
+    // The API is back, but slow to answer: the presenter picks another call while "Try again" waits.
+    server.failing.load = false;
+    server.holdLoad();
+    fireEvent.click(within(banner).getByRole("button", { name: "Try again" }));
+    fireEvent.click(screen.getByRole("button", { name: "Hidden emergency" }));
+    server.releaseLoad();
+    await vi.waitFor(() => expect(server.created).toEqual(["en-hidden-emergency"]));
+    expect(screen.getByRole("button", { name: "Hidden emergency" })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("does not say 'Starting the call…' for ever when the server never answers, and takes the call when the answer finally comes", async () => {

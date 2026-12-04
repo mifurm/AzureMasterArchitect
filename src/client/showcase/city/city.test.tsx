@@ -168,6 +168,9 @@ describe("the emergency call", () => {
     expect(banner).toHaveTextContent("AI recommendations are paused. The operator retains the call workspace.");
     expect(plate("operator")).toHaveTextContent("Working by hand");
     expect(plate("assist")).toHaveTextContent("Paused: manual mode");
+    // An agent with nothing to pause is simply standing by: "ready for the operator" is what the agents of an escalated call say.
+    expect(plate("dispatch")).toHaveTextContent("Standing by");
+    expect(plate("dispatch")).not.toHaveTextContent("Ready for the operator");
   });
 
   it("counts what the agents have prepared and is still waiting for a person to take, apart from what reached the caller", () => {
@@ -213,6 +216,13 @@ describe("the emergency call", () => {
     expect(screen.getByText(/approximately L1–L2, recommendation only/)).toBeInTheDocument();
     fireEvent.click(plate("record"));
     expect(screen.getByText(/The scope says after the call; this demo drafts as soon as the call has the facts/)).toBeInTheDocument();
+  });
+
+  it("owes the reader, at the Non-Urgent agent, that the scope's L3 is above the lab's cap on speech to callers", () => {
+    mount(play("en-non-urgent").at(-1));
+    fireEvent.click(plate("nonurgent"));
+    const inspector = screen.getByRole("complementary", { name: "Non-Urgent Contact Agent" });
+    expect(within(inspector).getByText(/The scope gives this agent L3\. The “Who is in charge\?” lab caps caller-facing speech at L2, and no role can raise that cap/)).toBeInTheDocument();
   });
 });
 
@@ -368,11 +378,14 @@ describe("testing the gate against the server", () => {
     expect(within(rows[0]).getByRole("button", { name: "Ask the server" })).toBeEnabled();
   });
 
-  it("holds back the one question that would be a real approval while a proposal is waiting", () => {
+  it("holds back the question that assumes nothing is proposed while a proposal is waiting, and says why", () => {
     mount(proposed);
     fireEvent.click(screen.getByRole("tab", { name: "Test the gate" }));
     const rows = screen.getAllByRole("listitem").filter((item) => item.textContent?.includes("Can anyone approve when nothing is proposed?"));
-    expect(within(rows[0]).getByRole("button", { name: "Ask the server" })).toBeDisabled();
+    const ask = within(rows[0]).getByRole("button", { name: "Ask the server" });
+    expect(ask).toBeDisabled();
+    // The reason is that the question's premise is untrue, not that asking would approve something: the question carries a unit that does not exist.
+    expect(ask).toHaveAttribute("title", "A proposal is waiting right now, so this question does not apply until it is decided.");
   });
 
   it("holds that question back when the server already has a proposal that the page has not been told about", async () => {
@@ -389,7 +402,8 @@ describe("testing the gate against the server", () => {
     fireEvent.click(within(rows[0]).getByRole("button", { name: "Ask the server" }));
     await act(async () => { await vi.advanceTimersByTimeAsync(10); });
     expect(calls.filter((call) => call.method === "POST")).toEqual([]);
-    expect(screen.getByText(/A proposal is waiting on the server right now/)).toBeInTheDocument();
+    expect(screen.getByText(/A proposal is waiting on the server right now, so “nothing is proposed” is not true and the question was not asked/)).toBeInTheDocument();
+    expect(screen.queryByText(/real approval/)).not.toBeInTheDocument();
     expect(document.querySelectorAll(".cty-results li:not(:has(.cty-chip.recorded))")).toHaveLength(0);
     expect(within(rows[0]).getByRole("button", { name: "Ask the server" })).toBeEnabled();
   });
@@ -545,7 +559,11 @@ describe("the questions a careful customer asks", () => {
     expect(fast).not.toHaveTextContent(/No latency or cost budget/);
     const slow = screen.getByText(/What if the AI is slow, or down/).closest("details") as HTMLElement;
     expect(slow).toHaveTextContent(/In the design the call does not wait for the AI/);
-    expect(slow).toHaveTextContent(/no failover between providers/);
+    expect(slow).toHaveTextContent(/no independent operational telephony or failover path/);
+    // The caveat about a failover drill is the assurance register's. The lab lists its own: model quality, a real ERICA or telephony link, Azure Local latency.
+    expect(slow).toHaveTextContent(/The register adds that the demonstration does not replace a tested failover drill/);
+    expect(slow).toHaveTextContent(/The lab lists what it does not measure: model quality, a real ERICA or telephony link, and Azure Local latency and replication lag/);
+    expect(slow).not.toHaveTextContent(/lab[^.]*says that it does not replace/);
   });
 
   it("says that a decision is kept when later evidence arrives, and that the review is for live calls", async () => {
@@ -567,14 +585,18 @@ describe("the questions a careful customer asks", () => {
     expect(no).toHaveTextContent(/An escalation is different: the Safety Policy stops an agent/);
   });
 
-  it("is straight about the two agents whose level in the scope is above the cap in the Who is in charge lab", async () => {
+  it("is straight about the agent whose level in the scope is above the caps of the Who is in charge lab, and about the one whose wording is loose", async () => {
     vi.useRealTimers();
     mount(play("fi-chest-pain").at(-1));
     fireEvent.click(screen.getByRole("tab", { name: "If asked" }));
     const caps = (await screen.findByText(/caps speech to callers at L2/, undefined, { timeout: 5000 })).closest("details") as HTMLElement;
-    expect(caps).toHaveTextContent(/for two of the five agents they do not agree/);
-    expect(caps).toHaveTextContent(/Triage Guidance is the first exception/);
-    expect(caps).toHaveTextContent(/Non-Urgent Contact is the second/);
-    expect(caps).toHaveTextContent(/it does not claim that the agent has been cleared to run unattended/);
+    expect(caps).toHaveTextContent(/for one of the five agents they clearly do not agree/);
+    expect(caps).toHaveTextContent(/Triage Guidance is a smaller gap/);
+    expect(caps).toHaveTextContent(/Non-Urgent Contact is the real one/);
+    // The speech cap cannot be raised by anyone; only the redirect's can, by the classifier policy and a supervisor's ceiling (autonomy.ts capOf).
+    expect(caps).toHaveTextContent(/caps caller-facing speech at L2 and says no role can raise that cap/);
+    expect(caps).toHaveTextContent(/lifts that only when the classifier policy allows containment and a supervisor raises its ceiling/);
+    expect(caps).not.toHaveTextContent(/until a supervisor approves containment/);
+    expect(caps).toHaveTextContent(/does not claim that the agent has been cleared to run unattended/);
   });
 });
