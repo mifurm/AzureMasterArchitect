@@ -1,7 +1,8 @@
 // Each entry contains Finnish and Finland-Swedish interface text; English is the key. The Polish text of every key is
 // kept apart, in messages-pl/ (see the note there): a key added here needs its Polish text there too.
 // The operator workstation and the launcher keep their text in messages.operator.ts, and the text the shift scenarios
-// put on screen in messages.scenarios.ts; both are merged at the end of this file.
+// put on screen in messages.scenarios.ts, and the text of Northstar City in messages.city.ts; all three are merged at the end of this file.
+import { cityMessages } from "./messages.city";
 import { operatorMessages } from "./messages.operator";
 import { scenarioMessages } from "./messages.scenarios";
 
@@ -977,6 +978,6 @@ const baseMessages = {
   "Where a person may be unable to speak, the AI only recommends, and real-time text lets it read while the message is typed.": ["Kun ihminen ei ehkä pysty puhumaan, tekoäly vain suosittelee, ja reaaliaikateksti antaa sen lukea viestiä jo kirjoituksen aikana.", "Där en person kanske inte kan tala rekommenderar AI bara, och realtidstext låter den läsa medan meddelandet skrivs."],
 } satisfies Record<string, readonly [string, string]>;
 
-export const messages = { ...baseMessages, ...operatorMessages, ...scenarioMessages } satisfies Record<string, readonly [string, string]>;
+export const messages = { ...baseMessages, ...operatorMessages, ...scenarioMessages, ...cityMessages } satisfies Record<string, readonly [string, string]>;
 
 export type MessageKey = keyof typeof messages;
