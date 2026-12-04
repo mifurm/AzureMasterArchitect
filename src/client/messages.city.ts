@@ -7,6 +7,7 @@
 export const cityMessages = {
   // The panel
   "Northstar City · live": ["Northstar City · suora", "Northstar City · direkt"],
+  "Northstar City · API unreachable": ["Northstar City · rajapinta ei vastaa", "Northstar City · API:et svarar inte"],
   "Northstar City · recorded run": ["Northstar City · tallennettu ajo", "Northstar City · inspelad körning"],
   "Recorded run": ["Tallennettu ajo", "Inspelad körning"],
   "Five agents, one call, one person in charge": ["Viisi agenttia, yksi puhelu, yksi vastuuhenkilö", "Fem agenter, ett samtal, en människa som bestämmer"],
@@ -20,11 +21,11 @@ export const cityMessages = {
   ],
   "Played from a recording of the real API. It is not a live call. Synthetic call, simulated agents.": [
     "Toistetaan oikean rajapinnan tallenteesta. Ei ole suora puhelu. Synteettinen puhelu, simuloidut agentit.",
-    "Spelas upp från en inspelning av det riktiga API:et. Det är inte ett levande samtal. Syntetiskt samtal, simulerade agenter."
+    "Spelas upp från en inspelning av det riktiga API:et. Det är inte ett pågående samtal. Syntetiskt samtal, simulerade agenter."
   ],
   "Played from a recording of the real API made on {date}. It is not a live call. Synthetic call, simulated agents.": [
     "Toistetaan oikean rajapinnan tallenteesta, tehty {date}. Ei ole suora puhelu. Synteettinen puhelu, simuloidut agentit.",
-    "Spelas upp från en inspelning av det riktiga API:et, gjord {date}. Det är inte ett levande samtal. Syntetiskt samtal, simulerade agenter."
+    "Spelas upp från en inspelning av det riktiga API:et, gjord {date}. Det är inte ett pågående samtal. Syntetiskt samtal, simulerade agenter."
   ],
 
   // The legend
@@ -73,7 +74,7 @@ export const cityMessages = {
   "Approved by a person": ["Ihmisen hyväksymä", "Godkänd av en människa"],
   "Contact closed": ["Yhteydenotto päätetty", "Kontakten avslutad"],
   "Not needed on this call": ["Ei tarvita tässä puhelussa", "Behövs inte i det här samtalet"],
-  "Ready for the operator": ["Valmiina päivystäjälle", "Redo för operatören"],
+  "Not started": ["Ei käynnistynyt", "Inte startad"],
   "Your decision": ["Sinun päätöksesi", "Ditt beslut"],
   "Your review": ["Sinun tarkistuksesi", "Din granskning"],
   "Took over the call": ["Otti puhelun hoitaakseen", "Tog över samtalet"],
@@ -270,7 +271,7 @@ export const cityMessages = {
     "När körningen spelades in verifierade servern hela det här samtalets granskningskedja"
   ],
   "The table lists the events played so far.": ["Taulukko listaa tähän mennessä toistetut tapahtumat.", "Tabellen listar de händelser som spelats hittills."],
-  "info": ["tieto", "info"],
+  "info": ["info", "info"],
   "success": ["onnistui", "lyckades"],
   "warning": ["varoitus", "varning"],
   "Everything the session recorded, in order. Severity is how serious the product rated the event; it is not an autonomy level.": [
@@ -307,7 +308,7 @@ export const cityMessages = {
     "Policykontrollen tillåter bara rollerna operatör, dispatcher och arbetsledare att godkänna."
   ],
   "Can anyone approve when nothing is proposed?": ["Voiko kukaan hyväksyä, kun mitään ei ole ehdotettu?", "Kan någon godkänna när inget har föreslagits?"],
-  "Approve a unit as the operator while no proposal is waiting.": ["Hyväksy yksikkö päivystäjänä, kun mikään ehdotus ei odota.", "Godkänn en enhet som operatör medan inget förslag väntar."],
+  "Approve a unit as the operator while no proposal is waiting. The unit it names does not exist, so it can never approve anything.": ["Hyväksy yksikkö päivystäjänä, kun mikään ehdotus ei odota. Yksikkö, jonka pyyntö nimeää, ei ole olemassa, joten pyyntö ei voi koskaan hyväksyä mitään.", "Godkänn en enhet som operatör medan inget förslag väntar. Enheten som begäran nämner finns inte, så den kan aldrig godkänna något."],
   "An approval needs a proposal with a verified location and an eligible unit behind it.": [
     "Hyväksyntä tarvitsee ehdotuksen, jonka takana on varmennettu sijainti ja soveltuva yksikkö.",
     "Ett godkännande kräver ett förslag med verifierad plats och en lämplig enhet bakom."
@@ -356,6 +357,7 @@ export const cityMessages = {
     "Huolellisen asiakkaan autonomiaa koskevat kysymykset ja rehelliset vastaukset tälle konseptitodistukselle.",
     "Frågorna en noggrann kund ställer om autonomi, med det ärliga svaret för den här proof of concept."
   ],
+  "The detailed answers below are in English only.": ["Alla olevat yksityiskohtaiset vastaukset ovat vain englanniksi.", "De detaljerade svaren nedan finns bara på engelska."],
   "Anyone can type “operator”. How do you know a person approved?": ["Kuka tahansa voi kirjoittaa ”päivystäjä”. Mistä tiedätte, että ihminen hyväksyi?", "Vem som helst kan skriva ”operatör”. Hur vet ni att en människa godkände?"],
   "Could the Non-Urgent Contact agent ever send someone in danger away?": [
     "Voisiko kiireettömän yhteydenoton agentti koskaan lähettää vaarassa olevaa pois?",
@@ -404,8 +406,8 @@ export const cityMessages = {
     "Det är en separat fil som sidan hämtar när den behövs, och anslutningen till servern kan vara nere. Kontrollera anslutningen och försök igen."
   ],
   "The recorded answer to the sign-in question could not be loaded.": ["Kirjautumiskysymyksen tallennettua vastausta ei voitu ladata.", "Det inspelade svaret på inloggningsfrågan kunde inte laddas."],
-  "The live call was interrupted": ["Suora puhelu keskeytyi", "Det levande samtalet avbröts"],
-  "The live call could not start": ["Suoraa puhelua ei voitu käynnistää", "Det levande samtalet kunde inte starta"],
+  "The live call was interrupted": ["Suora puhelu keskeytyi", "Direktsamtalet avbröts"],
+  "The live call could not start": ["Suoraa puhelua ei voitu käynnistää", "Direktsamtalet kunde inte startas"],
   "The demo cannot reach its API": ["Esittely ei saa yhteyttä rajapintaansa", "Demon når inte sitt API"],
   "The city shows the last state it received. The demo keeps asking for the next step.": [
     "Kaupunki näyttää viimeisimmän vastaanottamansa tilan. Esittely kysyy seuraavaa vaihetta yhä uudelleen.",
@@ -427,8 +429,8 @@ export const cityMessages = {
   "Try the call again": ["Yritä puhelua uudelleen", "Försök samtalet igen"],
   "Play the recorded run": ["Toista tallennettu ajo", "Spela upp den inspelade körningen"],
   "Playing a recording of the real API": ["Toistetaan oikean rajapinnan tallennetta", "Spelar upp en inspelning av det riktiga API:et"],
-  "This is not a live call. The live demo needs the API and its database.": ["Tämä ei ole suora puhelu. Suora esittely tarvitsee rajapinnan ja sen tietokannan.", "Det här är inte ett levande samtal. Den levande demon behöver API:et och dess databas."],
-  "Back to the live call": ["Takaisin suoraan puheluun", "Tillbaka till det levande samtalet"],
+  "This is not a live call. The live demo needs the API and its database.": ["Tämä ei ole suora puhelu. Suora esittely tarvitsee rajapinnan ja sen tietokannan.", "Det här är inte ett direktsamtal. Livedemon behöver API:et och dess databas."],
+  "Back to the live call": ["Takaisin suoraan puheluun", "Tillbaka till direktsamtalet"],
 
   // What the product writes on a live call, quoted by the handover banner and the ledger
   "Supported translation is unavailable; use an interpreter or manual handling.": [
@@ -447,6 +449,15 @@ export const cityMessages = {
     "Puhelun aiempi sisältö on rajatun käsikirjoituksen ulkopuolella. Ihmisen on tarkistettava koko puhelu; automaatio ei ole alkanut.",
     "Tidigare samtalsinnehåll ligger utanför det avgränsade skriptet. En människa måste granska hela samtalet; automatiken har inte startat."
   ],
+  "An emergency indicator was detected.": ["Hätätilanteen merkki havaittiin.", "En nödindikator upptäcktes."],
+  "Human request, uncertainty, unsupported input or an out-of-script turn.": [
+    "Pyyntö ihmiselle, epävarmuus, tukematon syöte tai käsikirjoituksen ulkopuolinen puheenvuoro.",
+    "Begäran om en människa, osäkerhet, indata som inte stöds eller en replik utanför skriptet."
+  ],
+  "Earlier source content was not an exact bounded intent; absence of extracted critical facts is not proof of non-urgency.": [
+    "Aiempi lähdesisältö ei ollut täsmällinen rajattu aikomus; poimittujen kriittisten tietojen puuttuminen ei ole todiste kiireettömyydestä.",
+    "Tidigare källinnehåll var inte en exakt avgränsad avsikt; frånvaron av utvunna kritiska uppgifter är inget bevis för att ärendet inte är brådskande."
+  ],
   "The caller requested a human. Automated handling is paused.": [
     "Soittaja pyysi ihmistä. Automaattinen käsittely on keskeytetty.",
     "Den som ringer begärde en människa. Den automatiska hanteringen är pausad."
@@ -461,7 +472,7 @@ export const cityMessages = {
   ],
   "Non-urgent automation escalated": ["Kiireettömän yhteydenoton automaatio siirretty ihmiselle", "Automatiken för icke-brådskande kontakter överlämnad"],
   "Non-urgent entry blocked": ["Kiireettömän käsikirjoituksen käynnistys estetty", "Start av skriptet för icke-brådskande kontakter blockerad"],
-  "Live call entered manual fallback": ["Suora puhelu siirtyi manuaaliseen varatoimintoon", "Det levande samtalet gick över till manuell reservrutin"],
+  "Live call entered manual fallback": ["Suora puhelu siirtyi manuaaliseen varatoimintoon", "Direktsamtalet gick över till manuell reservrutin"],
   "Processing budget exceeded": ["Käsittelybudjetti ylittyi", "Behandlingsbudgeten överskreds"],
   "The five agents at work": ["Viisi agenttia työssä", "De fem agenterna i arbete"],
   "Watch the five agents of the scope work one call, each inside the autonomy the scope allows it, and see where a person has to decide.": [

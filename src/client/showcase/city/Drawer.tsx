@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { lazy, Suspense, useEffect, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { cityAgents, type CityAgent, type CityAgentId } from "../../../shared/ministry/city/agents";
 import { humanActors, type AgentView, type CityObservation } from "../../../shared/ministry/city/observe";
 import type { CityRecording, ProbeId } from "../../../shared/ministry/city/recording";
@@ -83,7 +83,7 @@ function Authority({ observation, session, selected, onSelect }: {
   const unrecorded = session?.dispatchApproved && !session.audit.some((event) => event.evidence === "human-approval-event" && humanActors.includes(event.actor)) ? 1 : 0;
   return (
     <div className="cty-authority">
-      <div className="cty-table-wrap">
+      <div className="cty-table-wrap" role="region" aria-label={tr("Authority")} tabIndex={0}>
         <table className="cty-table">
           <caption>{tr("What each agent may do, and what it did on this call")}</caption>
           <thead>
@@ -120,8 +120,8 @@ function Authority({ observation, session, selected, onSelect }: {
         <div><dt>{tr("Prepared, waiting for a person")}</dt><dd>{waiting}</dd></div>
         <div><dt>{tr("Said to the caller without a person")}</dt><dd>{alone}</dd></div>
         <div className={unrecorded ? "bad" : ""}><dt>{tr("Approvals with no person on record")}</dt><dd>{unrecorded}</dd></div>
-        <div className="cty-tally-note">{session && <ProvenanceBadge kind="measured" />}<span>{tr("Counted from this call's recorded session. Confidence values are set by the synthetic scenario. The ceilings are the case-study scope, not a measurement.")}</span></div>
       </dl>
+      <p className="cty-tally-note">{session && <ProvenanceBadge kind="measured" />}<span>{tr("Counted from this call's recorded session. Confidence values are set by the synthetic scenario. The ceilings are the case-study scope, not a measurement.")}</span></p>
     </div>
   );
 }
@@ -208,7 +208,7 @@ function Ledger({ session, recorded, recording }: { session?: SimulationSession;
           </>
         )}
       </div>
-      <div className="cty-table-wrap tall">
+      <div className="cty-table-wrap tall" role="region" aria-label={tr("Ledger")} tabIndex={0}>
         <table className="cty-table ledger">
           <caption className="sr-only">{tr("Everything the session recorded, in order. Severity is how serious the product rated the event; it is not an autonomy level.")}</caption>
           <thead>
@@ -222,7 +222,7 @@ function Ledger({ session, recorded, recording }: { session?: SimulationSession;
                   <td>{index + 1}</td>
                   <td>{new Date(event.timestamp).toLocaleTimeString(locale)}</td>
                   <td><span className="cty-dot" data-agent={agent?.id ?? (humanActors.includes(event.actor) ? "human" : "policy")} />{tr(event.actor)}</td>
-                  <td title={event.detail}><b>{tr(event.action)}</b><small>{event.detail}</small></td>
+                  <td title={tr(event.detail)}><b>{tr(event.action)}</b><small>{tr(event.detail)}</small></td>
                   <td><span className={`cty-sev ${event.level}`}>{tr(event.level)}</span></td>
                   <td className="cty-mono">{event.evidence ?? "—"}</td>
                 </tr>
@@ -272,6 +272,8 @@ function Gate({ session, observation, recorded, recording: played }: { session?:
   const [unanswered, setUnanswered] = useState(false);
   const [heldBack, setHeldBack] = useState(false);
   const waiting = observation?.gate === "waiting";
+  // The notice says what was true when the question was put: a proposal was waiting. It goes when the gate moves on.
+  useEffect(() => { setHeldBack(false); }, [observation?.gate]);
   const unitId = session?.resources.find((unit) => unit.recommended)?.id ?? session?.resources[0]?.id ?? "MED-214";
   const run = async (probe: Probe) => {
     if (!session) return;

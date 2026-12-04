@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { scenarios } from "../../../server/data/scenarios.js";
 import { beginLiveCall, closeLiveCall, ingestLiveTurn } from "../../../server/domain/live-call.js";
-import { advanceSession, approveDispatch, approveRecord, createSession, rejectDispatch, setManualMode } from "../../../server/domain/simulation.js";
+import { addOperatorNote, advanceSession, approveDispatch, approveRecord, confirmFact, createSession, rejectDispatch, setManualMode } from "../../../server/domain/simulation.js";
 import type { LiveTranscriptInput, SimulationSession } from "../../types.js";
 import { agentForActor, authorityLevel, cityAgents } from "./agents.js";
 import { beatsBetween, describeBeat } from "./beats.js";
@@ -166,7 +166,7 @@ describe("a person who says no, or switches the assistance off, has not escalate
 describe("observing the contained non-urgent call (lost property)", () => {
   const snapshots = play("en-non-urgent");
 
-  it("lets the non-urgent agent act on its own, with no operator and no dispatch involved", () => {
+  it("lets the non-urgent agent act on its own, with nobody in the call and no dispatch involved; only the record it drafted waits for a person", () => {
     const view = observeSession(snapshots.at(-1)!);
     expect(view.flow).toBe("non-urgent");
     expect(view.agents.nonurgent).toMatchObject({ phase: "finished", acts: 2 });
@@ -174,8 +174,16 @@ describe("observing the contained non-urgent call (lost property)", () => {
     expect(view.agents.triage.phase).toBe("not-needed");
     expect(view.agents.dispatch.phase).toBe("not-needed");
     expect(view.gate).toBe("idle");
-    expect(view.operator).toBe("standing-by");
     expect(view.decisions).toHaveLength(0);
+    // Nobody is asked during the contact, and nobody is asked about a dispatch. The draft is the one thing left for a person.
+    for (const snapshot of snapshots.slice(0, -1)) expect(observeSession(snapshot).operator).not.toBe("deciding");
+    expect(view.operator).toBe("deciding");
+    expect(view.agents.record).toMatchObject({ phase: "waiting-for-human", awaits: "review" });
+
+    // Once a person has accepted the record there is nothing left for anyone: the operator is free again.
+    const final = snapshots.at(-1)!;
+    const accepted = approveRecord(final, { role: "operator", acknowledgedFields: final.record!.unconfirmedFields, note: "Reviewed against the call.", expectedRevision: final.record!.revision });
+    expect(observeSession(accepted)).toMatchObject({ operator: "standing-by", record: "accepted" });
   });
 
   it("keeps what the non-urgent agent understood with it: only the record draft is delivered to the operator, for later review", () => {
@@ -221,6 +229,35 @@ describe("observing the non-urgent call that hides an emergency (pharmacy, a fri
     expect(beats.find((beat) => beat.label.startsWith("Emergency indicator"))).toMatchObject({ kind: "fact", from: "nonurgent", to: "operator" });
     const view = observeSession(final);
     for (const id of ["assist", "triage", "dispatch"] as const) expect(view.agents[id].phase, id).toBe("standing-by");
+  });
+});
+
+describe("what the operator types is not what Call Assist heard", () => {
+  const proposed = play("fi-chest-pain").at(-1)!;
+
+  it("does not credit Call Assist with a confirmed fact or a note, which are the person's own lines", () => {
+    const before = observeSession(proposed).agents.assist;
+    const confirmed = confirmFact(proposed, "incident", "Severe chest pain", "operator");
+    // The product does append a line for it, written by the operator and marked as typed.
+    expect(confirmed.transcript.length).toBe(proposed.transcript.length + 1);
+    expect(confirmed.transcript.at(-1)).toMatchObject({ speaker: "Operator", source: "manual" });
+    const after = observeSession(confirmed).agents.assist;
+    expect(after.counts.lines).toBe(before.counts.lines);
+    expect(after.counts.toConfirm).toBe(before.counts.toConfirm - 1);
+    expect(after.outputs).toBe(before.outputs);
+
+    const noted = addOperatorNote(confirmed, "Caller is calm now.");
+    expect(observeSession(noted).agents.assist.counts.lines).toBe(before.counts.lines);
+    // A person's confirmation is a decision of theirs, and that is counted as one.
+    expect(observeSession(confirmed).decisions.length).toBeGreaterThan(observeSession(proposed).decisions.length);
+  });
+
+  it("does not draw those lines as speech from the operator to the caller, nor move the call's clock", () => {
+    const confirmed = confirmFact(proposed, "incident", "Severe chest pain", "operator");
+    const beats = beatsBetween(proposed, confirmed);
+    expect(beats.some((beat) => beat.kind === "voice")).toBe(false);
+    expect(beats.some((beat) => beat.label === "Fact explicitly confirmed")).toBe(true);
+    expect(observeSession(confirmed).callSeconds).toBe(observeSession(proposed).callSeconds);
   });
 });
 

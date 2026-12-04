@@ -114,9 +114,11 @@ export const observeSession = (session: SimulationSession): CityObservation => {
   };
   const lastEvent = (matches: (event: AuditEvent) => boolean): AuditEvent | undefined => [...session.audit].reverse().find(matches);
   const rejection = session.dispatchRejected ? lastEvent((event) => event.evidence === "human-rejection-event") : undefined;
+  // What Call Assist transcribed. A line the operator typed (a confirmed fact, a verified location, a note) is the operator's own.
+  const heard = session.transcript.filter((line) => line.source !== "manual");
   // A live call's rulings name the line they judged. One that judged an earlier turn is not why the call is with a person now
   // (a caller asking for a person after an entry was blocked), so it is not quoted: the product's own warning says why.
-  const lastLineId = session.transcript.at(-1)?.id;
+  const lastLineId = heard.at(-1)?.id;
   const ofThisStop = (event: AuditEvent | undefined): AuditEvent | undefined =>
     session.workflowMode !== "live" || event?.evidence === lastLineId ? event : undefined;
 
@@ -143,7 +145,7 @@ export const observeSession = (session: SimulationSession): CityObservation => {
 
   const spoken = session.transcript.filter((line) => line.speaker === "Automated service");
   const toConfirm = session.facts.filter((fact) => fact.status !== "confirmed").length;
-  const lastLine = session.transcript.at(-1);
+  const lastLine = heard.at(-1);
   const lastFact = session.facts.at(-1);
   const nonUrgentEvents = eventsOf("nonurgent");
   const stopped = nonUrgentEvents.find((event) => event.level === "warning" || event.level === "blocked");
@@ -163,20 +165,20 @@ export const observeSession = (session: SimulationSession): CityObservation => {
   const ownsCall = flow !== "non-urgent";
   const assist: AgentView = {
     id: "assist",
-    phase: notNeeded("assist") ? "not-needed" : !ownsCall || session.transcript.length === 0 ? "standing-by" : manual ? "paused" : open ? "working" : "finished",
-    outputs: ownsCall ? session.transcript.length + session.facts.length : 0,
+    phase: notNeeded("assist") ? "not-needed" : !ownsCall || heard.length === 0 ? "standing-by" : manual ? "paused" : open ? "working" : "finished",
+    outputs: ownsCall ? heard.length + session.facts.length : 0,
     acts: 0,
     awaits: ownsCall && toConfirm > 0 ? "confirmation" : undefined,
     last: !ownsCall ? undefined : lastFact ? { kind: "fact", text: `${lastFact.label}: ${lastFact.value}` }
       : lastLine ? { kind: "line", text: clip(lastLine.translated || lastLine.original) } : undefined,
     counts: {
-      lines: ownsCall ? session.transcript.length : 0,
+      lines: ownsCall ? heard.length : 0,
       facts: ownsCall ? session.facts.length : 0,
       toConfirm: ownsCall ? toConfirm : 0,
       locations: session.locations.filter((item) => item.verified).length,
       // The lowest confidence the scenario recorded on any line or fact, in percent (synthetic: set by the scenario, not measured).
-      lowestConfidence: ownsCall && (session.transcript.length || session.facts.length)
-        ? Math.round(Math.min(...session.transcript.map((line) => line.confidence), ...session.facts.map((fact) => fact.confidence)) * 100) : 0
+      lowestConfidence: ownsCall && (heard.length || session.facts.length)
+        ? Math.round(Math.min(...heard.map((line) => line.confidence), ...session.facts.map((fact) => fact.confidence)) * 100) : 0
     },
     events: eventsOf("assist")
   };
@@ -235,9 +237,12 @@ export const observeSession = (session: SimulationSession): CityObservation => {
     events: eventsOf("record")
   };
 
-  // The person is asked twice in an emergency: to decide on the dispatch, then to review the record the agent drafted.
-  const reviewing = flow === "emergency" && (session.dispatchApproved || session.dispatchRejected) && recordState === "draft";
+  // The person is asked twice in an emergency: to decide on the dispatch, then to review the record the agent drafted. A contact the
+  // non-urgent agent finished on its own needed nobody in the call, but the record it drafted still waits for a person to accept it.
   const decided = session.dispatchApproved || session.dispatchRejected;
+  const reviewing = recordState === "draft" && (
+    (flow === "emergency" && decided) || (flow === "non-urgent" && !handover && session.status === "completed")
+  );
   // A live call has no step index: it has begun when something has been said. A person who rejected the proposal still has the
   // record to review; one who took the call over (an escalation, or manual mode) holds it until they decide.
   const operator: OperatorPhase = flow === "unknown" ? "standing-by"
@@ -249,7 +254,7 @@ export const observeSession = (session: SimulationSession): CityObservation => {
 
   return {
     flow,
-    callSeconds: Math.max(0, ...session.transcript.map((line) => line.atSeconds + (line.durationSeconds ?? 0))),
+    callSeconds: Math.max(0, ...heard.map((line) => line.atSeconds + (line.durationSeconds ?? 0))),
     agents: { assist, triage, nonurgent, dispatch, record },
     operator,
     gate,

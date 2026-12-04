@@ -16,3 +16,21 @@ export const activeStageOf = (session: SimulationSession | undefined, stageCount
   if (canDecideSimulatedResponse(session)) return stageCount - 2;
   return Math.min(Math.max(0, session.stepIndex * 2 + 1), stageCount - 3);
 };
+
+export type StageState = "complete" | "active" | "pending" | "skipped";
+
+/** GUIDE, LOCATE, PROPOSE and DECIDE: what a contact that the non-urgent agent handles on its own never goes through. */
+const skippedByContainedContact: ReadonlySet<number> = new Set([2, 3, 4, 5]);
+
+/**
+ * The state of each stage. A contained contact does not guide, locate, propose or decide anything, so those stages are
+ * "skipped" rather than ticked: a tick would claim a decision that nobody made. A contact that turns out to hide an
+ * emergency is not contained, and its strip is the emergency's.
+ */
+export const stageStatesOf = (session: SimulationSession | undefined, stageCount = 7): StageState[] => {
+  const active = activeStageOf(session, stageCount);
+  const contained = session !== undefined && flowOf(session) === "non-urgent" && session.status !== "escalated";
+  return Array.from({ length: stageCount }, (_, index): StageState =>
+    contained && stageCount === 7 && skippedByContainedContact.has(index) ? "skipped"
+      : index < active ? "complete" : index === active ? "active" : "pending");
+};

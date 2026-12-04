@@ -44,6 +44,8 @@ export interface CityPanelProps {
   starting?: boolean;
   /** Set when the city plays a recording of the real API instead of a live call. */
   recorded?: boolean;
+  /** The live API could not be reached when the page loaded, so there is no live call to wait for. */
+  unreachable?: boolean;
   /** The recording, once it has loaded: what the header says about it and what the proof drawer shows from it. */
   recording?: CityRecording;
 }
@@ -52,7 +54,7 @@ export interface CityPanelProps {
  * Five agents, one call, one person in charge. The city draws what the session recorded; the drawer shows the ceilings
  * from the case-study scope next to what each agent did, the raw ledger, and questions put to the real server.
  */
-export function CityPanel({ session, onDecide, onStart, starting = false, recorded = false, recording }: CityPanelProps) {
+export function CityPanel({ session, onDecide, onStart, starting = false, recorded = false, unreachable = false, recording }: CityPanelProps) {
   const { t, tr, locale } = useI18n();
   const reduced = usePrefersReducedMotion();
   const feed = useCityFeed(session, reduced);
@@ -78,7 +80,7 @@ export function CityPanel({ session, onDecide, onStart, starting = false, record
     <section className={`cty-root${recorded ? " recorded" : ""}`} aria-labelledby="cty-title" ref={rootRef}>
       <header className="cty-bar">
         <div>
-          <span className="eyebrow">{tr(recorded ? "Northstar City · recorded run" : "Northstar City · live")}</span>
+          <span className="eyebrow">{tr(recorded ? "Northstar City · recorded run" : unreachable ? "Northstar City · API unreachable" : "Northstar City · live")}</span>
           <h2 id="cty-title">{tr("Five agents, one call, one person in charge")}</h2>
           <p>{tr("A person approves every emergency response. Only a bounded non-urgent script reaches a caller without a person; what the other agents prepare waits for one.")}</p>
         </div>

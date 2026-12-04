@@ -120,6 +120,10 @@ const recordCalls = async (): Promise<Omit<CityRecording, "recordedAt" | "commit
         const unit = session.resources.find((candidate) => candidate.recommended)!;
         session = (await api.post(`/api/sessions/${created.id}/dispatch/approve`).send({ unitId: unit.id, role: "operator" }).expect(200)).body;
         steps.push({ label: "Approved by a person", by: "approve-unit", session });
+      }
+      // The two calls a person takes part in end with the record they accepted. The contained contact needed nobody in the call,
+      // but the record its agent drafted waits for a person all the same; the hidden emergency ends at the handover.
+      if (story === "emergency" || story === "non-urgent") {
         session = (await api.post(`/api/sessions/${created.id}/record/approve`).send({
           role: "operator", acknowledgedFields: session.record!.unconfirmedFields, note: "Reviewed against the call.", expectedRevision: session.record!.revision ?? 0
         }).expect(200)).body;

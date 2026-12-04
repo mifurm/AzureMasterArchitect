@@ -2141,6 +2141,11 @@ td small {
   z-index: 1;
 }
 
+/* Shown to a room, so the label above the title is as large as the labels on the stage. */
+.demo-hero .eyebrow {
+  font-size: max(10.5px, var(--fs-floor, 0px));
+}
+
 .demo-hero h1 {
   margin: 10px 0 13px;
   max-width: 800px;
@@ -2228,7 +2233,7 @@ td small {
   place-items: center;
   border: 1px solid color-mix(in srgb, var(--tint) 35%, var(--ink));
   border-radius: 50%;
-  font: max(8px, var(--fs-floor, 0px)) var(--font-mono);
+  font: max(10.5px, var(--fs-floor, 0px)) var(--font-mono);
 }
 
 .demo-stage-strip .complete span,
@@ -2238,15 +2243,21 @@ td small {
   background: var(--accent);
 }
 
+/* A stage this kind of call never goes through: not ticked, because nobody did it, and not waiting, because nobody will. */
+.demo-stage-strip > div.skipped span {
+  border-style: dashed;
+  color: var(--muted);
+}
+
 .demo-stage-strip strong {
-  font: 700 max(9px, var(--fs-floor, 0px)) var(--font-mono);
+  font: 700 max(10.5px, var(--fs-floor, 0px)) var(--font-mono);
   letter-spacing: 0.08em;
 }
 
 .demo-stage-strip small {
   grid-column: 2;
   color: var(--muted);
-  font-size: max(8px, var(--fs-floor, 0px));
+  font-size: max(10.5px, var(--fs-floor, 0px));
   line-height: 1.35;
 }
 

@@ -112,7 +112,10 @@ export const CityScene = memo(function CityScene({ feed, selected, onSelect, red
   const barrierOpen = gate === "open" && !feed.approvalInFlight;
   const onScene = gate === "open" && feed.unitLeft && !feed.unitDriving;
   const emsParked = !(gate === "open" && feed.unitLeft);
-  const ruling = captions.filter((caption) => caption.beat.kind === "ruling").at(-1);
+  // A ruling that asks for a decision is answered by it. An approval brings a ruling of its own ("gate opened"); a rejection does not,
+  // so the request must not stay on the stage beside the person's "no".
+  const latestRuling = captions.filter((caption) => caption.beat.kind === "ruling").at(-1);
+  const ruling = latestRuling && gate === "rejected" && latestRuling.beat.tone === "human" ? undefined : latestRuling;
   const stateOf = (id: CityAgentId) => ({ phase: agents?.[id].phase, working: busy.has(id), selected: selected === id });
   const alerting = captions.some((caption) => caption.beat.kind === "alert");
   const ring = groundEllipse(6, 6, 2.1);
@@ -210,7 +213,7 @@ export const CityScene = memo(function CityScene({ feed, selected, onSelect, red
         </div>
 
         {inbox.length > 0 && (
-          <div className="cty-inbox" aria-label={tr("Just delivered to the operator")}>
+          <div className="cty-inbox" role="group" aria-label={tr("Just delivered to the operator")}>
             <span className="cty-inbox-title">{tr("To the operator")}</span>
             {inbox.map((caption) => <span key={caption.key} className={`cty-bubble tone-${caption.beat.tone}`}>{text(caption.beat)}</span>)}
           </div>

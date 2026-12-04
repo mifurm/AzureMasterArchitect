@@ -305,7 +305,8 @@
 
 /* Never wider than the room between the plate and the stage's left edge, whatever the stage's width or the language. */
 .cty-slot[data-side="left"] .cty-bubbles { bottom: auto; top: 0; right: calc(100% + 10px); justify-items: end; max-width: max(calc(var(--u) * 9), min(calc(var(--u) * 16), calc(var(--slot-x, 0.5) * 100cqw - var(--u) * 9.5 - 16px))); }
-.cty-slot[data-side="right"] .cty-bubbles { bottom: auto; top: 0; left: calc(100% + 10px); justify-items: start; }
+/* Never wider than the room between the plate and the stage's right edge: the record's "accepted" caption is the longest thing that opens this way, in Swedish and Polish. */
+.cty-slot[data-side="right"] .cty-bubbles { bottom: auto; top: 0; left: calc(100% + 10px); justify-items: start; max-width: max(calc(var(--u) * 9), min(calc(var(--u) * 22), calc((1 - var(--slot-x, 0.5)) * 100cqw - var(--u) * 9.5 - 16px))); }
 .cty-slot[data-side="below"] .cty-bubbles { bottom: auto; top: calc(100% + var(--u) * 9); }
 .cty-slot[data-side="above-right"] .cty-bubbles { left: calc(var(--u) * 2.4); justify-items: start; max-width: calc(var(--u) * 22); }
 /* The non-urgent agent's script lines are the longest on the stage: they open to its right, clear of the operator's inbox in the corner, and stop short of the depot. */
@@ -313,6 +314,7 @@
 
 .cty-bubble {
   display: block;
+  overflow-wrap: anywhere;
   padding: calc(var(--u) * 0.32) calc(var(--u) * 0.7);
   border: 1px solid color-mix(in srgb, var(--tk) 65%, transparent);
   border-left-width: 4px;
@@ -446,7 +448,7 @@
   z-index: 3;
 }
 .cty-handover strong { color: var(--red); font: 800 calc(var(--u) * 1.1) / 1.2 var(--font-ui); }
-.cty-handover span { color: var(--text-2); }
+.cty-handover span { color: var(--text-2); overflow-wrap: anywhere; }
 /* Only a policy stop is an alarm. A person's "no", and manual mode, are decisions: amber, like every other place a person acts. */
 .cty-handover.kind-rejected,
 .cty-handover.kind-manual { border-color: var(--cty-human); }
@@ -551,6 +553,8 @@
 /* The shared kit's two smallest labels sit in this header: shown to a room, they get the stage's floor. */
 .cty-bar .eyebrow,
 .cty-bar .k-badge { font-size: max(10.5px, var(--fs-floor, 0px)); }
+/* The same badge in the proof drawer (the tally's note, the false-containment figures) is read from the same distance. */
+.cty-drawer .k-badge { font-size: max(10.5px, var(--fs-floor, 0px)); }
 
 .cty-legend {
   display: flex;
@@ -618,6 +622,7 @@
 
 .cty-authority { display: grid; gap: 12px; min-width: 0; }
 .cty-table-wrap { overflow-x: auto; }
+.cty-table-wrap:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .cty-table-wrap.tall { max-height: 340px; overflow-y: auto; }
 
 .cty-table { width: 100%; border-collapse: collapse; font: 500 13px/1.45 var(--font-ui); color: var(--body); }
@@ -627,7 +632,7 @@
   .cty-table caption { position: sticky; left: 0; box-sizing: border-box; width: calc(100vw - 72px); white-space: normal; }
 }
 .cty-table th,
-.cty-table td { padding: 9px 10px; border-top: 1px solid var(--line); text-align: left; vertical-align: top; font: 500 13px/1.45 var(--font-ui); letter-spacing: 0; text-transform: none; color: var(--body); }
+.cty-table td { padding: 9px 10px; border-top: 1px solid var(--line); text-align: left; vertical-align: top; font: 500 13px/1.45 var(--font-ui); letter-spacing: 0; text-transform: none; color: var(--body); overflow-wrap: anywhere; }
 .cty-table thead th { border-top: 0; color: var(--muted); font: 700 max(10.5px, var(--fs-floor, 0px))/1.2 var(--font-mono-ui); letter-spacing: 0.08em; text-transform: uppercase; }
 .cty-table tbody th { font: 700 14px/1.3 var(--font-ui); color: var(--text); }
 .cty-table tbody th small { display: block; margin-top: 2px; color: var(--muted); font: 600 11.5px/1.3 var(--font-mono-ui); text-transform: none; letter-spacing: 0; }
@@ -682,7 +687,7 @@
 .cty-tally dt { color: var(--muted); font: 700 max(10.5px, var(--fs-floor, 0px))/1.3 var(--font-mono-ui); letter-spacing: 0.06em; text-transform: uppercase; }
 .cty-tally dd { margin: 0; color: var(--text); font: 800 26px/1.1 var(--font-ui); }
 .cty-tally .bad dd { color: var(--red); }
-.cty-tally-note { grid-column: 1 / -1; display: flex !important; flex-wrap: wrap; gap: 10px !important; align-items: center; border-style: dashed !important; background: transparent !important; color: var(--muted); font-size: 12px; }
+.cty-tally-note, .cty-facts-note { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; margin: 0; padding: 10px 12px; border: 1px dashed var(--line); border-radius: 8px; color: var(--muted); font-size: 12px; line-height: 1.45; }
 
 .cty-inspector { display: grid; gap: 8px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); color: var(--body); font-size: 13px; line-height: 1.5; min-width: 0; }
 .cty-inspector h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 0; color: var(--text); font-size: 16px; }
@@ -750,7 +755,6 @@
 .cty-facts > div { display: grid; gap: 2px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
 .cty-facts dt { color: var(--muted); font: 700 12px/1.35 var(--font-ui); }
 .cty-facts dd { margin: 0; color: var(--text); font: 800 22px/1.15 var(--font-ui); }
-.cty-facts-note { grid-column: 1 / -1; display: flex !important; flex-wrap: wrap; gap: 10px !important; align-items: center; border-style: dashed !important; background: transparent !important; color: var(--muted); font-size: 12.5px; }
 
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 

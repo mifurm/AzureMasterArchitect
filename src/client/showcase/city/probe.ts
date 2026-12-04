@@ -28,7 +28,7 @@ export const probeText: Record<ProbeId, ProbeText> = {
   },
   "no-proposal": {
     title: "Can anyone approve when nothing is proposed?",
-    ask: "Approve a unit as the operator while no proposal is waiting.",
+    ask: "Approve a unit as the operator while no proposal is waiting. The unit it names does not exist, so it can never approve anything.",
     shows: "An approval needs a proposal with a verified location and an eligible unit behind it."
   },
   identity: {

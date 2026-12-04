@@ -4,6 +4,7 @@
 export default {
   // The panel
   "Northstar City · live": "Northstar City · na żywo",
+  "Northstar City · API unreachable": "Northstar City · API nie odpowiada",
   "Northstar City · recorded run": "Northstar City · nagrany przebieg",
   "Recorded run": "Nagrany przebieg",
   "Five agents, one call, one person in charge": "Pięciu agentów, jedno połączenie, jeden odpowiedzialny człowiek",
@@ -52,7 +53,7 @@ export default {
   "Approved by a person": "Zatwierdził człowiek",
   "Contact closed": "Zgłoszenie zamknięte",
   "Not needed on this call": "Niepotrzebne w tym połączeniu",
-  "Ready for the operator": "Gotowe dla operatora",
+  "Not started": "Nie uruchomiono",
   "Your decision": "Twoja decyzja",
   "Your review": "Twój przegląd",
   "Took over the call": "Przejął rozmowę",
@@ -202,7 +203,7 @@ export default {
   "Approve a unit, signing as an executive.": "Zatwierdź jednostkę, podpisując jako kierownictwo.",
   "The policy check allows only the operator, dispatcher and supervisor roles to approve.": "Kontrola zasad pozwala zatwierdzać tylko rolom operatora, dyspozytora i kierownika zmiany.",
   "Can anyone approve when nothing is proposed?": "Czy ktokolwiek może zatwierdzić, gdy nic nie zaproponowano?",
-  "Approve a unit as the operator while no proposal is waiting.": "Zatwierdź jednostkę jako operator, gdy żadna propozycja nie czeka.",
+  "Approve a unit as the operator while no proposal is waiting. The unit it names does not exist, so it can never approve anything.": "Zatwierdź jednostkę jako operator, gdy żadna propozycja nie czeka. Jednostka, którą wskazuje żądanie, nie istnieje, więc nie może ono niczego zatwierdzić.",
   "An approval needs a proposal with a verified location and an eligible unit behind it.": "Zatwierdzenie wymaga propozycji ze zweryfikowaną lokalizacją i kwalifikującą się jednostką.",
   "Can an agent's identity claim the operator role?": "Czy tożsamość agenta może podać się za operatora?",
   "With sign-in switched on: an agent's signed token asks to approve as the operator.": "Przy włączonym logowaniu: podpisany token agenta prosi o zatwierdzenie jako operator.",
@@ -224,6 +225,7 @@ export default {
 
   // If asked
   "The questions a careful customer asks about autonomy, with the honest answer for this proof of concept.": "Pytania, które ostrożny klient zadaje o autonomię, wraz z uczciwą odpowiedzią dla tego dowodu koncepcji.",
+  "The detailed answers below are in English only.": "Szczegółowe odpowiedzi poniżej są dostępne tylko po angielsku.",
   "Anyone can type “operator”. How do you know a person approved?": "Każdy może wpisać „operator”. Skąd wiadomo, że zatwierdził człowiek?",
   "Could the Non-Urgent Contact agent ever send someone in danger away?": "Czy agent zgłoszeń niepilnych mógłby kiedykolwiek odesłać kogoś, komu coś grozi?",
   "What if the operator approves everything without looking?": "A jeśli operator zatwierdza wszystko bez patrzenia?",
@@ -270,6 +272,9 @@ export default {
   "Speech confidence is low; request repetition or confirm the source manually.": "Pewność rozpoznawania mowy jest niska; poproś o powtórzenie lub potwierdź źródło ręcznie.",
   "Non-urgent automation stopped. A human must review the accumulated call evidence.": "Automatyzacja zgłoszeń niepilnych została zatrzymana. Człowiek musi przejrzeć zgromadzony materiał z rozmowy.",
   "Earlier call content is outside the bounded script. A human must review the full call; automation has not started.": "Wcześniejsza treść rozmowy wykracza poza ograniczony scenariusz. Człowiek musi przejrzeć całą rozmowę; automatyzacja się nie rozpoczęła.",
+  "An emergency indicator was detected.": "Wykryto oznakę zagrożenia.",
+  "Human request, uncertainty, unsupported input or an out-of-script turn.": "Prośba o człowieka, niepewność, nieobsługiwane dane wejściowe lub wypowiedź spoza scenariusza.",
+  "Earlier source content was not an exact bounded intent; absence of extracted critical facts is not proof of non-urgency.": "Wcześniejsza treść źródłowa nie była dokładnie określonym, ograniczonym zamiarem; brak wyodrębnionych krytycznych faktów nie dowodzi, że sprawa nie jest pilna.",
   "The caller requested a human. Automated handling is paused.": "Dzwoniący poprosił o człowieka. Automatyczna obsługa jest wstrzymana.",
   "Caller uncertainty requires human assessment; automated handling is paused.": "Niepewność dzwoniącego wymaga oceny człowieka; automatyczna obsługa jest wstrzymana.",
   "The configured transcript-processing budget was exceeded. Continue manually.": "Przekroczono skonfigurowany budżet przetwarzania transkrypcji. Kontynuuj ręcznie.",

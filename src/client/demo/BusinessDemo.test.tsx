@@ -14,7 +14,7 @@ const fakeServer = () => {
   const created: string[] = [];
   /** Every request to create a call, answered or not. */
   const attempts: string[] = [];
-  const failing = { create: false, advance: false, load: false };
+  const failing = { create: false, advance: false, load: false, approve: false };
   let hold: { release(): void } | undefined;
   /** The answer to the demo's own data can be held back, to stand for a slow network. */
   let loadHold: { promise: Promise<void>; release(): void } | undefined;
@@ -53,6 +53,7 @@ const fakeServer = () => {
       return json(next);
     }
     if (one && method === "POST" && one[2] === "/dispatch/approve") {
+      if (failing.approve) throw new TypeError("Failed to fetch");
       const { role, unitId } = JSON.parse(String(init?.body));
       const next = approveDispatch(sessions.get(one[1])!, role, unitId);
       sessions.set(next.id, next);
@@ -126,7 +127,21 @@ describe("the business demo's city", () => {
     expect(server.created).toEqual(["en-non-urgent"]);
     expect(document.querySelector('[data-node="nonurgent"]')).toHaveTextContent("Contact closed");
     expect(document.querySelector('[data-node="dispatch"]')).toHaveTextContent("Not needed on this call");
-    expect(document.querySelector('[data-node="operator"]')).toHaveTextContent("Free for emergencies");
+    // Nobody was needed in the call. The record its agent drafted is what waits for a person, and the city asks for that and no dispatch.
+    expect(document.querySelector('[data-node="operator"]')).toHaveTextContent("Your review");
+    expect(screen.queryByRole("button", { name: /A person has to decide/ })).not.toBeInTheDocument();
+    // The strip does not tick what nobody did: no guiding, locating, proposing or deciding happened. The record is what is left.
+    const strip = [...document.querySelectorAll(".demo-stage-strip > div")];
+    expect(strip.map((step) => step.className)).toEqual(["complete", "complete", "skipped", "skipped", "skipped", "skipped", "active"]);
+    expect(within(strip[5] as HTMLElement).getByText("DECIDE")).toBeInTheDocument();
+    expect(within(strip[5] as HTMLElement).getByText("Not needed on this call")).toBeInTheDocument();
+    expect(strip[5]).not.toHaveTextContent("✓");
+    const scroll = vi.mocked(Element.prototype.scrollIntoView);
+    scroll.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: /A person has to review the record/ }));
+    await run(300);
+    expect(document.getElementById("record-pane")).not.toBeNull();
+    expect(scroll.mock.contexts.some((element) => (element as Element).id === "record-pane")).toBe(true);
   });
 
   it("starts the call again from nothing when another one is chosen while one is running", async () => {
@@ -221,6 +236,29 @@ describe("the business demo's city", () => {
     expect(banner).not.toHaveTextContent("has stopped");
     expect(document.querySelector('[data-node="dispatch"]')).toHaveTextContent("Rejected by a person");
     expect(document.querySelector('[data-node="operator"]')).toHaveTextContent("Your review");
+  });
+
+  it("says in plain words that an approval did not reach the server, keeps the proposal waiting, and takes the second press", async () => {
+    const server = fakeServer();
+    await openBusinessDemo();
+    vi.useFakeTimers();
+    fireEvent.click(screen.getByRole("button", { name: /Run the story/ }));
+    await run(13000);
+    expect(document.querySelector(".cty-frame")).toHaveAttribute("data-gate", "waiting");
+
+    server.failing.approve = true;
+    fireEvent.click(screen.getByRole("button", { name: "Approve unit" }));
+    await run(500);
+    const banner = document.querySelector(".error-banner") as HTMLElement;
+    expect(banner).toHaveTextContent("The server did not answer. Check that the API is running and the network is up.");
+    expect(banner).not.toHaveTextContent(/Failed to fetch/);
+    expect(document.querySelector(".cty-frame")).toHaveAttribute("data-gate", "waiting");
+
+    server.failing.approve = false;
+    fireEvent.click(screen.getByRole("button", { name: "Approve unit" }));
+    await run(4500);
+    expect(document.querySelector(".error-banner")).toBeNull();
+    expect(document.querySelector(".cty-frame")).toHaveAttribute("data-gate", "open");
   });
 
   it("finds the panel of a decision whichever pane the presenter was looking at, and starts every call on the first pane", async () => {
@@ -354,9 +392,12 @@ describe("when the live call cannot be had", () => {
     expect(screen.getByText("Playing a recording of the real API")).toBeInTheDocument();
     fireEvent.click(await screen.findByRole("button", { name: /Play the recorded call/ }));
     expect(document.querySelector('[data-node="assist"]')).toHaveTextContent("Lines");
+    // The strip under the city follows the recording as it follows a live call, instead of staying at LISTEN while the API is down.
+    expect(document.querySelector(".demo-stage-strip .active strong")).toHaveTextContent("UNDERSTAND");
     fireEvent.click(hero);
     expect(await screen.findByRole("button", { name: /Play the recorded call/ })).toBeInTheDocument();
     expect(document.querySelector('[data-node="assist"]')).toHaveTextContent("Standing by");
+    expect(document.querySelector(".demo-stage-strip .active strong")).toHaveTextContent("LISTEN");
 
     // While it is still down, going back to the live call says so; when it is back, the call begins.
     fireEvent.click(screen.getByRole("button", { name: "Back to the live call" }));

@@ -33,7 +33,8 @@ describe("the recorded run of the real API", () => {
     expect(Object.keys(recording.stories)).toEqual(["emergency", "non-urgent", "hidden"]);
     const lastOf = (story: keyof CityRecording["stories"]) => recording.stories[story].steps.at(-1)!.session;
     expect(lastOf("emergency")).toMatchObject({ dispatchApproved: true, record: { status: "approved" } });
-    expect(lastOf("non-urgent").status).toBe("completed");
+    // The contained contact needed nobody in the call, but the record its agent drafted is accepted by a person, as in the live demo.
+    expect(lastOf("non-urgent")).toMatchObject({ status: "completed", dispatchApproved: false, record: { status: "approved" } });
     expect(lastOf("hidden").status).toBe("escalated");
   });
 
@@ -47,6 +48,10 @@ describe("the recorded run of the real API", () => {
       expect(approval?.actor).toBe("Operator");
       expect(agentForActor(approval!.actor)).toBeUndefined();
     }
+    // No dispatch is ever asked of anybody in the contained contact; only its record is.
+    expect(recording.stories["non-urgent"].steps.map((step) => step.by)).toEqual(["advance", "advance", "accept-record"]);
+    expect(recording.stories["non-urgent"].steps.map((step) => observeSession(step.session).operator)).toEqual(["standing-by", "deciding", "standing-by"]);
+    expect(recording.stories.hidden.steps.map((step) => step.by)).toEqual(["advance"]);
   });
 
   it("keeps the real server's four refusals, each leaving the session as it was", () => {

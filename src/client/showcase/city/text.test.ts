@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { scenarios } from "../../../server/data/scenarios";
 import { beginLiveCall, ingestLiveTurn, reportLiveFailure } from "../../../server/domain/live-call";
-import { advanceSession, approveDispatch, approveRecord, createSession, rejectDispatch } from "../../../server/domain/simulation";
+import { advanceSession, approveDispatch, approveRecord, createSession, rejectDispatch, setManualMode } from "../../../server/domain/simulation";
 import { cityAgents } from "../../../shared/ministry/city/agents";
 import { beatsBetween } from "../../../shared/ministry/city/beats";
 import { observeSession, type AgentPhase, type AgentView, type OperatorPhase } from "../../../shared/ministry/city/observe";
@@ -101,6 +101,18 @@ describe("the words of the city are in all four languages", () => {
     expect(flowLabel("emergency", { kind: "escalated" })).toMatch(/Escalated/);
   });
 
+  it("puts the ruling's own sentence through the translation, so that the banner is not half in English", () => {
+    const ruling = {
+      id: "r", actor: "Safety Policy", action: "Immediate escalation", detail: "Collapsed and unresponsive matched a severity-critical indicator.",
+      level: "blocked", evidence: "POL-ESCALATE-002", timestamp: "2026-01-01T00:00:00Z"
+    } as const;
+    expect(handoverText({ kind: "escalated", event: ruling }, "none", (text) => `«${text}»`).why)
+      .toBe("«Immediate escalation» · POL-ESCALATE-002: «Collapsed and unresponsive matched a severity-critical indicator.»");
+    // A person's own reason is theirs: it is quoted as written, never run through a catalogue.
+    const reason = { ...ruling, actor: "Operator", action: "Dispatch proposal rejected", detail: "Needed elsewhere.", level: "warning" } as const;
+    expect(handoverText({ kind: "rejected", event: reason }, "none", (text) => `«${text}»`).why).toBe("«The person's reason»: Needed elsewhere.");
+  });
+
   it("tallies each agent's output with catalogue labels only, label first", () => {
     const view = (id: AgentView["id"], counts: Record<string, number>, extra: Partial<AgentView> = {}): AgentView =>
       ({ id, phase: "working", outputs: 1, acts: 0, counts, events: [], ...extra });
@@ -134,6 +146,7 @@ describe("the words of the city are in all four languages", () => {
       ingestLiveTurn(start(), turn("Hello?", { confidence: 0.4 })),
       ingestLiveTurn(start(), turn("Hello?", { translationStatus: "unavailable" })),
       ingestLiveTurn(lost, turn("My friend collapsed.", { atSeconds: 6 })),
+      ingestLiveTurn(lost, turn("Please let me speak to a human operator.", { atSeconds: 6 })),
       entry,
       ingestLiveTurn(entry, turn("Please let me speak to a human operator.", { atSeconds: 9 })),
       ingestLiveTurn(start(), turn("I am not sure what is happening.")),
@@ -141,14 +154,21 @@ describe("the words of the city are in all four languages", () => {
       reportLiveFailure(start(), "The speech service did not answer.")
     ];
     const shown = new Set<string>();
-    for (const call of calls) {
+    const quoted = new Set<string>();
+    for (const call of [...calls, setManualMode(createSession(scenarios.find((item) => item.id === "fi-chest-pain")!), true)]) {
       if (call.warning) shown.add(call.warning);
-      for (const event of call.audit) if ((event.actor === "Safety Policy" || event.actor === "System") && (event.level === "warning" || event.level === "blocked")) shown.add(event.action);
+      for (const event of call.audit) {
+        if ((event.actor === "Safety Policy" || event.actor === "System") && (event.level === "warning" || event.level === "blocked")) shown.add(event.action);
+        // What the banner quotes when a ruling or a switch put the call with a person.
+        if ((event.actor === "Safety Policy" && event.level === "blocked") || event.action === "Manual mode enabled") quoted.add(event.detail);
+      }
     }
     // The failure reason is the caller's own text, as recorded; the rest is the product's words.
     shown.delete("The speech service did not answer.");
     expect(shown.size).toBeGreaterThanOrEqual(9);
     expect([...shown].filter((text) => !catalogued(text))).toEqual([]);
+    expect(quoted.size).toBeGreaterThanOrEqual(4);
+    expect([...quoted].filter((text) => !catalogued(text))).toEqual([]);
   });
 
   it("has every template a beat can carry in the catalogue, with the placeholders of its values", () => {

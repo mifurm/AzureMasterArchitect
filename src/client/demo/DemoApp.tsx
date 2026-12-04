@@ -35,7 +35,7 @@ import { EvaluationDashboard, ExecutiveDashboard } from "../ministry-reports";
 import { Showcase } from "../showcase/Showcase";
 import { CityPanel, RecordedCity, StoryPicker, loadRecording, storyById } from "../showcase/city";
 import { plainFailure } from "./failure";
-import { activeStageOf } from "./stage";
+import { stageStatesOf } from "./stage";
 import type { StoryId } from "../../shared/ministry/city/recording";
 import { usePrefersReducedMotion } from "../showcase/channels/useReducedMotion";
 import { ModeSwitch } from "../ModeSwitch";
@@ -470,7 +470,7 @@ function OperatorWorkspace({
         return true;
       } catch (caught) {
         const message = caught instanceof Error ? caught.message : "Action failed.";
-        setError(message);
+        setError(plainFailure(message));
         if (reportFailed) reportFailure.current?.(message);
         return false;
       } finally {
@@ -490,7 +490,7 @@ function OperatorWorkspace({
       applySession(firstStep);
     } catch (caught) {
       const message = caught instanceof Error ? caught.message : "Unable to start scenario.";
-      setError(message);
+      setError(plainFailure(message));
       reportFailure.current?.(message);
     } finally {
       setBusy(false);
@@ -526,7 +526,7 @@ function OperatorWorkspace({
     try {
       setSavedSessions(await api.sessions());
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Unable to load saved calls.");
+      setError(caught instanceof Error ? plainFailure(caught.message) : "Unable to load saved calls.");
     }
   }, []);
 
@@ -1014,6 +1014,8 @@ function BusinessDemo({ scenarios, onSessionChange, apiProblem, onRetry }: {
   const [playback, setPlayback] = useState(false);
   const [retrying, setRetrying] = useState(false);
   const [stillDown, setStillDown] = useState(false);
+  /** The recording that is playing, once it has begun: the strip under the city follows it as it follows a live call. */
+  const [recordedSession, setRecordedSession] = useState<SimulationSession>();
   /** Counts the presses of the offline button, so that pressing it again takes the recording back to its start. */
   const [recordedRun, setRecordedRun] = useState(0);
   const latestRun = useRef(0);
@@ -1107,7 +1109,8 @@ function BusinessDemo({ scenarios, onSessionChange, apiProblem, onRetry }: {
     ["DECIDE", "A human operator makes the final decision"],
     ["DOCUMENT", "The incident record is drafted and audited"]
   ];
-  const activeStage = activeStageOf(session, stages.length);
+  // The strip follows the call on the stage: the live one, or the recording that stands in for it.
+  const stageStates = stageStatesOf(playback ? recordedSession : session, stages.length);
   return (
     <main className="demo-page">
       <header className={run ? "demo-hero compact" : "demo-hero"}>
@@ -1170,20 +1173,23 @@ function BusinessDemo({ scenarios, onSessionChange, apiProblem, onRetry }: {
                 <button className="secondary-button" type="button" disabled={retrying} onClick={() => (offline ? retry() : begin())}>{tr("Back to the live call")}</button>
               </div>
             </div>
-            <RecordedCity key={`${story}:${recordedRun}`} story={story} />
+            <RecordedCity key={`${story}:${recordedRun}`} story={story} onSession={setRecordedSession} />
           </>
         ) : (
-          <CityPanel session={session} onDecide={decide} onStart={run || callOpen || offline ? undefined : () => begin()} starting={starting} />
+          <CityPanel session={session} onDecide={decide} onStart={run || callOpen || offline ? undefined : () => begin()} starting={starting} unreachable={offline} />
         )}
       </section>
       <section className="demo-stage-strip">
-        {stages.map(([name, detail], index) => (
-          <div className={`${index === activeStage ? "active" : ""} ${index < activeStage ? "complete" : ""}`} key={name}>
-            <span>{index < activeStage ? "✓" : index + 1}</span>
-            <strong>{tr(name)}</strong>
-            <small>{tr(detail)}</small>
-          </div>
-        ))}
+        {stages.map(([name, detail], index) => {
+          const state = stageStates[index];
+          return (
+            <div className={state === "pending" ? "" : state} key={name}>
+              <span aria-hidden={state === "skipped" || undefined}>{state === "complete" ? "✓" : state === "skipped" ? "–" : index + 1}</span>
+              <strong>{tr(name)}</strong>
+              <small>{tr(state === "skipped" ? "Not needed on this call" : detail)}</small>
+            </div>
+          );
+        })}
       </section>
       <section className="demo-workspace">
         {run && !playback ? (

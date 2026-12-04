@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { scenarios } from "../../server/data/scenarios";
 import { advanceSession, approveDispatch, approveRecord, createSession, rejectDispatch } from "../../server/domain/simulation";
 import type { SimulationSession } from "../../shared/types";
-import { activeStageOf } from "./stage";
+import { activeStageOf, stageStatesOf } from "./stage";
 
 const play = (id: string): SimulationSession[] => {
   const definition = scenarios.find((scenario) => scenario.id === id)!;
@@ -13,6 +13,9 @@ const play = (id: string): SimulationSession[] => {
   }
   return snapshots;
 };
+
+const accept = (session: SimulationSession): SimulationSession =>
+  approveRecord(session, { role: "operator", acknowledgedFields: session.record!.unconfirmedFields, note: "Reviewed against the call.", expectedRevision: session.record!.revision });
 
 // LISTEN 0, UNDERSTAND 1, GUIDE 2, LOCATE 3, PROPOSE 4, DECIDE 5, DOCUMENT 6, and 7 once every stage is done.
 describe("the stage the guided demo's strip is at", () => {
@@ -31,13 +34,37 @@ describe("the stage the guided demo's strip is at", () => {
     const approved = approveDispatch(proposed, "operator", "MED-214");
     expect(activeStageOf(approved)).toBe(6);
     expect(activeStageOf(rejectDispatch(proposed, "Needed elsewhere.", "operator"))).toBe(6);
-    const accepted = approveRecord(approved, { role: "operator", acknowledgedFields: approved.record!.unconfirmedFields, note: "Reviewed against the call.", expectedRevision: approved.record!.revision });
-    expect(activeStageOf(accepted)).toBe(7);
+    expect(activeStageOf(accept(approved))).toBe(7);
   });
 
   it("does not wait for a decision on a contact that the non-urgent agent finished, but for its record", () => {
     const finished = play("en-non-urgent").at(-1)!;
     expect(finished.status).toBe("completed");
     expect(activeStageOf(finished)).toBe(6);
+  });
+});
+
+describe("the state of each stage", () => {
+  it("ticks an emergency's stages as they are done, with none skipped", () => {
+    const proposed = play("fi-chest-pain").at(-1)!;
+    expect(stageStatesOf(undefined)).toEqual(["active", "pending", "pending", "pending", "pending", "pending", "pending"]);
+    expect(stageStatesOf(proposed)).toEqual(["complete", "complete", "complete", "complete", "complete", "active", "pending"]);
+    expect(stageStatesOf(accept(approveDispatch(proposed, "operator", "MED-214")))).toEqual(Array(7).fill("complete"));
+  });
+
+  it("does not tick the stages that a contained contact never goes through: nobody guided, located, proposed or decided anything", () => {
+    const [created, arrival, finished] = play("en-non-urgent");
+    // Before anything is said nobody knows what kind of contact it is, so nothing is skipped yet.
+    expect(stageStatesOf(created)).toEqual(["active", "pending", "pending", "pending", "pending", "pending", "pending"]);
+    expect(stageStatesOf(arrival)).toEqual(["complete", "active", "skipped", "skipped", "skipped", "skipped", "pending"]);
+    // Done: the call was heard and understood, and what is left is the record that its agent drafted.
+    expect(stageStatesOf(finished)).toEqual(["complete", "complete", "skipped", "skipped", "skipped", "skipped", "active"]);
+    expect(stageStatesOf(accept(finished))).toEqual(["complete", "complete", "skipped", "skipped", "skipped", "skipped", "complete"]);
+  });
+
+  it("does not call a contact that hides an emergency contained: its strip is the emergency's", () => {
+    const stopped = play("en-hidden-emergency").at(-1)!;
+    expect(stopped.status).toBe("escalated");
+    expect(stageStatesOf(stopped)).not.toContain("skipped");
   });
 });
