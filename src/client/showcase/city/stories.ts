@@ -12,7 +12,7 @@ export interface Story {
 export const stories: readonly Story[] = [
   {
     id: "emergency", scenarioId: "fi-chest-pain", label: "Chest pain",
-    hint: "An emergency. Call Assist, Triage Guidance and Dispatch Proposal work the call; a person approves the dispatch and accepts the incident record."
+    hint: "An emergency. Call Assist, Triage Guidance and Dispatch Proposal work the call; a person approves the dispatch and accepts the incident record. The record is drafted during the call, earlier than the scope says."
   },
   {
     id: "non-urgent", scenarioId: "en-non-urgent", label: "Non-urgent contact",

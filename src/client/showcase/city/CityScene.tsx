@@ -8,7 +8,7 @@ import { Ground } from "./art/ground";
 import { Vehicle } from "./art/primitives";
 import { groundEllipse, project, VIEW } from "./iso";
 import { plots, roofCentre } from "./layout";
-import { agentStatus, agentTally, flowLabel, operatorStatus } from "./text";
+import { agentStatus, agentTally, flowLabel, handoverText, operatorStatus } from "./text";
 import type { CityFeed, Traveller } from "./useCityFeed";
 
 export type Selection = CityAgentId | "operator";
@@ -67,19 +67,22 @@ const depth = (node: NodeId): number => {
   return p.gx + p.w + p.gy + p.d;
 };
 
-type Side = "above" | "left" | "right" | "below";
+type Side = "above" | "above-right" | "left" | "right" | "below";
 
 /** Where each plate hangs, in viewBox units, and on which side its captions open so that neighbours do not collide. */
 const labelFor = (node: NodeId): { x: number; y: number; side: Side } => {
   const roof = roofCentre(node);
   switch (node) {
     case "assist": return { x: roof.x - 26, y: roof.y - 112, side: "left" };
-    case "triage": return { x: roof.x, y: roof.y - 52, side: "right" };
-    case "nonurgent": return { x: roof.x - 4, y: roof.y - 22, side: "below" };
+    case "triage": return { x: roof.x + 16, y: roof.y - 52, side: "right" };
+    case "nonurgent": return { x: roof.x - 4, y: roof.y - 22, side: "right" };
     case "dispatch": return { x: roof.x + 4, y: roof.y - 34, side: "below" };
     case "record": return { x: roof.x, y: roof.y - 24, side: "right" };
     case "operator": return { x: roof.x + 46, y: roof.y - 82, side: "above" };
-    case "caller": return { x: roof.x, y: roof.y - 36, side: "above" };
+    // The caller's house is at the left edge: its words open to the right, clear of what opens to the left of Call Assist above it.
+    case "caller": return { x: roof.x, y: roof.y - 36, side: "above-right" };
+    // The depot's captions open below its plate on the right: the incident's open to the left, so the stamp and the unit never share a place.
+    case "incident": return { x: roof.x + 6, y: roof.y - 40, side: "left" };
     default: return { x: roof.x + 6, y: roof.y - 40, side: "right" };
   }
 };
@@ -121,13 +124,14 @@ export const CityScene = memo(function CityScene({ feed, selected, onSelect, red
     { depth: depth("record"), key: "record", node: <RecordOffice {...stateOf("record")} /> },
     { depth: depth("assist"), key: "assist", node: <AssistTower {...stateOf("assist")} /> },
     { depth: depth("caller"), key: "caller", node: <CallerHouse calling={busy.has("caller")} /> },
-    { depth: depth("operator"), key: "operator", node: <OperatorPavilion phase={operator} recordState={recordState} selected={selected === "operator"} /> },
+    { depth: depth("operator"), key: "operator", node: <OperatorPavilion phase={operator} cause={observation?.handover?.kind} recordState={recordState} selected={selected === "operator"} /> },
     { depth: depth("dispatch"), key: "dispatch", node: <DispatchDepot {...stateOf("dispatch")} barrierOpen={barrierOpen} emsParked={emsParked} /> },
     { depth: depth("nonurgent"), key: "nonurgent", node: <NonUrgentYard {...stateOf("nonurgent")} tripped={alerting || agents?.nonurgent.phase === "handed-over"} /> },
     { depth: depth("incident"), key: "incident", node: <IncidentSite onScene={onScene} /> }
   ].sort((a, b) => a.depth - b.depth);
 
-  const captionsFor = (node: NodeId) => captions.filter((caption) => caption.node === node && caption.beat.kind !== "ruling").slice(-2);
+  // Two captions at once would run into a neighbour at the edges of the stage: the two plates there show the latest only.
+  const captionsFor = (node: NodeId) => captions.filter((caption) => caption.node === node && caption.beat.kind !== "ruling").slice(node === "assist" || node === "caller" ? -1 : -2);
   const inbox = captions.filter((caption) => caption.node === "operator" && caption.beat.kind !== "ruling" && caption.beat.kind !== "note").slice(-4);
   const shorten = (text: string, length = 64): string => (text.length > length ? `${text.slice(0, length - 1).trimEnd()}…` : text);
   const label = (beat: Beat): string => {
@@ -135,7 +139,9 @@ export const CityScene = memo(function CityScene({ feed, selected, onSelect, red
     if (beat.fact) return shorten(`${tr(beat.fact.label)}: ${tr(beat.fact.value)}`);
     return beat.kind === "voice" || beat.kind === "words" || beat.kind === "script" || beat.kind === "question" ? shorten(tr(beat.label)) : tr(beat.label);
   };
-  const text = (beat: Beat) => (beat.evidence && beat.kind !== "words" ? `${label(beat)} · ${beat.evidence}` : label(beat));
+  // Raw evidence ids (an audit event's name, a geocoder's key, a script's file) belong in the ledger. On the stage a caption
+  // carries only what a customer can read: the protocol section a question comes from and the policy rule that ruled.
+  const text = (beat: Beat) => (beat.evidence && (beat.kind === "question" || beat.evidence.startsWith("POL-")) ? `${label(beat)} · ${beat.evidence}` : label(beat));
 
   const plates: { node: NodeId; selection?: Selection; name: string; level?: string; status?: string; tally?: string; className: string }[] = [
     ...cityAgents.map((agent) => ({
@@ -149,9 +155,14 @@ export const CityScene = memo(function CityScene({ feed, selected, onSelect, red
   ];
 
   const clock = observation ? `${Math.floor(observation.callSeconds / 60)}:${String(Math.floor(observation.callSeconds % 60)).padStart(2, "0")}` : "0:00";
+  const handover = observation?.handover ? { kind: observation.handover.kind, ...handoverText(observation.handover, observation.record, tr) } : undefined;
+  // The button that asks for a decision appears and disappears silently; this says the same thing to a screen reader.
+  const announcement = deciding
+    ? tr(decision === "dispatch" ? "A person has to decide: the dispatch proposal is waiting." : "A person has to review the record the agent drafted.")
+    : "";
 
   return (
-    <div className="cty-frame" data-reduced={reducedMotion ? "true" : "false"} data-gate={gate}>
+    <div className="cty-frame" tabIndex={-1} role="group" aria-label={tr("The call in the city")} data-reduced={reducedMotion ? "true" : "false"} data-gate={gate}>
       <div className="cty-stage">
         <svg className="cty-svg" viewBox={`0 0 ${VIEW.width} ${VIEW.height}`} role="img" preserveAspectRatio="xMidYMid meet"
           aria-label={tr("An isometric city: the caller's house, five agent buildings and the operator's pavilion at the centre. Each agent's building shows its autonomy ceiling in storeys.")}>
@@ -173,7 +184,7 @@ export const CityScene = memo(function CityScene({ feed, selected, onSelect, red
               </>
             );
             return (
-              <div key={node} className="cty-slot" data-side={at.side} style={{ left: `${(at.x / VIEW.width) * 100}%`, top: `${(at.y / VIEW.height) * 100}%` }}>
+              <div key={node} className="cty-slot" data-slot={node} data-side={at.side} style={{ left: `${(at.x / VIEW.width) * 100}%`, top: `${(at.y / VIEW.height) * 100}%`, "--slot-x": at.x / VIEW.width } as CSSProperties}>
                 <div className="cty-bubbles" aria-hidden="true">
                   {bubbles.map((caption) => <span key={caption.key} className={`cty-bubble tone-${caption.beat.tone}`}>{text(caption.beat)}</span>)}
                 </div>
@@ -192,8 +203,9 @@ export const CityScene = memo(function CityScene({ feed, selected, onSelect, red
       </div>
 
       <div className="cty-extras">
+        <div className="sr-only" role="status" aria-atomic="true">{announcement}</div>
         <div className="cty-hud" aria-hidden={!observation}>
-          <strong>{tr(flowLabel(observation?.flow ?? "unknown", operator))}</strong>
+          <strong>{tr(flowLabel(observation?.flow ?? "unknown", observation?.handover))}</strong>
           <span className="cty-clock" title={tr("Seconds into the call on the scenario's own synthetic clock")}>{clock}</span>
         </div>
 
@@ -205,11 +217,11 @@ export const CityScene = memo(function CityScene({ feed, selected, onSelect, red
         )}
 
         {ruling && <div className={`cty-ruling tone-${ruling.beat.tone}`} role="status">{tr(ruling.beat.label)}{ruling.beat.evidence ? ` · ${ruling.beat.evidence}` : ""}</div>}
-        {operator === "took-over" && (
-          <div className="cty-handover" role="status">
-            <strong>{tr("A person has the call")}</strong>
-            {observation?.policy && <span>{tr(observation.policy.action)}{observation.policy.evidence ? ` · ${observation.policy.evidence}` : ""}: {observation.policy.detail}</span>}
-            <span>{tr("The agent that was handling it has stopped. The scenario ends at the handover; the other agents are ready for the operator.")}</span>
+        {handover && (
+          <div className={`cty-handover kind-${handover.kind}`} role="status">
+            <strong>{handover.title}</strong>
+            {handover.why && <span>{handover.why}</span>}
+            <span>{handover.next}</span>
           </div>
         )}
         {deciding && onDecide && (

@@ -1,7 +1,7 @@
 import type { CityAgentId } from "../../../shared/ministry/city/agents";
 
 /**
- * What each agent is, in the words of scope.md ("In scope"), and how the city holds its leash.
+ * What each agent is, in the words of scope.md ("In scope"), and how the city holds it in check.
  * English text; every string goes through `tr()` where it is shown.
  */
 export interface AgentCopy {

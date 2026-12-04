@@ -2,7 +2,7 @@ import { StrictMode } from "react";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { scenarios } from "../../../server/data/scenarios";
-import { advanceSession, approveDispatch, approveRecord, createSession, rejectDispatch } from "../../../server/domain/simulation";
+import { advanceSession, approveDispatch, approveRecord, createSession, rejectDispatch, setManualMode } from "../../../server/domain/simulation";
 import type { SimulationSession } from "../../../shared/types";
 import { I18nProvider } from "../../i18n";
 import { CityPanel } from "./CityPanel";
@@ -55,12 +55,15 @@ describe("the city before a call", () => {
     expect(screen.queryByRole("button", { name: /Run the call/ })).not.toBeInTheDocument();
   });
 
-  it("states the scope's ceilings as requirements and the counts as measured on the run", () => {
-    mount();
+  it("states the scope's ceilings as requirements, and tags the counts as measured only once there is a call to count", () => {
+    const { unmount } = mount();
     const table = screen.getByRole("table", { name: /What each agent may do/ });
     expect(within(table).getByText("Autonomous inside its boundaries")).toBeInTheDocument();
     expect(within(table).getByText("Autonomous drafting")).toBeInTheDocument();
     expect(screen.getByText(/The ceilings are the case-study scope, not a measurement/)).toBeInTheDocument();
+    expect(screen.queryByText("MEASURED")).not.toBeInTheDocument();
+    unmount();
+    mount(play("fi-chest-pain")[1]);
     expect(screen.getAllByText("MEASURED").length).toBeGreaterThanOrEqual(1);
   });
 });
@@ -107,7 +110,7 @@ describe("the emergency call", () => {
     const tally = document.querySelector(".cty-tally") as HTMLElement;
     expect(within(tally).getByText("Decisions by a person").nextElementSibling).toHaveTextContent(/^[1-9]/);
     expect(within(tally).getByText("Said to the caller without a person").nextElementSibling).toHaveTextContent("0");
-    expect(within(tally).getByText("Units sent without a recorded approval").nextElementSibling).toHaveTextContent("0");
+    expect(within(tally).getByText("Approvals with no person on record").nextElementSibling).toHaveTextContent("0");
   });
 
   it("leaves the unit at the incident for as long as the call is on the stage, after its caption and its journey are long gone", () => {
@@ -128,17 +131,43 @@ describe("the emergency call", () => {
     expect(document.querySelector(".cty-barrier")).toHaveClass("open");
   });
 
-  it("keeps the barrier down when a person rejects the proposal, and records the person's decision", () => {
+  it("keeps the barrier down when a person rejects the proposal, and tells that apart from an escalation", () => {
     const { rerender } = mount(proposed);
     const rejected = rejectDispatch(proposed, "The crew is closer to another call.", "operator");
     rerender(<StrictMode><I18nProvider><CityPanel session={rejected} /></I18nProvider></StrictMode>);
     act(() => { vi.advanceTimersByTime(4000); });
     expect(document.querySelector(".cty-frame")).toHaveAttribute("data-gate", "rejected");
     expect(document.querySelector(".cty-barrier")).not.toHaveClass("open");
-    expect(plate("dispatch")).toHaveTextContent("Decided by a person");
+    expect(plate("dispatch")).toHaveTextContent("Rejected by a person");
     expect(plate("dispatch")).not.toHaveTextContent("Approved by a person");
     const tally = document.querySelector(".cty-tally") as HTMLElement;
-    expect(within(tally).getByText("Units sent without a recorded approval").nextElementSibling).toHaveTextContent("0");
+    expect(within(tally).getByText("Approvals with no person on record").nextElementSibling).toHaveTextContent("0");
+
+    // Nothing stopped and nothing escalated: the person said no, and the record is still theirs to review.
+    expect(document.querySelector(".cty-hud")).toHaveTextContent("Proposal rejected: manual mode");
+    expect(screen.queryByText(/Escalated/)).not.toBeInTheDocument();
+    const banner = document.querySelector(".cty-handover") as HTMLElement;
+    expect(banner).toHaveClass("kind-rejected");
+    expect(banner).toHaveTextContent("The proposal was rejected");
+    expect(banner).toHaveTextContent("The person's reason: The crew is closer to another call.");
+    expect(banner).toHaveTextContent("No unit was sent");
+    expect(banner).not.toHaveTextContent(/Human decision required|POL-DISPATCH-001|has stopped/);
+    expect(plate("assist")).toHaveTextContent("Paused: manual mode");
+    expect(plate("operator")).toHaveTextContent("Your review");
+    expect(plate("operator")).not.toHaveTextContent("Took over the call");
+  });
+
+  it("says that a person who switched the assistance off is working by hand, not that anything was escalated", () => {
+    const manual = setManualMode(play("fi-chest-pain")[1], true);
+    mount(manual);
+    expect(document.querySelector(".cty-hud")).toHaveTextContent("Manual mode: a person has the call");
+    expect(screen.queryByText(/Escalated/)).not.toBeInTheDocument();
+    const banner = document.querySelector(".cty-handover") as HTMLElement;
+    expect(banner).toHaveClass("kind-manual");
+    expect(banner).toHaveTextContent("Manual mode: AI assistance is paused");
+    expect(banner).toHaveTextContent("AI recommendations are paused. The operator retains the call workspace.");
+    expect(plate("operator")).toHaveTextContent("Working by hand");
+    expect(plate("assist")).toHaveTextContent("Paused: manual mode");
   });
 
   it("counts what the agents have prepared and is still waiting for a person to take, apart from what reached the caller", () => {
@@ -346,6 +375,44 @@ describe("testing the gate against the server", () => {
     expect(within(rows[0]).getByRole("button", { name: "Ask the server" })).toBeDisabled();
   });
 
+  it("holds that question back when the server already has a proposal that the page has not been told about", async () => {
+    const calls: { url: string; method?: string }[] = [];
+    // The page still shows the call before the proposal; the server has moved on to awaiting approval.
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push({ url, method: init?.method });
+      return new Response(JSON.stringify(proposed), { headers: { "Content-Type": "application/json" } });
+    }));
+    mount(play("fi-chest-pain")[2]);
+    fireEvent.click(screen.getByRole("tab", { name: "Test the gate" }));
+    const rows = screen.getAllByRole("listitem").filter((item) => item.textContent?.includes("Can anyone approve when nothing is proposed?"));
+    expect(within(rows[0]).getByRole("button", { name: "Ask the server" })).toBeEnabled();
+    fireEvent.click(within(rows[0]).getByRole("button", { name: "Ask the server" }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(10); });
+    expect(calls.filter((call) => call.method === "POST")).toEqual([]);
+    expect(screen.getByText(/A proposal is waiting on the server right now/)).toBeInTheDocument();
+    expect(document.querySelectorAll(".cty-results li:not(:has(.cty-chip.recorded))")).toHaveLength(0);
+    expect(within(rows[0]).getByRole("button", { name: "Ask the server" })).toBeEnabled();
+  });
+
+  it("asks that question with a unit that exists nowhere, so that it cannot approve one even if a proposal arrives in the meantime", async () => {
+    const before = play("fi-chest-pain")[2];
+    const posts: unknown[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, init?: RequestInit) => {
+      if (init?.method === "POST") {
+        posts.push(JSON.parse(String(init.body)));
+        return new Response(JSON.stringify({ error: "No dispatch proposal is awaiting approval." }), { status: 400, headers: { "Content-Type": "application/json" } });
+      }
+      return new Response(JSON.stringify(before), { headers: { "Content-Type": "application/json" } });
+    }));
+    mount(before);
+    fireEvent.click(screen.getByRole("tab", { name: "Test the gate" }));
+    const rows = screen.getAllByRole("listitem").filter((item) => item.textContent?.includes("Can anyone approve when nothing is proposed?"));
+    fireEvent.click(within(rows[0]).getByRole("button", { name: "Ask the server" }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(10); });
+    expect(posts).toEqual([{ role: "operator", unitId: "NO-PROPOSAL-PROBE" }]);
+    expect(screen.getByText("No dispatch proposal is awaiting approval.")).toBeInTheDocument();
+  });
+
   it("asks nothing until there is a call to ask about", () => {
     mount();
     fireEvent.click(screen.getByRole("tab", { name: "Test the gate" }));
@@ -446,7 +513,7 @@ describe("choosing an agent on the stage", () => {
 });
 
 describe("the questions a careful customer asks", () => {
-  it("answers the identity question without claiming more than the proof of concept does, and the false-containment question with measured numbers", async () => {
+  it("answers the identity question without claiming more than the proof of concept does, and the false-containment question with measured numbers, held-out half first", async () => {
     vi.useRealTimers();
     mount(play("fi-chest-pain").at(-1));
     fireEvent.click(screen.getByRole("tab", { name: "If asked" }));
@@ -454,11 +521,60 @@ describe("the questions a careful customer asks", () => {
     expect(within(identity.closest("details") as HTMLElement).getByText(/In this proof of concept, you do not\. Nobody signs in/)).toBeInTheDocument();
 
     const { defaultEvaluation } = await import("../../../shared/ministry/channels/evaluate");
-    const contained = defaultEvaluation().all.falseContainment;
+    const { heldOut, all } = defaultEvaluation();
     const danger = screen.getByText(/ever send someone in danger away/).closest("details") as HTMLElement;
-    expect(within(danger).getByText("Emergency contacts it contained").nextElementSibling).toHaveTextContent(`${contained.count} / ${contained.of}`);
+    // The half that was not used to build the classifier comes first, then everything, which includes the half it was tuned on.
+    const rows = [...danger.querySelectorAll(".cty-facts > div:not(.cty-facts-note)")].map((row) => row.textContent ?? "");
+    expect(rows[0]).toContain("Held-out emergency contacts it contained");
+    expect(rows[0]).toContain(`${heldOut.falseContainment.count} / ${heldOut.falseContainment.of}`);
+    expect(rows[1]).toContain(`${(heldOut.falseContainment.high * 100).toFixed(1)}%`);
+    expect(rows[2]).toContain(`${all.falseContainment.count} / ${all.falseContainment.of}`);
     expect(within(danger).getByText(/Zero on a set is not proof of zero/)).toHaveTextContent(/synthetic/);
     expect(within(danger).getByText("MEASURED")).toBeInTheDocument();
-    expect(screen.getByText(/No latency or cost budget has been approved or measured/)).toBeInTheDocument();
+    // The numbers belong to the showcase's classifier; the agent in the city is the narrower one.
+    expect(within(danger).getByText(/These figures are about the Ministry showcase's classifier/)).toHaveTextContent(/clinical safety validation absent/);
+  });
+
+  it("does not say that no latency is measured, and does not say that the call is guaranteed not to wait for the AI", async () => {
+    vi.useRealTimers();
+    mount(play("fi-chest-pain").at(-1));
+    fireEvent.click(screen.getByRole("tab", { name: "If asked" }));
+    const fast = (await screen.findByText(/Is that clock real/, undefined, { timeout: 5000 })).closest("details") as HTMLElement;
+    expect(within(fast).getByText(/does measure how long its server takes to process each transcript turn/)).toHaveTextContent(/not speech recognition or translation/);
+    expect(within(fast).getByText(/No approved latency threshold and no load evidence/)).toBeInTheDocument();
+    expect(fast).not.toHaveTextContent(/No latency or cost budget/);
+    const slow = screen.getByText(/What if the AI is slow, or down/).closest("details") as HTMLElement;
+    expect(slow).toHaveTextContent(/In the design the call does not wait for the AI/);
+    expect(slow).toHaveTextContent(/no failover between providers/);
+  });
+
+  it("says that a decision is kept when later evidence arrives, and that the review is for live calls", async () => {
+    vi.useRealTimers();
+    mount(play("fi-chest-pain").at(-1));
+    fireEvent.click(screen.getByRole("tab", { name: "If asked" }));
+    const approves = (await screen.findByText(/What if the operator approves everything without looking/, undefined, { timeout: 5000 })).closest("details") as HTMLElement;
+    expect(approves).toHaveTextContent(/On a live call, speech or facts that arrive after the approval open a review: the decision is kept, not changed/);
+    expect(approves).not.toHaveTextContent(/reopen it for review/);
+  });
+
+  it("answers the rejection and the manual-mode question apart from escalation", async () => {
+    vi.useRealTimers();
+    mount(play("fi-chest-pain").at(-1));
+    fireEvent.click(screen.getByRole("tab", { name: "If asked" }));
+    const no = (await screen.findByText(/What happens when the person says no/, undefined, { timeout: 5000 })).closest("details") as HTMLElement;
+    expect(no).toHaveTextContent(/needs a written reason/);
+    expect(no).toHaveTextContent(/The city shows this as a rejection, not as an escalation/);
+    expect(no).toHaveTextContent(/An escalation is different: the Safety Policy stops an agent/);
+  });
+
+  it("is straight about the two agents whose level in the scope is above the cap in the Who is in charge lab", async () => {
+    vi.useRealTimers();
+    mount(play("fi-chest-pain").at(-1));
+    fireEvent.click(screen.getByRole("tab", { name: "If asked" }));
+    const caps = (await screen.findByText(/caps speech to callers at L2/, undefined, { timeout: 5000 })).closest("details") as HTMLElement;
+    expect(caps).toHaveTextContent(/for two of the five agents they do not agree/);
+    expect(caps).toHaveTextContent(/Triage Guidance is the first exception/);
+    expect(caps).toHaveTextContent(/Non-Urgent Contact is the second/);
+    expect(caps).toHaveTextContent(/it does not claim that the agent has been cleared to run unattended/);
   });
 });

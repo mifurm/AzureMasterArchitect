@@ -34,6 +34,8 @@ import { FleetMap } from "../FleetMap";
 import { EvaluationDashboard, ExecutiveDashboard } from "../ministry-reports";
 import { Showcase } from "../showcase/Showcase";
 import { CityPanel, RecordedCity, StoryPicker, loadRecording, storyById } from "../showcase/city";
+import { plainFailure } from "./failure";
+import { activeStageOf } from "./stage";
 import type { StoryId } from "../../shared/ministry/city/recording";
 import { usePrefersReducedMotion } from "../showcase/channels/useReducedMotion";
 import { ModeSwitch } from "../ModeSwitch";
@@ -992,9 +994,13 @@ const decisionLanded = (before: SimulationSession, after: SimulationSession): bo
   (!before.dispatchRejected && after.dispatchRejected) ||
   (before.record?.status !== "approved" && after.record?.status === "approved");
 
-function BusinessDemo({ scenarios, onSessionChange }: {
+function BusinessDemo({ scenarios, onSessionChange, apiProblem, onRetry }: {
   scenarios: ScenarioSummary[];
   onSessionChange: (session: SimulationSession | undefined) => void;
+  /** Why the demo's own data could not be loaded, when it could not. The live call is out of reach then; the recording is not. */
+  apiProblem?: string;
+  /** Asks for that data again. Resolves true when it came. */
+  onRetry?: () => Promise<boolean>;
 }) {
   const { t, tr, locale } = useI18n();
   const reducedMotion = usePrefersReducedMotion();
@@ -1006,12 +1012,19 @@ function BusinessDemo({ scenarios, onSessionChange }: {
   const [failure, setFailure] = useState<string>();
   /** True while the city plays the recording of the real API in place of the live call. */
   const [playback, setPlayback] = useState(false);
+  const [retrying, setRetrying] = useState(false);
+  const [stillDown, setStillDown] = useState(false);
   const latestRun = useRef(0);
   latestRun.current = run;
+  // A workspace that was unmounted when the recording started may still be answered: its call is not the one on the stage.
+  const playing = useRef(false);
+  playing.current = playback;
   const lastSeen = useRef<SimulationSession | undefined>(undefined);
   const cityRef = useRef<HTMLElement>(null);
   const storyDefinition = storyById(story);
   const callOpen = session?.workflowMode === "live" && !session.callClosed;
+  const offline = apiProblem !== undefined;
+  const problem = failure ?? apiProblem;
   const behavior: ScrollBehavior = reducedMotion ? "auto" : "smooth";
   // The recording that stands in for a live call that fails is fetched now, while the network is there, not when it is needed.
   useEffect(() => {
@@ -1026,16 +1039,34 @@ function BusinessDemo({ scenarios, onSessionChange }: {
     onSessionChange(undefined);
     setRun((value) => value + 1);
   };
-  const showCity = useCallback(() => {
-    cityRef.current?.querySelector(".cty-frame")?.scrollIntoView?.({ behavior, block: "start" });
+  // Without the API there is no live call to begin: ask for the data again, and begin when it has come.
+  const retry = () => {
+    setRetrying(true);
+    setStillDown(false);
+    void (onRetry?.() ?? Promise.resolve(false))
+      .then((loaded) => { if (loaded) begin(); else setStillDown(true); })
+      .finally(() => setRetrying(false));
+  };
+  // `focus` is for after a decision: the button that made it is gone from the page, and the keyboard would otherwise be left on nothing.
+  const showCity = useCallback((focus = false) => {
+    const frame = cityRef.current?.querySelector<HTMLElement>(".cty-frame");
+    frame?.scrollIntoView?.({ behavior, block: "start" });
+    if (focus) frame?.focus?.({ preventScroll: true });
   }, [behavior]);
   useEffect(() => {
     if (run) showCity();
   }, [run, showCity]);
+  // A call that was asked for and never answered is a failure too, not a city that says "Starting the call…" for ever.
+  const starting = run > 0 && !session && failure === undefined && !playback;
+  useEffect(() => {
+    if (!starting) return;
+    const timer = window.setTimeout(() => setFailure("The server did not answer in time."), 10_000);
+    return () => window.clearTimeout(timer);
+  }, [starting, run]);
   // The notice that the live call failed, or that a recording is playing, sits above the city: bring it into view when it appears.
   useEffect(() => {
-    if (failure || playback) cityRef.current?.querySelector(".demo-failure")?.scrollIntoView?.({ behavior, block: "start" });
-  }, [failure, playback, behavior]);
+    if (problem !== undefined || playback) cityRef.current?.querySelector(".demo-failure")?.scrollIntoView?.({ behavior, block: "start" });
+  }, [problem, playback, behavior]);
   /** Takes the presenter to where the person decides, and puts the keyboard there too. */
   const goTo = useCallback((id: string) => {
     const target = document.getElementById(id);
@@ -1053,12 +1084,12 @@ function BusinessDemo({ scenarios, onSessionChange }: {
     window.setTimeout(() => goTo(target), 120);
   }, [goTo]);
   const followCall = (next: SimulationSession | undefined) => {
-    // A call that was replaced while a request was still in flight must not move the city or the strip.
-    if (latestRun.current !== run) return;
+    // A call that was replaced while a request was still in flight must not move the city or the strip, nor one answered while a recording plays.
+    if (latestRun.current !== run || playing.current) return;
     const before = lastSeen.current;
     lastSeen.current = next;
     if (next) setFailure(undefined);
-    if (before && next && before.id === next.id && decisionLanded(before, next)) window.setTimeout(showCity, 250);
+    if (before && next && before.id === next.id && decisionLanded(before, next)) window.setTimeout(() => showCity(true), 250);
     setSession(next);
     onSessionChange(next);
   };
@@ -1071,10 +1102,7 @@ function BusinessDemo({ scenarios, onSessionChange }: {
     ["DECIDE", "A human operator makes the final decision"],
     ["DOCUMENT", "The incident record is drafted and audited"]
   ];
-  const activeStage = Math.min(
-    session ? Math.max(0, session.stepIndex * 2 + (session.status === "awaiting-approval" ? 4 : 1)) : 0,
-    stages.length - 1
-  );
+  const activeStage = activeStageOf(session, stages.length);
   return (
     <main className="demo-page">
       <header className={run ? "demo-hero compact" : "demo-hero"}>
@@ -1084,9 +1112,9 @@ function BusinessDemo({ scenarios, onSessionChange }: {
           <p>{t("Watch one synthetic 112 call move through a safe, auditable AI-assisted workflow.")}</p>
           <StoryPicker value={story} disabled={callOpen} onPick={(next) => (run && !playback ? begin(next) : setStory(next))} />
         </div>
-        <button className="demo-launch" disabled={callOpen} onClick={() => begin()} type="button">
+        <button className="demo-launch" disabled={callOpen || retrying} onClick={() => (offline ? setPlayback(true) : begin())} type="button">
           <span>▶</span>
-          {run ? t("Replay the story") : t("Run the story")}
+          {offline ? tr("Play the recorded run") : run ? t("Replay the story") : t("Run the story")}
         </button>
       </header>
       <details className="panel business-context">
@@ -1108,15 +1136,18 @@ function BusinessDemo({ scenarios, onSessionChange }: {
         </div>
       </details>
       <section className="demo-city" ref={cityRef} aria-label={tr("Northstar City")}>
-        {failure && !playback && (
+        {problem !== undefined && !playback && (
           <div className="demo-failure" role="alert">
             <div>
-              <strong>{tr(session ? "The live call was interrupted" : "The live call could not start")}</strong>
-              <span>{tr(failure)}</span>
-              <small>{tr(session ? "The city shows the last state it received." : "Nothing was recorded. The agents are standing by.")}</small>
+              <strong>{tr(offline ? "The demo cannot reach its API" : session ? "The live call was interrupted" : "The live call could not start")}</strong>
+              <span>{tr(plainFailure(problem))}</span>
+              <small>{tr(offline ? "Nothing was started. A recording of the real API can be played instead."
+                : session ? "The city shows the last state it received. The demo keeps asking for the next step."
+                  : "Nothing was recorded. The agents are standing by.")}</small>
+              {offline && stillDown && <small>{tr("The API still does not answer.")}</small>}
             </div>
             <div className="demo-failure-actions">
-              <button className="secondary-button" type="button" onClick={() => begin()}>{tr("Try the call again")}</button>
+              <button className="secondary-button" type="button" disabled={retrying} onClick={() => (offline ? retry() : begin())}>{tr(offline ? "Try again" : "Try the call again")}</button>
               <button className="primary-button" type="button" onClick={() => setPlayback(true)}>{tr("Play the recorded run")}</button>
             </div>
           </div>
@@ -1124,15 +1155,19 @@ function BusinessDemo({ scenarios, onSessionChange }: {
         {playback ? (
           <>
             <div className="demo-failure recorded" role="status">
-              <div><strong>{tr("Playing a recording of the real API")}</strong><span>{tr("This is not a live call. The live demo needs the API and its database.")}</span></div>
+              <div>
+                <strong>{tr("Playing a recording of the real API")}</strong>
+                <span>{tr("This is not a live call. The live demo needs the API and its database.")}</span>
+                {stillDown && <small>{tr("The API still does not answer.")}</small>}
+              </div>
               <div className="demo-failure-actions">
-                <button className="secondary-button" type="button" onClick={() => begin()}>{tr("Back to the live call")}</button>
+                <button className="secondary-button" type="button" disabled={retrying} onClick={() => (offline ? retry() : begin())}>{tr("Back to the live call")}</button>
               </div>
             </div>
             <RecordedCity key={story} story={story} />
           </>
         ) : (
-          <CityPanel session={session} onDecide={decide} onStart={run || callOpen ? undefined : () => begin()} starting={run > 0 && !session && !failure} />
+          <CityPanel session={session} onDecide={decide} onStart={run || callOpen || offline ? undefined : () => begin()} starting={starting} />
         )}
       </section>
       <section className="demo-stage-strip">
@@ -1155,7 +1190,7 @@ function BusinessDemo({ scenarios, onSessionChange }: {
             autoStart
             showPane={paneRequest}
             onSessionChange={followCall}
-            onFailure={(message) => { if (latestRun.current === run) setFailure(message); }}
+            onFailure={(message) => { if (latestRun.current === run && !playing.current) setFailure(message); }}
           />
         ) : (
           <div className="demo-placeholder">
@@ -1195,17 +1230,24 @@ export function DemoApplication() {
     setView(profile.defaultView);
   };
 
-  useEffect(() => {
-    Promise.all([api.scenarios(), api.evaluation(), api.executiveReport()])
-      .then(([scenarioData, evaluation, executive]) => {
-        setScenarios(scenarioData);
-        setReport(evaluation);
-        setExecutiveReport(executive);
-      })
-      .catch((error: unknown) => {
-        setLoadingError(error instanceof Error ? error.message : "Unable to load the POC.");
-      });
+  /** Loads what the views need. The business demo does not wait for it to succeed: it can play its recording without it. */
+  const load = useCallback(async (): Promise<boolean> => {
+    try {
+      const [scenarioData, evaluation, executive] = await Promise.all([api.scenarios(), api.evaluation(), api.executiveReport()]);
+      setScenarios(scenarioData);
+      setReport(evaluation);
+      setExecutiveReport(executive);
+      setLoadingError(undefined);
+      return true;
+    } catch (error: unknown) {
+      setLoadingError(error instanceof Error ? error.message : "Unable to load the POC.");
+      return false;
+    }
   }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
 
   const navigation = useMemo(
     () => [
@@ -1267,14 +1309,15 @@ export function DemoApplication() {
       {liveCallOpen && <p className="locale-notice">{t("End the live call and save pending evidence before switching workspace or role.")}</p>}
       {storageWarning && <p className="warning-banner" role="status">{t("Language preference could not be saved in this browser.")}</p>}
 
-      {view === "showcase" ? <Showcase /> : loadingError ? (
-        <div className="fatal-error"><h1>{t("POC service unavailable")}</h1><p>{tr(loadingError)}</p></div>
+      {view === "showcase" ? <Showcase /> : view === "demo" && (scenarios.length > 0 || loadingError !== undefined) ? (
+        <BusinessDemo scenarios={scenarios} apiProblem={loadingError} onRetry={load} onSessionChange={trackCall} />
+      ) : loadingError ? (
+        <div className="fatal-error"><h1>{t("POC service unavailable")}</h1><p>{tr(plainFailure(loadingError))}</p></div>
       ) : !scenarios.length ? (
         <div className="loading-state">{t("Initializing secure simulation environment…")}</div>
       ) : (
         <>
           {view === "operations" && <OperatorWorkspace scenarios={scenarios} role={activeRole} onSessionChange={trackCall} />}
-          {view === "demo" && <BusinessDemo scenarios={scenarios} onSessionChange={trackCall} />}
           {view === "executive" && <ExecutiveDashboard report={executiveReport} />}
           {view === "evaluation" && <EvaluationDashboard report={report} />}
           {view === "assurance" && <AssuranceView report={report} />}

@@ -54,7 +54,18 @@ describe("the recorded run of the real API", () => {
       ["no-proposal", 400], ["agent-role", 400], ["wrong-role", 403], ["identity", 403]
     ]);
     expect(recording.probes.every((probe) => probe.unchanged)).toBe(true);
-    expect(recording.probes.find((probe) => probe.id === "identity")?.message).toBe("Authenticated identity is not authorized for the operator role.");
-    expect(recording.audit).toMatchObject({ verified: true });
+    const identity = recording.probes.find((probe) => probe.id === "identity");
+    expect(identity?.message).toBe("Authenticated identity is not authorized for the operator role.");
+    expect(identity?.setup).toMatch(/throwaway development token, signed with a one-time secret/);
+  });
+
+  it("holds the server's verdict on the audit chain of each call, counted over that call's own events", () => {
+    for (const [name, story] of Object.entries(recording.stories)) {
+      expect(story.audit.verified, name).toBe(true);
+      expect(story.audit.eventCount, name).toBe(story.steps.at(-1)!.session.audit.length);
+      expect(story.audit.storedHead, name).toMatch(/^[0-9a-f]{64}$/);
+    }
+    // Three different calls, three different chains: a verdict on one must never be shown beside another.
+    expect(new Set(Object.values(recording.stories).map((story) => story.audit.storedHead)).size).toBe(3);
   });
 });

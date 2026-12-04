@@ -129,6 +129,7 @@
 .cty-bld[data-working="true"] .cty-pad { fill: color-mix(in srgb, var(--acc) 30%, transparent); stroke: color-mix(in srgb, var(--acc) 80%, transparent); animation: cty-pad 1.4s ease-in-out infinite; }
 .cty-bld[data-phase="waiting-for-human"] .cty-pad { fill: color-mix(in srgb, var(--cty-human) 36%, transparent); stroke: var(--cty-human); animation: cty-pad 1.1s ease-in-out infinite; }
 .cty-bld[data-phase="handed-over"] .cty-pad { fill: color-mix(in srgb, var(--red) 30%, transparent); stroke: var(--red); }
+.cty-bld[data-phase="paused"] .cty-pad { fill: color-mix(in srgb, var(--cty-human) 20%, transparent); stroke: var(--cty-human); stroke-dasharray: 5 4; }
 .cty-bld[data-phase="not-needed"] { opacity: 0.5; filter: saturate(0.35); }
 .cty-bld.selected .cty-pad { stroke: var(--accent); fill: color-mix(in srgb, var(--accent) 22%, transparent); }
 
@@ -180,6 +181,8 @@
 .cty-operator[data-phase="deciding"] .halo { fill: color-mix(in srgb, var(--cty-human) 42%, transparent); stroke: var(--cty-human); animation: cty-pad 1s ease-in-out infinite; }
 .cty-operator[data-phase="deciding"] .cty-beacon { animation-duration: 0.7s; }
 .cty-operator[data-phase="took-over"] .halo { fill: color-mix(in srgb, var(--red) 30%, transparent); stroke: var(--red); }
+.cty-operator[data-cause="manual"] .halo,
+.cty-operator[data-cause="rejected"] .halo { fill: color-mix(in srgb, var(--cty-human) 26%, transparent); stroke: var(--cty-human); }
 .cty-pin { animation: cty-bob 2.8s ease-in-out infinite; }
 .cty-pin-body { fill: var(--cty-human); stroke: color-mix(in srgb, var(--shade) 30%, transparent); stroke-width: 1; }
 .cty-pin-head,
@@ -221,9 +224,9 @@
 
 /* ---------- plates and captions ---------- */
 
-/* One unit for every label on the stage: it follows the stage's width, so a smaller city gets smaller plates. */
+/* One unit for every label on the stage: it follows the stage's width, so a smaller city gets smaller plates, but never smaller than something a room can read. */
 .cty-stage,
-.cty-extras { --u: max(var(--fs-floor, 0px), clamp(9.4px, 1.06cqw, 14px)); }
+.cty-extras { --u: max(var(--fs-floor, 0px), clamp(10.5px, 1.06cqw, 14px)); }
 
 .cty-slot {
   position: absolute;
@@ -254,7 +257,7 @@
   transition: border-color 0.2s, transform 0.2s;
 }
 
-.cty-plate.static { cursor: default; pointer-events: none; padding: calc(var(--u) * 0.25) calc(var(--u) * 0.7); font-size: calc(var(--u) * 0.98); }
+.cty-plate.static { cursor: default; pointer-events: none; padding: calc(var(--u) * 0.25) calc(var(--u) * 0.7); font-size: var(--u); }
 .cty-plate:hover { transform: translateY(-2px); }
 .cty-plate:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .cty-plate.selected { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent), 0 5px 16px color-mix(in srgb, var(--shade) 30%, transparent); }
@@ -272,14 +275,16 @@
   border-radius: 4px;
   background: color-mix(in srgb, var(--acc) 24%, transparent);
   color: var(--acc-text);
-  font: 800 calc(var(--u) * 0.95) / 1.3 var(--font-mono-ui);
+  font: 800 var(--u) / 1.3 var(--font-mono-ui);
   letter-spacing: 0.04em;
 }
-.cty-status { color: var(--text-2); font: 600 calc(var(--u) * 0.95) / 1.25 var(--font-mono-ui); }
-.cty-tally-line { margin-top: 2px; padding-top: 3px; border-top: 1px solid var(--line); color: var(--text); font: 700 calc(var(--u) * 0.95) / 1.2 var(--font-ui); }
+.cty-status { color: var(--text-2); font: 600 var(--u) / 1.25 var(--font-mono-ui); }
+.cty-tally-line { margin-top: 2px; padding-top: 3px; border-top: 1px solid var(--line); color: var(--text); font: 700 var(--u) / 1.2 var(--font-ui); }
 .cty-plate.waiting-for-human { border-color: var(--amber-hi); }
 .cty-plate.waiting-for-human .cty-status,
-.cty-plate.deciding .cty-status { color: var(--amber-hi); }
+.cty-plate.deciding .cty-status,
+.cty-plate.paused .cty-status { color: var(--amber-hi); }
+.cty-plate.paused { border-style: dashed; }
 .cty-plate.handed-over { border-color: var(--red); }
 .cty-plate.handed-over .cty-status,
 .cty-plate.took-over .cty-status { color: var(--red); }
@@ -298,9 +303,13 @@
   pointer-events: none;
 }
 
-.cty-slot[data-side="left"] .cty-bubbles { bottom: auto; top: 0; right: calc(100% + 10px); justify-items: end; max-width: calc(var(--u) * 16); }
+/* Never wider than the room between the plate and the stage's left edge, whatever the stage's width or the language. */
+.cty-slot[data-side="left"] .cty-bubbles { bottom: auto; top: 0; right: calc(100% + 10px); justify-items: end; max-width: max(calc(var(--u) * 9), min(calc(var(--u) * 16), calc(var(--slot-x, 0.5) * 100cqw - var(--u) * 9.5 - 16px))); }
 .cty-slot[data-side="right"] .cty-bubbles { bottom: auto; top: 0; left: calc(100% + 10px); justify-items: start; }
 .cty-slot[data-side="below"] .cty-bubbles { bottom: auto; top: calc(100% + var(--u) * 9); }
+.cty-slot[data-side="above-right"] .cty-bubbles { left: 0; justify-items: start; max-width: calc(var(--u) * 22); }
+/* The non-urgent agent's script lines are the longest on the stage: they open to its right, clear of the operator's inbox in the corner, and stop short of the depot. */
+.cty-slot[data-slot="nonurgent"] .cty-bubbles { max-width: calc(var(--u) * 20); }
 
 .cty-bubble {
   display: block;
@@ -352,7 +361,7 @@
 
 .cty-inbox-title {
   color: var(--amber-hi);
-  font: 800 calc(var(--u) * 0.98) / 1 var(--font-mono-ui);
+  font: 800 var(--u) / 1 var(--font-mono-ui);
   letter-spacing: 0.12em;
   text-transform: uppercase;
   text-shadow: 0 1px 6px color-mix(in srgb, var(--ink) 80%, transparent);
@@ -397,7 +406,7 @@
   backdrop-filter: blur(6px);
 }
 
-.cty-start small { color: var(--muted); font: 600 calc(var(--u) * 0.96) / 1.3 var(--font-ui); }
+.cty-start small { color: var(--muted); font: 600 var(--u) / 1.3 var(--font-ui); }
 .cty-start:hover { background: color-mix(in srgb, var(--accent) 16%, var(--surface)); }
 .cty-start:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 .cty-start.busy { border-style: dashed; cursor: progress; pointer-events: none; }
@@ -412,7 +421,7 @@
   border-radius: 999px;
   background: color-mix(in srgb, var(--surface) 94%, transparent);
   color: var(--text);
-  font: 700 calc(var(--u) * 0.96) / 1.2 var(--font-mono-ui);
+  font: 700 var(--u) / 1.2 var(--font-mono-ui);
   letter-spacing: 0.02em;
   z-index: 3;
   animation: cty-pop 0.28s ease-out;
@@ -425,19 +434,24 @@
   top: calc(var(--u) * 0.9);
   display: grid;
   gap: 2px;
-  width: min(40%, calc(var(--u) * 40));
+  width: min(44%, calc(var(--u) * 42));
   padding: calc(var(--u) * 0.55) calc(var(--u) * 1.1);
   border: 2px solid var(--red);
   border-radius: calc(var(--u) * 0.8);
   background: var(--surface);
   color: var(--text);
-  font: 600 calc(var(--u) * 0.95) / 1.35 var(--font-ui);
+  font: 600 var(--u) / 1.35 var(--font-ui);
   box-shadow: 0 8px 24px color-mix(in srgb, var(--shade) 30%, transparent);
   pointer-events: auto;
   z-index: 3;
 }
 .cty-handover strong { color: var(--red); font: 800 calc(var(--u) * 1.1) / 1.2 var(--font-ui); }
 .cty-handover span { color: var(--text-2); }
+/* Only a policy stop is an alarm. A person's "no", and manual mode, are decisions: amber, like every other place a person acts. */
+.cty-handover.kind-rejected,
+.cty-handover.kind-manual { border-color: var(--cty-human); }
+.cty-handover.kind-rejected strong,
+.cty-handover.kind-manual strong { color: var(--amber-hi); }
 
 /* ---------- the Business demo around it ---------- */
 
@@ -450,7 +464,7 @@
 
 .demo-city .cty-root { max-width: 1320px; margin-inline: auto; }
 /* Leaves room for the sticky navigation above and the start of the proof below, so the whole stage fits on a laptop screen. */
-.demo-city .cty-frame { width: min(100%, max(640px, calc((100vh - 256px) * 1.7143))); margin-inline: auto; scroll-margin-top: 138px; }
+.demo-city .cty-frame { width: min(100%, max(640px, calc((100vh - 200px) * 1.7143))); margin-inline: auto; scroll-margin-top: 138px; }
 
 /* The live call could not start, was interrupted, or the city is playing a recording: said above the city, with the way on. */
 .demo-failure {
@@ -534,6 +548,9 @@
 }
 
 .cty-bar-meta small { color: var(--muted); font-size: 12px; line-height: 1.4; }
+/* The shared kit's two smallest labels sit in this header: shown to a room, they get the stage's floor. */
+.cty-bar .eyebrow,
+.cty-bar .k-badge { font-size: max(10.5px, var(--fs-floor, 0px)); }
 
 .cty-legend {
   display: flex;
@@ -566,6 +583,8 @@
   border-radius: 12px;
   background: var(--surface);
   overflow: hidden;
+  /* Below the sticky navigation, so that a plate that brings the drawer into view does not leave its top under it. */
+  scroll-margin-top: 138px;
 }
 
 .cty-tabs {
@@ -613,8 +632,11 @@
 .cty-table tbody th { font: 700 14px/1.3 var(--font-ui); color: var(--text); }
 .cty-table tbody th small { display: block; margin-top: 2px; color: var(--muted); font: 600 11.5px/1.3 var(--font-mono-ui); text-transform: none; letter-spacing: 0; }
 .cty-table tr.selected { background: color-mix(in srgb, var(--accent) 7%, transparent); }
-.cty-table tr.idle td,
-.cty-table tr.idle th { opacity: 0.7; }
+/* A row about an agent this call does not use is quieter, not fainter: faded text fell to 3:1; these tokens pass AA in every theme. */
+.cty-table tr.idle th { color: var(--text-2); }
+.cty-table tr.idle td { color: var(--muted); }
+.cty-table tr.idle td b { color: var(--text-2); }
+.cty-table tr.idle td i { color: var(--muted); }
 .cty-table td small { display: block; color: var(--muted); font: 500 11.5px/1.35 var(--font-ui); text-transform: none; letter-spacing: 0; }
 .cty-table td b { color: var(--text); font-weight: 800; }
 .cty-table td i { color: var(--text-2); }
@@ -733,7 +755,7 @@
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 
 /* A narrow stage: drop the secondary lines first, then the captions, then let the overlays flow below the scene. */
-@container cty (max-width: 940px) {
+@container cty (max-width: 860px) {
   .cty-tally-line { display: none; }
 }
 

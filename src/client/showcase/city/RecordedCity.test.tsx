@@ -102,7 +102,20 @@ describe("the recorded run", () => {
 
     fireEvent.click(screen.getByRole("tab", { name: "Ledger" }));
     expect(screen.queryByRole("button", { name: "Verify the audit chain" })).not.toBeInTheDocument();
-    expect(screen.getByText(/When this run was recorded, the server verified/)).toHaveTextContent(`${recording.audit.eventCount} events`);
+    const chain = screen.getByText(/When this run was recorded, the server verified this call's whole audit chain/);
+    expect(chain).toHaveTextContent(`${recording.stories.emergency.audit.eventCount} events`);
+    expect(chain).toHaveTextContent("The table lists the events played so far.");
+  });
+
+  it("gives each recorded call the verdict on its own audit chain, never another call's", () => {
+    for (const [name, story] of Object.entries(recording.stories)) {
+      const { unmount } = render(<I18nProvider><CityPanel recorded recording={recording} session={story.steps.at(-1)!.session} /></I18nProvider>);
+      fireEvent.click(screen.getByRole("tab", { name: "Ledger" }));
+      const chain = screen.getByText(/When this run was recorded, the server verified this call's whole audit chain/);
+      expect(chain, name).toHaveTextContent(`${story.audit.eventCount} events`);
+      expect(chain, name).toHaveTextContent(story.audit.storedHead.slice(0, 10));
+      unmount();
+    }
   });
 
   it("keeps the arrow keys on its tabs to itself, so the showcase does not move on to another chapter", async () => {

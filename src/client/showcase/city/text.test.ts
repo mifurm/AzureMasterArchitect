@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { scenarios } from "../../../server/data/scenarios";
 import { advanceSession, approveDispatch, approveRecord, createSession, rejectDispatch } from "../../../server/domain/simulation";
@@ -11,7 +12,7 @@ import { polishMessages } from "../../messages-pl";
 import { agentCopy, levelMeaning } from "./copy";
 import { probeText } from "./probe";
 import { stories } from "./stories";
-import { agentStatus, agentTally, flowLabel, operatorStatus } from "./text";
+import { agentStatus, agentTally, flowLabel, handoverText, operatorStatus } from "./text";
 
 const catalogued = (text: string): boolean => Object.hasOwn(messages, text) && Object.hasOwn(polishMessages, text);
 
@@ -45,7 +46,7 @@ describe("the words of the city are in all four languages", () => {
   });
 
   it("has every status the plates and the table can show in the catalogue, whatever the phase", () => {
-    const phases: AgentPhase[] = ["standing-by", "working", "waiting-for-human", "handed-over", "finished", "not-needed"];
+    const phases: AgentPhase[] = ["standing-by", "working", "waiting-for-human", "handed-over", "paused", "finished", "not-needed"];
     const operatorPhases: OperatorPhase[] = ["standing-by", "listening", "deciding", "took-over", "decided"];
     const base = observeSession(play("fi-chest-pain")[1]);
     const missing = new Set<string>();
@@ -53,17 +54,46 @@ describe("the words of the city are in all four languages", () => {
     for (const agent of cityAgents) {
       for (const phase of phases) {
         for (const awaits of [undefined, "approval", "review", "confirmation"] as const) {
-          need(agentStatus({ ...base.agents[agent.id], phase, awaits }, { ...base, operator: "took-over" }));
-          need(agentStatus({ ...base.agents[agent.id], phase, awaits }, base));
+          for (const last of [undefined, { kind: "rejected", text: "A reason" }] as const) {
+            need(agentStatus({ ...base.agents[agent.id], phase, awaits, last }, { ...base, operator: "took-over" }));
+            need(agentStatus({ ...base.agents[agent.id], phase, awaits, last }, base));
+          }
         }
       }
     }
-    for (const phase of operatorPhases) for (const gate of ["waiting", "open", "idle"] as const) for (const flow of ["emergency", "non-urgent"] as const) {
-      need(operatorStatus(phase, { ...base, gate, flow }));
-      need(flowLabel(flow, phase));
+    for (const phase of operatorPhases) for (const gate of ["waiting", "open", "rejected", "idle"] as const) for (const flow of ["emergency", "non-urgent"] as const) {
+      for (const kind of [undefined, "escalated", "rejected", "manual"] as const) {
+        const handover = kind && { kind };
+        need(operatorStatus(phase, { ...base, gate, flow, handover }));
+        need(flowLabel(flow, handover));
+      }
     }
     need(flowLabel("unknown"));
     expect([...missing]).toEqual([]);
+  });
+
+  it("words the handover banner for each cause in the catalogue, and quotes the product rather than a stale ruling", () => {
+    const spoken: string[] = [];
+    const tr = (text: string) => { spoken.push(text); return text; };
+    const event = { id: "e", actor: "Operator", action: "Dispatch proposal rejected", detail: "Needed elsewhere.", level: "warning", timestamp: "2026-01-01T00:00:00Z" } as const;
+    for (const kind of ["escalated", "rejected", "manual"] as const) for (const record of ["none", "draft", "accepted"] as const) {
+      handoverText({ kind }, record, tr);
+      handoverText({ kind, event, warning: "A warning" }, record, tr);
+    }
+    expect(spoken.filter((text) => !catalogued(text) && text !== "A warning" && text !== event.detail)).toEqual([]);
+
+    const rejected = handoverText({ kind: "rejected", event }, "draft", (text) => text);
+    expect(rejected.title).toBe("The proposal was rejected");
+    expect(rejected.why).toBe("The person's reason: Needed elsewhere.");
+    expect(rejected.next).toContain("No unit was sent");
+    expect(rejected.next).toContain("record waits for a person to review it");
+    expect(handoverText({ kind: "rejected", event }, "accepted", (text) => text).next).not.toContain("record");
+    expect(handoverText({ kind: "manual", warning: "Speech confidence is low" }, "none", (text) => text)).toMatchObject({
+      title: "Manual mode: AI assistance is paused", why: "Speech confidence is low"
+    });
+    expect(flowLabel("emergency", { kind: "rejected" })).not.toMatch(/escalat/i);
+    expect(flowLabel("emergency", { kind: "manual" })).not.toMatch(/escalat/i);
+    expect(flowLabel("emergency", { kind: "escalated" })).toMatch(/Escalated/);
   });
 
   it("tallies each agent's output with catalogue labels only, label first", () => {
@@ -77,6 +107,15 @@ describe("the words of the city are in all four languages", () => {
     agentTally(view("dispatch", { units: 3 }, { last: { kind: "decided", text: "MED-214" } }), tr);
     agentTally(view("record", { drafts: 1, completeness: 88 }), tr);
     expect(spoken.filter((text) => !catalogued(text))).toEqual([]);
+  });
+
+  it("has every question and every label of the If asked tab in the catalogue; only its long answers stay English", () => {
+    const source = readFileSync(new URL("./IfAsked.tsx", import.meta.url), "utf8");
+    const titles = [...source.matchAll(/<Question question="([^"]+)">/g)].map((match) => match[1]);
+    const labels = [...source.matchAll(/<dt>\{tr\("([^"]+)"\)\}<\/dt>/g)].map((match) => match[1]);
+    expect(titles.length).toBeGreaterThanOrEqual(7);
+    expect(labels.length).toBeGreaterThanOrEqual(4);
+    expect([...titles, ...labels].filter((text) => !catalogued(text))).toEqual([]);
   });
 
   it("has every template a beat can carry in the catalogue, with the placeholders of its values", () => {

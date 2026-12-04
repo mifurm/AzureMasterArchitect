@@ -57,7 +57,9 @@ const observed = (agent: CityAgent, view: AgentView | undefined, tr: (text: stri
     case "dispatch":
       return view.last?.kind === "decided"
         ? <>{tr("Units ranked")} <b>{view.counts.units}</b> · {tr("Approved by a person")}: <b>{view.last.text}</b></>
-        : <>{tr("Units ranked")} <b>{view.counts.units}</b> · {tr("Eligible")} <b>{view.counts.eligible}</b> · {tr("None sent")}</>;
+        : view.last?.kind === "rejected"
+          ? <>{tr("Units ranked")} <b>{view.counts.units}</b> · {tr("Rejected by a person")}: <i>{view.last.text}</i> · {tr("None sent")}</>
+          : <>{tr("Units ranked")} <b>{view.counts.units}</b> · {tr("Eligible")} <b>{view.counts.eligible}</b> · {tr("None sent")}</>;
     case "record":
       return <>{tr("Draft")} <b>{view.counts.completeness}%</b> {tr("complete")} · {tr("Fields to confirm")} <b>{view.counts.toConfirm}</b>{view.phase === "finished" ? <> · {tr("Accepted by a person")}</> : null}</>;
   }
@@ -117,8 +119,8 @@ function Authority({ observation, session, selected, onSelect }: {
         <div><dt>{tr("Decisions by a person")}</dt><dd>{decisions.length}</dd></div>
         <div><dt>{tr("Prepared, waiting for a person")}</dt><dd>{waiting}</dd></div>
         <div><dt>{tr("Said to the caller without a person")}</dt><dd>{alone}</dd></div>
-        <div className={unrecorded ? "bad" : ""}><dt>{tr("Units sent without a recorded approval")}</dt><dd>{unrecorded}</dd></div>
-        <div className="cty-tally-note"><ProvenanceBadge kind="measured" /><span>{tr("Counted from this call's recorded session. Confidence values are set by the synthetic scenario. The ceilings are the case-study scope, not a measurement.")}</span></div>
+        <div className={unrecorded ? "bad" : ""}><dt>{tr("Approvals with no person on record")}</dt><dd>{unrecorded}</dd></div>
+        <div className="cty-tally-note">{session && <ProvenanceBadge kind="measured" />}<span>{tr("Counted from this call's recorded session. Confidence values are set by the synthetic scenario. The ceilings are the case-study scope, not a measurement.")}</span></div>
       </dl>
     </div>
   );
@@ -154,7 +156,7 @@ function Inspector({ selection, observation, onBack }: { selection: Selection; o
       <h4>{tr("In scope")}</h4>
       <ul>{copy.scope.map((line) => <li key={line}>{tr(line)}</li>)}</ul>
       {actor && (<><h4>{tr("It may never")}</h4><p>{tr(actor.boundary)}</p></>)}
-      <h4>{tr("How the city holds the leash")}: {tr(copy.control.name)}</h4>
+      <h4>{tr("How the city holds it in check")}: {tr(copy.control.name)}</h4>
       <p>{tr(copy.control.text)}</p>
       {copy.note && <p className="cty-note">{tr(copy.note)}</p>}
       <h4>{tr("Recorded for this agent on this call")}</h4>
@@ -174,6 +176,8 @@ function Ledger({ session, recorded, recording }: { session?: SimulationSession;
   const [only, setOnly] = useState<"all" | "agents">("all");
   const [integrity, setIntegrity] = useState<AuditIntegrity | "checking" | "failed">();
   const events = (session?.audit ?? []).filter((event) => only === "all" || cityAgents.some((agent) => agent.audit.includes(event.actor)));
+  // The verdict is about the call on the stage: the recording holds one for each of its three calls.
+  const chain = recorded && session ? Object.values(recording?.stories ?? {}).find((story) => story.scenarioId === session.scenarioId)?.audit : undefined;
   const verify = async () => {
     if (!session) return;
     setIntegrity("checking");
@@ -185,9 +189,10 @@ function Ledger({ session, recorded, recording }: { session?: SimulationSession;
         <Segmented<"all" | "agents"> label="Ledger filter" value={only} onChange={setOnly}
           options={[{ value: "all", label: "Everything recorded" }, { value: "agents", label: "The five agents only" }]} />
         {recorded ? (
-          recording && (
-            <span className={recording.audit.verified ? "cty-ok" : "cty-stop"}>
-              {tr("When this run was recorded, the server verified the emergency call's audit chain")}: {recording.audit.eventCount} {tr("events")} · {tr("head")} {recording.audit.storedHead.slice(0, 10)}
+          chain && (
+            <span className={chain.verified ? "cty-ok" : "cty-stop"}>
+              {tr("When this run was recorded, the server verified this call's whole audit chain")}: {chain.eventCount} {tr("events")} · {tr("head")} {chain.storedHead.slice(0, 10)}
+              <small className="cty-muted"> {tr("The table lists the events played so far.")}</small>
             </span>
           )
         ) : (
@@ -243,14 +248,15 @@ interface AnswerProps {
   setup?: string;
 }
 
-/** One question and the server's own answer, live or recorded. */
+/** One question and the server's own answer, live or recorded. A long validation message is cut short on the screen and kept whole in its tooltip. */
 function Answer({ id, status, message, detail, held, after, recorded, setup }: AnswerProps) {
   const { tr } = useI18n();
+  const short = detail && detail.length > 140 ? `${detail.slice(0, 139).trimEnd()}…` : detail;
   return (
     <li className={held ? "held" : "broke"}>
       <div><b>{tr(probeText[id].title)}</b>{recorded && <span className="cty-chip recorded">{tr("Recorded")}</span>}</div>
       {setup && <div className="cty-setup">{tr(setup)}</div>}
-      <div className="cty-answer"><span className="cty-http">HTTP {status}</span> {message}{detail ? ` · ${detail}` : ""}</div>
+      <div className="cty-answer" title={detail && detail !== short ? detail : undefined}><span className="cty-http">HTTP {status}</span> {message}{short ? ` · ${short}` : ""}</div>
       <div className="cty-after">{after}</div>
     </li>
   );
@@ -264,15 +270,18 @@ function Gate({ session, observation, recorded, recording: played }: { session?:
   const [results, setResults] = useState<ProbeResult[]>([]);
   const [busy, setBusy] = useState<LiveProbeId>();
   const [unanswered, setUnanswered] = useState(false);
+  const [heldBack, setHeldBack] = useState(false);
   const waiting = observation?.gate === "waiting";
   const unitId = session?.resources.find((unit) => unit.recommended)?.id ?? session?.resources[0]?.id ?? "MED-214";
   const run = async (probe: Probe) => {
     if (!session) return;
     setBusy(probe.id);
     setUnanswered(false);
+    setHeldBack(false);
     try {
       const result = await runProbe(probe, session.id, unitId);
-      setResults((current) => [result, ...current].slice(0, 6));
+      if (result === "held-back") setHeldBack(true);
+      else setResults((current) => [result, ...current].slice(0, 6));
     } catch {
       setUnanswered(true);
     } finally {
@@ -310,6 +319,7 @@ function Gate({ session, observation, recorded, recording: played }: { session?:
       )}
       {!recorded && !session && <Callout tone="info">{tr("Start the call first: the questions are put to that call's session.")}</Callout>}
       {unanswered && <p className="cty-stop" role="alert">{tr("The server did not answer, so nothing was tested. Try again, or play the recorded run.")}</p>}
+      {heldBack && <p className="cty-muted" role="status">{tr("A proposal is waiting on the server right now. Asking would be a real approval, so the question was not asked. Decide the proposal first.")}</p>}
       {!recorded && recordingFailed && !recording && <p className="cty-muted">{tr("The recorded answer to the sign-in question could not be loaded.")}</p>}
       <ol className="cty-results" aria-live="polite">
         {results.map((result) => (
