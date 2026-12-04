@@ -1,0 +1,1 @@
+Wojtek - dzięki za cierpliwość w zakresie opisu roli o której mówiłem. Tu zebrałem szeroko odpowiedzialności, które pomogłyby konwertować posiadane przez Was usługi / pół produkty w rozwiązania powtarzalne i replikowalne u klientów. Rolę widzę dość przekrojowo i zakładam kilka jej wymiarów - pewnie w opisie jest na ten moment za dużo.
