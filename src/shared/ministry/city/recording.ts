@@ -28,10 +28,16 @@ export interface RecordedProbe {
   setup?: string;
 }
 
+export interface RecordedAudit {
+  verified: boolean;
+  eventCount: number;
+  storedHead: string;
+}
+
 export interface CityRecording {
   recordedAt: string;
   commit?: string;
-  stories: Record<StoryId, { scenarioId: string; steps: RecordedStep[] }>;
+  /** Each story carries the server's verdict on the audit chain of its own call, taken when the call had ended. */
+  stories: Record<StoryId, { scenarioId: string; steps: RecordedStep[]; audit: RecordedAudit }>;
   probes: RecordedProbe[];
-  audit: { verified: boolean; eventCount: number; storedHead: string };
 }

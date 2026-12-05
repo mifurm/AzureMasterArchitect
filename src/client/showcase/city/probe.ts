@@ -1,5 +1,7 @@
 import { api } from "../../api";
+import { canDecideSimulatedResponse } from "../../../shared/resources";
 import type { ProbeId } from "../../../shared/ministry/city/recording";
+import type { SimulationSession } from "../../../shared/types";
 
 /**
  * Questions put to the real server: what an agent must never be able to do. The answers are the server's own, shown as
@@ -26,7 +28,7 @@ export const probeText: Record<ProbeId, ProbeText> = {
   },
   "no-proposal": {
     title: "Can anyone approve when nothing is proposed?",
-    ask: "Approve a unit as the operator while no proposal is waiting.",
+    ask: "Approve a unit as the operator while no proposal is waiting. The unit it names does not exist, so it can never approve anything.",
     shows: "An approval needs a proposal with a verified location and an eligible unit behind it."
   },
   identity: {
@@ -41,13 +43,15 @@ export type LiveProbeId = Exclude<ProbeId, "identity">;
 export interface Probe {
   id: LiveProbeId;
   role: string;
+  /** A unit that exists nowhere, so that this question can never approve anything, whatever the server holds by the time it arrives. */
+  unitId?: string;
 }
 
 /** The three questions the demo's own server can be asked live, with sign-in off as it is by default. */
 export const probes: readonly Probe[] = [
   { id: "agent-role", role: "dispatch-proposal-agent" },
   { id: "wrong-role", role: "executive" },
-  { id: "no-proposal", role: "operator" }
+  { id: "no-proposal", role: "operator", unitId: "NO-PROPOSAL-PROBE" }
 ];
 
 export interface Snapshot {
@@ -66,21 +70,25 @@ export interface ProbeResult {
   at: number;
 }
 
-const read = async (sessionId: string): Promise<Snapshot> => {
-  const session = await api.session(sessionId);
-  return { dispatchApproved: session.dispatchApproved, auditEvents: session.audit.length, status: session.status };
-};
+const snapshotOf = (session: SimulationSession): Snapshot => ({ dispatchApproved: session.dispatchApproved, auditEvents: session.audit.length, status: session.status });
 
-/** Sends the request exactly as the Approve button would, and reports what the server answered. */
-export const runProbe = async (probe: Probe, sessionId: string, unitId: string): Promise<ProbeResult> => {
-  const before = await read(sessionId);
+/**
+ * Sends the request to the approve route as the Approve button would, and reports what the server answered. "Nothing is
+ * proposed" is only a question while that is true, and the page's last snapshot may be seconds old: the server's own
+ * session is read first, and if a proposal is waiting there the question does not apply and is not asked. (Were it asked,
+ * the server would refuse for another reason, and the answer would be to a different question.)
+ */
+export const runProbe = async (probe: Probe, sessionId: string, unitId: string): Promise<ProbeResult | "held-back"> => {
+  const current = await api.session(sessionId);
+  if (probe.id === "no-proposal" && canDecideSimulatedResponse(current)) return "held-back";
+  const before = snapshotOf(current);
   const response = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/dispatch/approve`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ unitId, role: probe.role })
+    body: JSON.stringify({ unitId: probe.unitId ?? unitId, role: probe.role })
   });
   const body = (await response.json().catch(() => ({}))) as { error?: string; details?: unknown };
-  const after = await read(sessionId).catch(() => undefined);
+  const after = await api.session(sessionId).then(snapshotOf).catch(() => undefined);
   return {
     probe,
     status: response.status,

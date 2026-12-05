@@ -14,7 +14,7 @@ export type Authority = "assist" | "recommend" | "draft" | "act";
 
 export const authorityLevel: Readonly<Record<Authority, AutonomyLevel>> = { assist: "L1", recommend: "L1", draft: "L2", act: "L3" };
 
-/** The physical control in the city that holds each leash. */
+/** The physical control in the city that holds each agent in check. */
 export type Control = "advice" | "barrier" | "stamp" | "fence";
 
 export interface CityAgent {
