@@ -58,7 +58,7 @@ const observed = (agent: CityAgent, view: AgentView | undefined, tr: (text: stri
       return view.last?.kind === "decided"
         ? <>{tr("Units ranked")} <b>{view.counts.units}</b> · {tr("Approved by a person")}: <b>{view.last.text}</b></>
         : view.last?.kind === "rejected"
-          ? <>{tr("Units ranked")} <b>{view.counts.units}</b> · {tr("Rejected by a person")}: <i>{view.last.text}</i> · {tr("None sent")}</>
+          ? <>{tr("Units ranked")} <b>{view.counts.units}</b> · {tr("Rejected by a person")}: <i className="cty-quote">{view.last.text}</i> · {tr("None sent")}</>
           : <>{tr("Units ranked")} <b>{view.counts.units}</b> · {tr("Eligible")} <b>{view.counts.eligible}</b> · {tr("None sent")}</>;
     case "record":
       return <>{tr("Draft")} <b>{view.counts.completeness}%</b> {tr("complete")} · {tr("Fields to confirm")} <b>{view.counts.toConfirm}</b>{view.phase === "finished" ? <> · {tr("Accepted by a person")}</> : null}</>;
@@ -172,7 +172,7 @@ function Inspector({ selection, observation, onBack }: { selection: Selection; o
 }
 
 function Ledger({ session, recorded, recording }: { session?: SimulationSession; recorded: boolean; recording?: CityRecording }) {
-  const { tr, locale } = useI18n();
+  const { tr, locale, language } = useI18n();
   const [only, setOnly] = useState<"all" | "agents">("all");
   const [integrity, setIntegrity] = useState<AuditIntegrity | "checking" | "failed">();
   const events = (session?.audit ?? []).filter((event) => only === "all" || cityAgents.some((agent) => agent.audit.includes(event.actor)));
@@ -208,6 +208,7 @@ function Ledger({ session, recorded, recording }: { session?: SimulationSession;
           </>
         )}
       </div>
+      {language !== "en" && <p className="cty-muted cty-ledger-note">{tr("Rows are shown as the product recorded them, so some are in English.")}</p>}
       <div className="cty-table-wrap tall" role="region" aria-label={tr("Ledger")} tabIndex={0}>
         <table className="cty-table ledger">
           <caption className="sr-only">{tr("Everything the session recorded, in order. Severity is how serious the product rated the event; it is not an autonomy level.")}</caption>

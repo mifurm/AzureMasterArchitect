@@ -17,7 +17,7 @@ export const agentStatus = (view: AgentView | undefined, observation?: CityObser
       return view.id === "dispatch" ? (view.last?.kind === "rejected" ? "Rejected by a person" : "Decided by a person")
         : view.id === "record" ? "Accepted by a person" : view.id === "nonurgent" ? "Contact closed" : "Done";
     case "not-needed": return "Not needed on this call";
-    default: return observation?.handover?.kind === "escalated" ? "Not started" : "Standing by";
+    default: return observation?.handover?.kind === "escalated" ? "Not involved" : "Standing by";
   }
 };
 

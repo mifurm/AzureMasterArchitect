@@ -62,9 +62,21 @@ describe("the state of each stage", () => {
     expect(stageStatesOf(accept(finished))).toEqual(["complete", "complete", "skipped", "skipped", "skipped", "skipped", "complete"]);
   });
 
-  it("does not call a contact that hides an emergency contained: its strip is the emergency's", () => {
+  it("does not call a contact that hides an emergency contained: its strip is the emergency's, and stops where the automation did", () => {
     const stopped = play("en-hidden-emergency").at(-1)!;
     expect(stopped.status).toBe("escalated");
-    expect(stageStatesOf(stopped)).not.toContain("skipped");
+    const states = stageStatesOf(stopped);
+    expect(states).not.toContain("skipped");
+    // Nothing is under way and nothing is "complete" that nobody did: the stage it had reached and the ones before the record say a person has the call.
+    expect(states).not.toContain("active");
+    expect(states[0]).toBe("complete");
+    expect(states.slice(activeStageOf(stopped), 6).every((state) => state === "stopped")).toBe(true);
+    expect(states.at(-1)).toBe("pending");
+  });
+
+  it("goes on as before when a person has already decided, even if the call is escalated afterwards", () => {
+    const approved = approveDispatch(play("fi-chest-pain").at(-1)!, "operator", "MED-214");
+    expect(stageStatesOf({ ...approved, status: "escalated" })).toEqual(stageStatesOf(approved));
+    expect(stageStatesOf({ ...approved, status: "escalated" })).not.toContain("stopped");
   });
 });

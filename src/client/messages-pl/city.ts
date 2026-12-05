@@ -53,7 +53,7 @@ export default {
   "Approved by a person": "Zatwierdził człowiek",
   "Contact closed": "Zgłoszenie zamknięte",
   "Not needed on this call": "Niepotrzebne w tym połączeniu",
-  "Not started": "Nie uruchomiono",
+  "Not involved": "Bez udziału",
   "Your decision": "Twoja decyzja",
   "Your review": "Twój przegląd",
   "Took over the call": "Przejął rozmowę",
@@ -188,6 +188,7 @@ export default {
   "success": "powodzenie",
   "warning": "ostrzeżenie",
   "Everything the session recorded, in order. Severity is how serious the product rated the event; it is not an autonomy level.": "Wszystko, co zapisała sesja, po kolei. Waga to ocena produktu, jak poważne było zdarzenie; nie jest to poziom autonomii.",
+  "Rows are shown as the product recorded them, so some are in English.": "Wiersze pokazano tak, jak zapisał je produkt, więc część jest po angielsku.",
   "Severity": "Waga",
   "What": "Co",
 

@@ -2243,8 +2243,9 @@ td small {
   background: var(--accent);
 }
 
-/* A stage this kind of call never goes through: not ticked, because nobody did it, and not waiting, because nobody will. */
-.demo-stage-strip > div.skipped span {
+/* A stage this kind of call never goes through, or that the automation stopped short of: not ticked, because nobody did it, and not waiting, because nobody will. */
+.demo-stage-strip > div.skipped span,
+.demo-stage-strip > div.stopped span {
   border-style: dashed;
   color: var(--muted);
 }

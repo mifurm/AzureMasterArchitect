@@ -112,10 +112,11 @@ export const CityScene = memo(function CityScene({ feed, selected, onSelect, red
   const barrierOpen = gate === "open" && !feed.approvalInFlight;
   const onScene = gate === "open" && feed.unitLeft && !feed.unitDriving;
   const emsParked = !(gate === "open" && feed.unitLeft);
-  // A ruling that asks for a decision is answered by it. An approval brings a ruling of its own ("gate opened"); a rejection does not,
-  // so the request must not stay on the stage beside the person's "no".
+  // A ruling that asks for the dispatch decision is answered by it. An approval brings a ruling of its own ("gate opened"); a rejection and
+  // the switch to manual mode do not, so the request must not stay on the stage beside the person's verdict. Other warnings stay: they say why.
   const latestRuling = captions.filter((caption) => caption.beat.kind === "ruling").at(-1);
-  const ruling = latestRuling && gate === "rejected" && latestRuling.beat.tone === "human" ? undefined : latestRuling;
+  const asksForDecision = latestRuling?.beat.tone === "human" && latestRuling.beat.evidence === "POL-DISPATCH-001";
+  const ruling = asksForDecision && (gate === "rejected" || gate === "manual") ? undefined : latestRuling;
   const stateOf = (id: CityAgentId) => ({ phase: agents?.[id].phase, working: busy.has(id), selected: selected === id });
   const alerting = captions.some((caption) => caption.beat.kind === "alert");
   const ring = groundEllipse(6, 6, 2.1);

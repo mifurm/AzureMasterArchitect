@@ -17,7 +17,7 @@ export const activeStageOf = (session: SimulationSession | undefined, stageCount
   return Math.min(Math.max(0, session.stepIndex * 2 + 1), stageCount - 3);
 };
 
-export type StageState = "complete" | "active" | "pending" | "skipped";
+export type StageState = "complete" | "active" | "pending" | "skipped" | "stopped";
 
 /** GUIDE, LOCATE, PROPOSE and DECIDE: what a contact that the non-urgent agent handles on its own never goes through. */
 const skippedByContainedContact: ReadonlySet<number> = new Set([2, 3, 4, 5]);
@@ -25,12 +25,16 @@ const skippedByContainedContact: ReadonlySet<number> = new Set([2, 3, 4, 5]);
 /**
  * The state of each stage. A contained contact does not guide, locate, propose or decide anything, so those stages are
  * "skipped" rather than ticked: a tick would claim a decision that nobody made. A contact that turns out to hide an
- * emergency is not contained, and its strip is the emergency's.
+ * emergency is not contained, and its strip is the emergency's. Where the Safety Policy stops the automation before any
+ * decision, the stage it had reached and the ones before the record are "stopped": a person has the call, and the agents do no
+ * more of them. The record is the one stage still ahead, because the agent keeps its draft for a person to review.
  */
 export const stageStatesOf = (session: SimulationSession | undefined, stageCount = 7): StageState[] => {
   const active = activeStageOf(session, stageCount);
   const contained = session !== undefined && flowOf(session) === "non-urgent" && session.status !== "escalated";
+  const handedOver = session?.status === "escalated" && !session.dispatchApproved && !session.dispatchRejected;
   return Array.from({ length: stageCount }, (_, index): StageState =>
     contained && stageCount === 7 && skippedByContainedContact.has(index) ? "skipped"
-      : index < active ? "complete" : index === active ? "active" : "pending");
+      : handedOver && index >= active && index < stageCount - 1 ? "stopped"
+        : index < active ? "complete" : index === active ? "active" : "pending");
 };

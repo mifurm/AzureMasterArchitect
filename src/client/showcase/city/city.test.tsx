@@ -164,6 +164,20 @@ describe("the emergency call", () => {
     expect(plate("operator")).not.toHaveTextContent("Took over the call");
   });
 
+  it("takes the request for a decision off the stage when the person switches the assistance off while a proposal waits", () => {
+    const { rerender } = mount(snapshots.at(-2));
+    rerender(<StrictMode><I18nProvider><CityPanel session={proposed} /></I18nProvider></StrictMode>);
+    act(() => { vi.advanceTimersByTime(3000); });
+    expect(document.querySelector(".cty-ruling")).toHaveTextContent("Human decision required");
+    rerender(<StrictMode><I18nProvider><CityPanel session={setManualMode(proposed, true)} /></I18nProvider></StrictMode>);
+    // Nothing can be approved any more, and no ruling replaces the request: it may not linger beside "a person has the call".
+    expect(document.querySelector(".cty-frame")).toHaveAttribute("data-gate", "manual");
+    expect(document.querySelector(".cty-ruling")).toBeNull();
+    act(() => { vi.advanceTimersByTime(4000); });
+    expect(document.querySelector(".cty-ruling")).toBeNull();
+    expect(document.querySelector(".cty-hud")).toHaveTextContent("Manual mode: a person has the call");
+  });
+
   it("says that a person who switched the assistance off is working by hand, not that anything was escalated", () => {
     const manual = setManualMode(play("fi-chest-pain")[1], true);
     mount(manual);
@@ -175,9 +189,9 @@ describe("the emergency call", () => {
     expect(banner).toHaveTextContent("AI recommendations are paused. The operator retains the call workspace.");
     expect(plate("operator")).toHaveTextContent("Working by hand");
     expect(plate("assist")).toHaveTextContent("Paused: manual mode");
-    // An agent with nothing to pause is simply standing by: "not started" is what the agents of an escalated call say.
+    // An agent with nothing to pause is simply standing by: "not involved" is what the agents of an escalated call say.
     expect(plate("dispatch")).toHaveTextContent("Standing by");
-    expect(plate("dispatch")).not.toHaveTextContent("Not started");
+    expect(plate("dispatch")).not.toHaveTextContent("Not involved");
   });
 
   it("counts what the agents have prepared and is still waiting for a person to take, apart from what reached the caller", () => {
@@ -270,8 +284,8 @@ describe("the non-urgent calls", () => {
     mount(play("en-hidden-emergency").at(-1));
     expect(plate("nonurgent")).toHaveTextContent("Stopped: a person has the call");
     expect(plate("operator")).toHaveTextContent("Took over the call");
-    // The agents the emergency will need did nothing, and are not "not needed" next to an emergency, nor "standing by" while automation has stopped: they did not start, and the banner says why.
-    for (const node of ["assist", "triage", "dispatch"]) expect(plate(node)).toHaveTextContent("Not started");
+    // The agents the emergency will need did nothing, and are not "not needed" next to an emergency, nor "standing by" while automation has stopped: a person has the call, and they are not involved. "Not started" would sound like a failure.
+    for (const node of ["assist", "triage", "dispatch"]) expect(plate(node)).toHaveTextContent("Not involved");
     expect(plate("record")).toHaveTextContent("Draft waiting for review");
     expect(screen.getByText("Escalated: a person has the call")).toBeInTheDocument();
     const banner = document.querySelector(".cty-handover") as HTMLElement;
@@ -306,6 +320,17 @@ describe("the ledger", () => {
     expect(within(ledger).queryByText("Safety Policy")).not.toBeInTheDocument();
     expect(within(ledger).queryByText("System")).not.toBeInTheDocument();
     expect(within(ledger).getByText("Call Assist Agent")).toBeInTheDocument();
+  });
+
+  it("says that some of the rows are in English when the screen is not, and says nothing when it is", () => {
+    const { unmount } = mount(proposed);
+    fireEvent.click(screen.getByRole("tab", { name: "Ledger" }));
+    expect(screen.queryByText(/Rows are shown as the product recorded them/)).not.toBeInTheDocument();
+    unmount();
+    localStorage.setItem("northstar112.ui-language", "sv");
+    mount(proposed);
+    fireEvent.click(document.getElementById("cty-tab-ledger") as HTMLElement);
+    expect(screen.getByText("Raderna visas så som produkten registrerade dem, så vissa är på engelska.")).toBeInTheDocument();
   });
 
   it("asks the server to verify the audit chain and reports its answer", async () => {

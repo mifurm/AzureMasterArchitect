@@ -1182,11 +1182,13 @@ function BusinessDemo({ scenarios, onSessionChange, apiProblem, onRetry }: {
       <section className="demo-stage-strip">
         {stages.map(([name, detail], index) => {
           const state = stageStates[index];
+          // A stage that does not run is marked with a dash instead of a number, and says why.
+          const notRun = state === "skipped" || state === "stopped";
           return (
             <div className={state === "pending" ? "" : state} key={name}>
-              <span aria-hidden={state === "skipped" || undefined}>{state === "complete" ? "✓" : state === "skipped" ? "–" : index + 1}</span>
+              <span aria-hidden={notRun || undefined}>{state === "complete" ? "✓" : notRun ? "–" : index + 1}</span>
               <strong>{tr(name)}</strong>
-              <small>{tr(state === "skipped" ? "Not needed on this call" : detail)}</small>
+              <small>{tr(state === "skipped" ? "Not needed on this call" : state === "stopped" ? "Stopped: a person has the call" : detail)}</small>
             </div>
           );
         })}

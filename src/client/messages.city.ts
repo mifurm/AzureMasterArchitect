@@ -74,7 +74,7 @@ export const cityMessages = {
   "Approved by a person": ["Ihmisen hyväksymä", "Godkänd av en människa"],
   "Contact closed": ["Yhteydenotto päätetty", "Kontakten avslutad"],
   "Not needed on this call": ["Ei tarvita tässä puhelussa", "Behövs inte i det här samtalet"],
-  "Not started": ["Ei käynnistynyt", "Inte startad"],
+  "Not involved": ["Ei mukana", "Deltar inte"],
   "Your decision": ["Sinun päätöksesi", "Ditt beslut"],
   "Your review": ["Sinun tarkistuksesi", "Din granskning"],
   "Took over the call": ["Otti puhelun hoitaakseen", "Tog över samtalet"],
@@ -277,6 +277,10 @@ export const cityMessages = {
   "Everything the session recorded, in order. Severity is how serious the product rated the event; it is not an autonomy level.": [
     "Kaikki, mitä istunto kirjasi, järjestyksessä. Vakavuus kertoo, kuinka vakavaksi tuote arvioi tapahtuman; se ei ole autonomiataso.",
     "Allt som sessionen registrerade, i ordning. Allvarlighet anger hur allvarligt produkten bedömde händelsen; det är inte en autonominivå."
+  ],
+  "Rows are shown as the product recorded them, so some are in English.": [
+    "Rivit näytetään sellaisina kuin tuote ne kirjasi, joten osa niistä on englanniksi.",
+    "Raderna visas så som produkten registrerade dem, så vissa är på engelska."
   ],
   "Severity": ["Vakavuus", "Allvarlighet"],
   "What": ["Mitä", "Vad"],

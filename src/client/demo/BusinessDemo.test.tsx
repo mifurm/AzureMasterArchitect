@@ -144,6 +144,23 @@ describe("the business demo's city", () => {
     expect(scroll.mock.contexts.some((element) => (element as Element).id === "record-pane")).toBe(true);
   });
 
+  it("says on the strip that a person has the call when the automation stops, rather than leaving it at the stage where it stopped", async () => {
+    fakeServer();
+    await openBusinessDemo();
+    vi.useFakeTimers();
+    fireEvent.click(within(screen.getByRole("group", { name: "Choose the call" })).getByRole("button", { name: "Hidden emergency" }));
+    fireEvent.click(screen.getByRole("button", { name: /Run the story/ }));
+    await run(8000);
+    expect(document.querySelector(".cty-hud")).toHaveTextContent("Escalated: a person has the call");
+    const strip = [...document.querySelectorAll(".demo-stage-strip > div")];
+    expect(strip.map((step) => step.className)).toEqual(["complete", "stopped", "stopped", "stopped", "stopped", "stopped", ""]);
+    expect(within(strip[1] as HTMLElement).getByText("Stopped: a person has the call")).toBeInTheDocument();
+    expect(strip[1]).not.toHaveTextContent("✓");
+    expect(document.querySelector(".demo-stage-strip .active")).toBeNull();
+    // The record is the one stage still ahead: its draft waits for a person to review it.
+    expect(strip[6]).toHaveTextContent("The incident record is drafted and audited");
+  });
+
   it("starts the call again from nothing when another one is chosen while one is running", async () => {
     const server = fakeServer();
     await openBusinessDemo();
