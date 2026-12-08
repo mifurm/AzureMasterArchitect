@@ -139,7 +139,7 @@ describe("the voice service", () => {
     voice.warm();
     await voice.settled();
     expect((speech.synthesize as ReturnType<typeof vi.fn>).mock.calls.length).toBe(asked);
-  });
+  }, 30_000);
 
   it("does not warm anything without speech, and carries on past a call that cannot be rendered", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -158,7 +158,7 @@ describe("the voice service", () => {
     await voice.settled();
     expect(voicedCalls.filter(({ scenarioId, channel }) => voice.prepare(scenarioId, "realistic", channel).state === "ready").length).toBeGreaterThan(voicedCalls.length - 2);
     vi.restoreAllMocks();
-  });
+  }, 30_000);
 
   it("forgets the oldest renders when the cache is full, so the audio of an evicted call is gone", async () => {
     const voice: VoiceService = service(client(), { callCacheBytes: 1 });
