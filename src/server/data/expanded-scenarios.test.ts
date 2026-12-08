@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-import { evaluationScenarios, expandedScenarios, polishScenarios, scenarios } from "./scenarios.js";
+import { accidentScenarios, evaluationScenarios, expandedScenarios, polishScenarios, scenarios } from "./scenarios.js";
 import { advanceSession, createSession } from "../domain/simulation.js";
 
 describe("expanded synthetic example library", () => {
@@ -9,8 +9,9 @@ describe("expanded synthetic example library", () => {
     expect(evaluationScenarios).toHaveLength(14);
     expect(expandedScenarios).toHaveLength(1000);
     expect(polishScenarios).toHaveLength(4);
-    expect(scenarios).toHaveLength(1018);
-    expect(new Set(scenarios.map(scenario => scenario.id)).size).toBe(1018);
+    expect(accidentScenarios).toHaveLength(2);
+    expect(scenarios).toHaveLength(1020);
+    expect(new Set(scenarios.map(scenario => scenario.id)).size).toBe(1020);
     expect(new Set(expandedScenarios.map(scenario =>
       scenario.steps.flatMap(step => step.transcript.map(line => line.original)).join("\n")
     )).size).toBe(1000);

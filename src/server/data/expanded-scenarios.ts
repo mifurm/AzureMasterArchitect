@@ -1,7 +1,7 @@
 import type { Language, Scenario, ScenarioStep, TranscriptLine } from "../../shared/types.js";
 
-// Ukrainian is covered by the interpreter-bridge lab and Polish by the hand-written Polish calls (polish-scenarios.ts);
-// the templated catalog keeps its six original languages.
+// Ukrainian is covered by the interpreter-bridge lab and the Ukrainian road-accident call (accident-scenarios.ts), Polish by the
+// hand-written Polish calls (polish-scenarios.ts); the templated catalog keeps its six original languages.
 type SupportedLanguage = Exclude<Language, "Unsupported" | "Ukrainian" | "Polish">;
 type PhraseSet = Partial<Record<SupportedLanguage, string>>;
 type Complication = {
