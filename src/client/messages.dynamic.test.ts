@@ -110,9 +110,14 @@ describe("translating the sentences the server writes around run-time values", (
       const session = approveDispatch(chosen, "operator", unit(chosen));
       return approveRecord(session, { role: "operator", acknowledgedFields: session.record!.unconfirmedFields, note: "Onset time to be asked again by the crew." } as never);
     })();
+    // The two road-accident calls, played to their proposal and closed over it undecided.
+    const accidents = ["en-road-accident", "uk-road-accident"].flatMap(id => {
+      const session = play(id);
+      return [session, approveRecord(session, { role: "operator", acknowledgedFields: session.record!.unconfirmedFields, note: "Breathing to be asked again by the crew." } as never)];
+    });
     const sessions = [
       approved, undecided, rejected, worked, chosen, alertedAfterVerify, play("sv-fall"), play("ru-ambiguous-location"), play("en-non-urgent"), play("en-hidden-emergency"), play("fi-correction"),
-      play("pl-chest-pain"), play("pl-ambiguous-location"), play("pl-correction"), play("pl-hidden-emergency")
+      play("pl-chest-pain"), play("pl-ambiguous-location"), play("pl-correction"), play("pl-hidden-emergency"), ...accidents
     ];
     // What a person typed is theirs, in whatever language they typed it.
     const typed = new Set(["Dispatch proposal rejected", "Manual transcript note added", "Operator note added"]);

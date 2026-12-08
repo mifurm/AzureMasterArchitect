@@ -4,19 +4,21 @@ import { scenarios } from "../server/data/scenarios";
 import { messages } from "./messages";
 import { polishMessages } from "./messages-pl";
 
-/** The ten scenarios the shift plays (the six original ones and the four Polish ones); the eCall contact reuses one of them. */
+/** The twelve scenarios the shift plays (the six original ones, the four Polish ones and the two road-accident ones); the eCall contact reuses one of them. */
 const shiftScenarios = [
   "fi-chest-pain", "sv-fall", "en-non-urgent", "ru-ambiguous-location", "en-hidden-emergency", "fi-correction",
-  "pl-chest-pain", "pl-ambiguous-location", "pl-correction", "pl-hidden-emergency"
+  "pl-chest-pain", "pl-ambiguous-location", "pl-correction", "pl-hidden-emergency",
+  "en-road-accident", "uk-road-accident"
 ];
 
 /** Names, addresses, numbers, identifiers and international abbreviations read the same in every language. */
 const neutral = new Set([
   "Mannerheimintie 20, Helsinki", "Mannerheimintie 20, 00100 Helsinki", "Mannerheimintie 20, 00100 Helsinki, apartment 8",
   "Mannerheimintie 20, 00100 Helsinki, apartment 18", "Aurakatu 12, Turku", "Aurakatu 12, 20100 Turku",
-  "Hämeenkatu 15, Tampere", "Hämeenkatu 15, 33100 Tampere",
-  "Elina Korhonen", "+358 40 555 0112", "Agnieszka Nowak", "+358 41 555 0187", "18",
-  "INC-DRAFT-2401", "INC-DRAFT-2402", "CONTACT-2403", "INC-DRAFT-2404", "ALS", "BLS"
+  "Hämeenkatu 15, Tampere", "Hämeenkatu 15, 33100 Tampere", "Hämeentie 38, Helsinki", "Hämeentie 38, 00530 Helsinki",
+  "Elina Korhonen", "+358 40 555 0112", "Agnieszka Nowak", "+358 41 555 0187", "Sarah Mitchell", "+358 40 555 0151",
+  "Oksana Melnyk", "+358 41 555 0152", "18",
+  "INC-DRAFT-2401", "INC-DRAFT-2402", "CONTACT-2403", "INC-DRAFT-2404", "INC-DRAFT-2405", "INC-DRAFT-2406", "ALS", "BLS"
 ]);
 
 /** What the operator reads from the scenario data, as the workstation shows it (the playback step labels are not shown). */

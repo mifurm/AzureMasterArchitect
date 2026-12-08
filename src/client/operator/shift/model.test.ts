@@ -37,6 +37,14 @@ describe("shift arrivals", () => {
     }
   });
 
+  it("rings the two road-accident calls as voice calls, straight after the accident whose place is ambiguous", () => {
+    const after = shiftTemplates.findIndex(template => template.scenarioId === "ru-ambiguous-location");
+    expect(shiftTemplates.slice(after + 1, after + 3)).toMatchObject([
+      { scenarioId: "en-road-accident", channel: "voice", number: "+358 40 555 0151", language: "English", label: "Road accident" },
+      { scenarioId: "uk-road-accident", channel: "voice", number: "+358 41 555 0152", language: "Ukrainian", label: "Road accident" }
+    ]);
+  });
+
   it("wraps around when a long session runs out of templates", () => {
     expect(templateAt(shiftTemplates.length)).toBe(shiftTemplates[0]);
     expect(templateAt(shiftTemplates.length + 2)).toBe(shiftTemplates[2]);

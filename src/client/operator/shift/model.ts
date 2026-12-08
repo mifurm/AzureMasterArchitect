@@ -71,6 +71,8 @@ export const seededRandom = (seed: number): (() => number) => {
  * so the mix is chosen for what an operator meets: a clear emergency, a translated one, a location that
  * needs a human, a request that hides an emergency, a conflicting correction and a harmless question.
  * Four of the calls are in Polish, each the counterpart of one of those, so the desk can be shown to a Polish-speaking audience.
+ * Two more are voice calls about a road accident, one in English and one in Ukrainian: a casualty who does not answer, a hazard
+ * at the scene, and a response of an ambulance with a second unit.
  */
 export const shiftTemplates: readonly CallTemplate[] = [
   { scenarioId: "fi-chest-pain", channel: "voice", number: "+358 40 555 0112", language: "Finnish", label: "Chest pain" },
@@ -78,6 +80,8 @@ export const shiftTemplates: readonly CallTemplate[] = [
   { scenarioId: "sv-fall", channel: "voice", number: "+358 45 555 0143", language: "Swedish", label: "Fall, reduced responsiveness" },
   { scenarioId: "en-non-urgent", channel: "text", number: "112 Suomi app", language: "English", label: "Lost property enquiry" },
   { scenarioId: "ru-ambiguous-location", channel: "voice", number: "+358 41 555 0177", language: "Russian", label: "Accident, ambiguous location" },
+  { scenarioId: "en-road-accident", channel: "voice", number: "+358 40 555 0151", language: "English", label: "Road accident" },
+  { scenarioId: "uk-road-accident", channel: "voice", number: "+358 41 555 0152", language: "Ukrainian", label: "Road accident" },
   { scenarioId: "pl-ambiguous-location", channel: "voice", number: "+358 44 555 0138", language: "Polish", label: "Collapse, ambiguous location" },
   { scenarioId: "en-hidden-emergency", channel: "app", number: "112 Suomi app", language: "English", label: "Hidden emergency" },
   { scenarioId: "fi-correction", channel: "voice", number: "+358 50 555 0129", language: "Finnish", label: "Address corrected during call" },
