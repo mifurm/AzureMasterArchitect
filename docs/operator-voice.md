@@ -4,7 +4,7 @@ The calls of the [operator workstation](operator-workstation.md) can be **heard*
 
 Everything is synthetic. The audio is generated from the scripts that already drive the shift, with Microsoft's speech models in Azure AI Speech. There is no microphone, no real caller, no telephony and nothing is recorded or stored beyond a cache in the server's memory. Without Azure AI Speech the calls stay written, exactly as before.
 
-**Try it.** Sign in (`az login`), set `SPEECH_REGION` and `SPEECH_ENDPOINT` (README, "Azure Maps, crew contact and Azure AI Speech"), run `npm run dev`, open `/?mode=operator` and answer a call with `A`. Use headphones, and start with the *Road accident* calls. The first call after a start can take a few seconds to prepare ("Preparing the voice…"); after that each call is ready when it arrives. To listen without the application: `npm run voice:render -- en-road-accident realistic voice --out call.wav --recognise`.
+**Try it.** Sign in (`az login`), set `SPEECH_REGION` and `SPEECH_ENDPOINT` (README, "Azure Maps, crew contact and Azure AI Speech"), run `npm run dev`, open `/?mode=operator` and answer a call with `A`. Use headphones, and start with the *Road accident* calls. The first call after a start can take a few seconds to prepare ("Preparing the voice…"): the first time the workstation asks, the server renders the shift's ten spoken calls in the background (about half a minute on a development machine, about a minute on the deployed replica), and a call answered before its turn starts as text and gains its voice a moment later. Once rendered, each call is ready when it arrives. To listen without the application: `npm run voice:render -- en-road-accident realistic voice --out call.wav --recognise`.
 
 ## What you hear
 
@@ -115,20 +115,21 @@ Everything that decides how a call sounds is data or one small function:
 
 ## What was measured, and what was not
 
-Measured on 8 December 2026 with real Azure AI Speech calls (Sweden Central), on the audio the application serves. `npm run voice:render` reproduces the rows that come from the renderer.
+Measured on 8 December 2026 with real Azure AI Speech calls (Sweden Central), on the audio the application serves, on a development machine and on the deployed application. `npm run voice:render` reproduces the rows that come from the renderer.
 
 | Check | Result |
 |---|---|
-| **The two voices differ** (English road-accident call) | The operator's median pitch is 125–147 Hz and the voice is wideband (the share above 3.6 kHz is about 22 dB below the whole). The caller's median pitch is 250–445 Hz and the voice is telephone-band (the share above 3.6 kHz is 35–41 dB below the whole) |
+| **The two voices differ** (English road-accident call, as the deployed application served it) | The operator's median pitch is 125–156 Hz and the voice is wideband (the share above 3.6 kHz is 20–23 dB below the whole). The caller's median pitch is 303–387 Hz and the voice is telephone-band (the share above 3.6 kHz is 36–41 dB below the whole) |
 | **The caller's end is imperfect** | Band-limited to about 300–3400 Hz; between the caller's words the surroundings alone sit about 6 dB (English) and 3 dB (Ukrainian) below the level of her speech, so the street comes up when she stops. Dropouts, stutter and an 8 kHz codec follow the line profile |
 | **The scream stands out** | Alone, over 1.5 s, it is 5.6–6.5 dB above the caller's speech in each of the three calls that have one, and the peak of every call is held at −1 dBFS |
-| **Speech is levelled** | The speech of every call is brought to about −18 dBFS RMS (the caller's between −17 and −21 dBFS, the operator's between −17 and −19) |
+| **Speech is levelled** | The speech of every call is brought to about −18 dBFS RMS (in the English call as served, the caller's lines between −17 and −20 dBFS, the operator's between −17 and −18) |
 | **Lines never overlap** | Each voice starts at its scripted second or 0.25 s after the one before; a call whose spoken lines are longer than the script allowed runs behind it (the Polish chest-pain call by 6–9 s at its last line, depending on the render), and the transcript follows |
-| **The recogniser** (below) | 33 of the 34 caller lines of the ten spoken calls came through the realistic line as the same words MAI-Transcribe wrote from the clear voice (agreement of 80 % or more); 12 of 13 through the poor line |
-| **In a browser** | Chromium answered the English road-accident call and played it from the first second; the transcript followed the voice (two lines at 4 s, five at 28 s, eight at 56 s of audio); the strip named the surroundings and the sounds; and the audio the page itself played, captured from the audio element, was transcribed by MAI-Transcribe as the call's dialogue line after line |
-| **On the server** | A call with new speech renders in 3–7 s (the signal processing of the 86 s call is about 0.7 s on a development machine); the shift's ten spoken calls were warmed in 29 s, one at a time; the longest stall of the event loop while the 86 s call is built is about 0.3 s |
+| **The recogniser** (below) | 27 of the 28 caller lines of the ten spoken calls came through the realistic line as the same words MAI-Transcribe wrote from the clear voice (agreement of 80 % or more), and 12 of 13 through the poor line, on a development machine; 28 of 28 through the realistic line on the deployed application |
+| **In a browser** | Chromium answered the English road-accident call, locally and on the deployed application, and played it from the first second; the transcript followed the voice (two lines at 4 s, five at 28 s, eight at 56 s of audio); the strip named the surroundings and the sounds; and the audio the page itself played, captured from the audio element, was transcribed by MAI-Transcribe as the call's dialogue line after line. The Ukrainian road-accident call did the same on the deployed application |
+| **On a development machine** | A call with new speech renders in 3–7 s (the signal processing of the 86 s call is about 0.7 s); the shift's ten spoken calls were warmed in 29 s, one at a time; the longest stall of the event loop while the 86 s call is built is about 0.3 s |
+| **Deployed** (Azure Container Apps, 0.5 vCPU in Italy North, Speech in Sweden Central) | With the application's managed identity and no key, all ten spoken calls were rendered and recognised by MAI-Voice-2.1 and MAI-Transcribe-2.5, with no fallback to the standard recogniser. The warm-up after the release took 61 s (the first call 14 s, the 86 s English call 11 s); a cold render of the 86 s English call on a poor line took 9.4 s from the first request; the health probe stayed at about 0.1 s, the replica did not restart and the logs held no error |
 
-**The recogniser, by call** (agreement with the same recogniser's reading of the clear voice; *poor* in the last column):
+**The recogniser, by call** (a development machine; agreement with the same recogniser's reading of the clear voice; *poor* in the last column):
 
 | Call | Realistic: lines the same | Realistic: mean agreement | Poor |
 |---|---|---|---|
@@ -141,7 +142,7 @@ Measured on 8 December 2026 with real Azure AI Speech calls (Sweden Central), on
 | Road accident, English | 5 of 5 | 99 % | 5 of 5 |
 | Road accident, Ukrainian | 5 of 5 | 95 % | 4 of 5 |
 
-MAI-Transcribe copes with the simulated line, which is a finding about the recogniser and not a flaw of the simulation: a street, a weak signal and a frightened voice cost it little. What it does lose is mostly how a number or a place is written (*kymmenen* as "10", *Hämeenkatu* as "Hemeenkatu"), which is why a line is compared with the clear reading and flagged only below 80 %. The same lines are further from the script (75–100 %), mostly for the same reasons.
+MAI-Transcribe copes with the simulated line, which is a finding about the recogniser and not a flaw of the simulation: a street, a weak signal and a frightened voice cost it little. What it does lose is mostly how a number or a place is written (*kymmenen* as "10", *Hämeenkatu* as "Hemeenkatu"), which is why a line is compared with the clear reading and flagged only below 80 %. The same lines are further from the script, because it is the script's spelling they are compared with (75–100 % as a mean per call; a single line can be lower).
 
 **What could not be measured is how it sounds to a person.** Whether the scream is frightening enough, whether a Ukrainian bystander is convincing, whether the panic of the English caller is believable and whether the level is comfortable are judgements for a pair of ears with headphones. Listen to the two road-accident calls first, then change the scene tables where it is not right; they are written to make that cheap.
 
