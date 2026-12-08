@@ -48,6 +48,8 @@ export interface RenderedCall {
 const speechRms = 0.1;
 /** Loudness of the speech in the finished call, about -18 dBFS: loud enough at a comfortable volume, with room for a scream. */
 const finishedSpeechRms = 0.126;
+/** A bed below this level (dB against the speech) is a texture the operator cannot make out, so the strip does not name it. */
+const quietestAnnouncedBedDb = -32;
 /** Seconds between the end of one voice and the start of the next when the script would have them overlap. */
 const turnGapSec = 0.25;
 const maxCallSec = 180;
@@ -195,13 +197,14 @@ export const renderCall = async (request: RenderRequest): Promise<RenderedCall> 
 
   const voiceBus = callerBus.slice();
   let heard: Float32Array = callerBus;
+  const farBus = new Float32Array(samples);
   if (!clear) {
     const beds: BedSpec[] = scene.beds.map(bed => ({
       kind: bed.kind, rms: speechRms * db(bed.db + (quality === "poor" ? 4 : 0)), fromSec: bed.fromSec ?? 0, toSec: bed.toSec ?? durationSec, intensity: bed.intensity
     }));
     for (const bed of scene.beds) {
       const caption = bedCaptions[bed.kind];
-      if (caption) cues.push({ fromSec: bed.fromSec ?? 0, toSec: bed.toSec ?? durationSec, text: caption });
+      if (caption && bed.db >= quietestAnnouncedBedDb) cues.push({ fromSec: bed.fromSec ?? 0, toSec: bed.toSec ?? durationSec, text: caption });
     }
     await breathe();
     const surroundings = duck(
@@ -218,7 +221,7 @@ export const renderCall = async (request: RenderRequest): Promise<RenderedCall> 
 
     // People and screams in the distance reach the microphone as well, but the line's gain control does not squeeze them the way
     // it squeezes the caller's voice: a scream has to stand out from the speech. Each takes the distance and a lighter line, and
-    // is then set to the level the scene gives it as heard.
+    // is set to the level the scene gives it against the speech as it is finally heard, however the rest of the call is levelled.
     const farLine: PhoneLineSpec = { ...line, compression: 0.15, dropoutsPerMinute: 0, stutter: false, hiss: 0 };
     for (const [index, event] of wanted.entries()) {
       const pcm = extraClips[index];
@@ -228,7 +231,7 @@ export const renderCall = async (request: RenderRequest): Promise<RenderedCall> 
         ? fade(distort(tidy(pcm).subarray(0, Math.round(2.4 * SAMPLE_RATE)), 0.45), 20, 300)
         : fade(distort(tidy(pcm), 0.2), 10, 60);
       const far = applyPhoneLine(applyDistance(clip, distances[event.distance ?? 1]), farLine, seed + index + 1);
-      mixInto(heard, normalizeRms(far, speechRms * db(event.db)), sampleAt(at), 1);
+      mixInto(farBus, normalizeRms(far, finishedSpeechRms * db(event.db)), sampleAt(at), 1);
       await breathe();
     }
   }
@@ -247,7 +250,11 @@ export const renderCall = async (request: RenderRequest): Promise<RenderedCall> 
     counted += to - from;
   }
   const gain = counted > 0 && squares > 0 ? clamp(finishedSpeechRms / Math.sqrt(squares / counted), 0.5, 4) : 1;
-  const wav = encodeWav(fade(limit(mix.map(value => value * gain), 0.89), 20, 400), SAMPLE_RATE);
+  const levelled = mix.map(value => value * gain);
+  mixInto(levelled, farBus, 0, 1);
+  const wav = encodeWav(fade(limit(levelled, 0.89), 20, 400), SAMPLE_RATE);
+  const callerSide = heard.map(value => value * gain);
+  mixInto(callerSide, farBus, 0, 1);
 
   return {
     wav,
@@ -256,7 +263,7 @@ export const renderCall = async (request: RenderRequest): Promise<RenderedCall> 
     lines: placed.map(item => ({ id: item.line.id, speaker: item.line.speaker, startSec: item.startSec, endSec: item.endSec, voice: item.voice })),
     cues: clear ? [] : cues.sort((a, b) => a.fromSec - b.fromSec),
     voices: [...new Set(placed.map(item => item.voice))],
-    callerBus: heard.map(value => value * gain),
+    callerBus: callerSide,
     voiceBus: voiceBus.map(value => value * gain)
   };
 };

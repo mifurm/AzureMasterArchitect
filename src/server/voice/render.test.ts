@@ -73,6 +73,14 @@ describe("rendering a call", () => {
     expect(realistic.durationSec).toBeGreaterThan(clear.durationSec);
   });
 
+  it("names the surroundings the operator can hear and leaves out those too quiet to make out", async () => {
+    const home = (await render("fi-chest-pain")).cues.map(cue => cue.text);
+    expect(home).toEqual(expect.arrayContaining(["Heavy breathing"]));
+    expect(home).not.toContain("People talking nearby");
+    const road = (await render("en-road-accident")).cues.map(cue => cue.text);
+    expect(road).toEqual(expect.arrayContaining(["Traffic noise", "Engine running", "Hazard lights ticking", "People talking nearby", "Someone screams", "A bystander shouts"]));
+  });
+
   it("speaks a bystander in the voice and language the scene names", async () => {
     heard.length = 0;
     await render("pl-ambiguous-location");
