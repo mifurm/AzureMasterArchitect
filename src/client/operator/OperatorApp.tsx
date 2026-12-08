@@ -4,6 +4,7 @@ import { HealthProvider } from "./shift/health";
 import { OperatorIdentityProvider } from "./shift/identity";
 import { nextToAnswer, isOpen, isWaiting, type ShiftCall } from "./shift/model";
 import { ShiftProvider, useShift, useShiftState } from "./shift/ShiftProvider";
+import type { CallAudio } from "./voice/callAudio";
 import { CallStrip } from "./chrome/CallStrip";
 import { HelpDialog } from "./chrome/HelpDialog";
 import { NavRail, type Page } from "./chrome/NavRail";
@@ -133,11 +134,11 @@ function Console() {
 }
 
 /** The 112 operator workstation: a simulated shift worked through the real API. */
-export function OperatorApp() {
+export function OperatorApp({ audio }: { audio?: CallAudio }) {
   return (
     <OperatorIdentityProvider>
       <HealthProvider>
-        <ShiftProvider>
+        <ShiftProvider audio={audio}>
           <KeyContextProvider>
             <Console />
           </KeyContextProvider>

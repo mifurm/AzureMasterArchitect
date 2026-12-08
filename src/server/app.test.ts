@@ -290,9 +290,10 @@ describe("simulation API", () => {
 
   it("serves the expanded call-example catalog separately from the reviewed evaluation suite", async () => {
     const examples = await request(app).get("/api/scenarios").expect(200);
-    expect(examples.body).toHaveLength(1018);
+    expect(examples.body).toHaveLength(1020);
     expect(examples.body.filter((scenario: { id: string }) => scenario.id.startsWith("expanded-"))).toHaveLength(1000);
     expect(examples.body.filter((scenario: { language: string }) => scenario.language === "Polish")).toHaveLength(4);
+    expect(examples.body.filter((scenario: { id: string }) => scenario.id.endsWith("-road-accident"))).toHaveLength(2);
     const evaluation = await request(app).get("/api/evaluation").expect(200);
     expect(evaluation.body.summary.scenarios).toBe(14);
   });

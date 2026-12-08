@@ -4,6 +4,7 @@ import {
   callsToOverflow, incidentNumber, isOpen, isWaiting, maxWaitingCalls, nextArrivalDelay, nextToAnswer, overflowCentreFor, seededRandom,
   templateAt, type CallTemplate, type ShiftCall
 } from "./model";
+import { hasVoice, type AudioTimeline, type CallAudioPort } from "./audioPort";
 import { dueStep, planScript, spokenLines, type ScriptStep } from "./playback";
 
 /**
@@ -68,6 +69,8 @@ export interface ShiftOptions {
   centre?: string;
   tickMs?: number;
   autoArrivals?: boolean;
+  /** Plays the voice of the calls. Without it the calls are written, as they were before they had a voice. */
+  audio?: CallAudioPort;
 }
 
 const noticeLifetimeMs = 9_000;
@@ -108,8 +111,10 @@ export class ShiftStore {
   private readonly clock: () => number;
   private readonly centre: string;
   private readonly tickMs: number;
+  private readonly audio?: CallAudioPort;
 
   constructor(private readonly api: ShiftApi, options: ShiftOptions = {}) {
+    this.audio = options.audio;
     this.clock = options.now ?? Date.now;
     this.seed = options.seed ?? 112;
     this.random = seededRandom(this.seed);
@@ -166,6 +171,7 @@ export class ShiftStore {
 
   /** A fresh, empty shift: the operator keeps the desk, and the first call rings again. */
   reset() {
+    this.audio?.endAll();
     this.chains.clear();
     this.clocks.clear();
     this.resolvedAt.clear();
@@ -181,6 +187,7 @@ export class ShiftStore {
     const sequence = ++this.sequence;
     const call: ShiftCall = { id: `call-${sequence}`, template, sequence, state: "waiting", arrivedAt: now };
     this.set(state => ({ ...state, calls: [...state.calls, call] }));
+    if (hasVoice(template)) this.audio?.prepare(call.id, template);
     this.nextArrivalAt = now + nextArrivalDelay(this.random);
   }
 
@@ -243,8 +250,13 @@ export class ShiftStore {
     const session = runtime.session;
     // Transcription stops while assistance is off: the operator carries the call by hand.
     const paused = session.manualMode || session.status === "manual";
-    if (!paused) clock.scriptMs += (now - clock.lastTickAt) * this.state.speed;
+    const voiced = !paused && this.state.speed === 1;
+    // While a voice is playing it leads: the script follows it, so what is written never gets ahead of what is said.
+    const leading = voiced ? this.audio?.position(call.id) : undefined;
+    if (leading !== undefined) clock.scriptMs = leading * 1000;
+    else if (!paused) clock.scriptMs += (now - clock.lastTickAt) * this.state.speed;
     clock.lastTickAt = now;
+    this.audio?.setPlaying(call.id, voiced, clock.scriptMs / 1000);
     if (paused) return;
     const seconds = clock.scriptMs / 1000;
     const spoken = spokenLines(runtime.script, seconds);
@@ -340,6 +352,7 @@ export class ShiftStore {
   async answer(callId: string): Promise<boolean> {
     const call = this.state.calls.find(item => item.id === callId);
     if (!call || call.state !== "waiting") return false;
+    this.audio?.unlock();
     const now = this.clock();
     const previous = this.activeCall();
     const previousFocus = this.state.focusId;
@@ -349,12 +362,14 @@ export class ShiftStore {
     this.set(state => ({ ...state, focusId: callId }));
     try {
       const [session, scenario] = await Promise.all([this.api.createSession(call.template.scenarioId), this.loadScenario(call.template.scenarioId)]);
+      const timeline = hasVoice(call.template) ? await this.audio?.start(callId, call.template, late => this.attachTimeline(callId, late)) : undefined;
       this.clocks.set(callId, { scriptMs: 0, lastTickAt: this.clock() });
-      this.updateRuntime(callId, { phase: "live", session, scenario, script: planScript(scenario) });
+      this.updateRuntime(callId, { phase: "live", session, scenario, script: planScript(scenario, timeline) });
       this.setCall(callId, { sessionId: session.id });
       return true;
     } catch (caught) {
       // Nothing was saved, so the call goes back to ringing and the previous call returns to the line.
+      this.audio?.end(callId);
       this.setCall(callId, { state: "waiting", answeredAt: undefined });
       this.set(state => {
         const { [callId]: _dropped, ...rest } = state.runtime;
@@ -371,9 +386,16 @@ export class ShiftStore {
     return next ? this.answer(next.id) : Promise.resolve(false);
   }
 
+  /** A voice that was not ready when the call was answered joins it where the script is. */
+  private attachTimeline(callId: string, timeline: AudioTimeline) {
+    const runtime = this.state.runtime[callId];
+    if (runtime?.phase === "live" && runtime.scenario) this.updateRuntime(callId, { script: planScript(runtime.scenario, timeline) });
+  }
+
   hold(callId: string) {
     const call = this.state.calls.find(item => item.id === callId);
     if (call?.state !== "active") return;
+    this.audio?.setPlaying(callId, false);
     this.setCall(callId, { state: "held" });
     this.updateRuntime(callId, { heldAt: this.clock() });
   }
@@ -401,6 +423,7 @@ export class ShiftStore {
     const call = this.state.calls.find(item => item.id === callId);
     if (!call || !isOpen(call)) return;
     const now = this.clock();
+    this.audio?.end(callId);
     this.clocks.delete(callId);
     this.resolvedAt.delete(callId);
     if (needsRecordReview(this.state.runtime[callId]?.session)) this.setCall(callId, { state: "ended", endedAt: now });

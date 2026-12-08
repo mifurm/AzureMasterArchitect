@@ -12,6 +12,7 @@ import { percent } from "../ui/format";
 import { useScrollFade } from "../ui/useScrollFade";
 import { formatOffset, formatTimeOfDay } from "../ui/time";
 import { originLabel, readingOf, systemNoteOf } from "./callPresentation";
+import { HeardNote, SoundLine } from "../voice/CallAudioControls";
 
 /** Below this a recognised line is flagged for the operator to listen again. Original audio is always the authority. */
 const lowConfidence = 0.9;
@@ -93,6 +94,7 @@ function Line({ line, facts, lit, onSelectFact }: { line: TranscriptLine; facts:
       <span className="op-spk"><Icon name={speakerIcon[speaker]} size={13} />{tr(speaker)}</span>
       <div className="op-tx-body">
         {translationFirst ? <>{translation}{original}</> : <>{original}{translation}</>}
+        <HeardNote line={line} lang={spokenAs} />
         {facts.length > 0 && <p className="op-tx-chips">{facts.map(item => <FactChip key={item.fact.key} item={item} onSelect={onSelectFact} />)}</p>}
       </div>
       {/* Confidence is shown where it matters: a line recognised with doubt, which the operator should listen to again. */}
@@ -216,6 +218,7 @@ export function TranscriptPanel({ view, actions, busy, highlight, onSelectFact }
           <span className="op-chip sm op-t-mint" title={t("Confirmed by you")}><Icon name="check" size={11} /><span className="op-lg-t">{t("Confirmed by you")}</span></span>
         </span>
       </header>
+      <SoundLine callId={view.call.id} />
       <div className="op-tx-stage">
         <div className="op-tx-scroll" ref={scroller} onScroll={onScroll} data-fade-top={fade["data-fade-top"]} role="log" aria-live="polite" aria-relevant="additions" aria-label={t("Live transcript")} tabIndex={0}>
           {count === 0 ? (

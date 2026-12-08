@@ -15,6 +15,7 @@ import { Radio, RadioGroup } from "../ui/RadioGroup";
 import { Elapsed, formatShortTime } from "../ui/time";
 import { useHotkeys } from "../useHotkeys";
 import { PhaseLine } from "./PhaseLine";
+import { AudioMenu } from "../voice/CallAudioControls";
 import { answeredTitle, channelIcon, channelLabel, priorityIcon, priorityLabel, spokenAddress, translationTarget, waitingTitle } from "./callPresentation";
 
 type Fallback = "request-repeat" | "interpreter" | "text-channel";
@@ -212,6 +213,7 @@ export function CallHeader({ view, onReview }: { view: CallView; onReview(): voi
             <MenuButton label={t("More call actions")} items={moreItems} className="op-btn">
               <Icon name="more" size={16} />{t("More")}
             </MenuButton>
+            <AudioMenu live={open} />
             <span className="op-grow" />
             <RadioGroup label={t("Assistance")} className="op-seg op-seg-assist">
               <Radio checked={!manual} disabled={held || stopped} title={stopped ? t("The assistant has stopped for this call; you carry it by hand.") : undefined} onSelect={() => void actions.setAssist(true)}><Icon name="sparkles" size={13} />{t("AI assist")}</Radio>

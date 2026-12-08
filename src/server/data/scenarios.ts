@@ -9,6 +9,7 @@ import type {
   ScenarioStep,
   TranscriptLine
 } from "../../shared/types.js";
+import { createAccidentScenarios } from "./accident-scenarios.js";
 import { createExpandedScenarios } from "./expanded-scenarios.js";
 import { createPolishScenarios } from "./polish-scenarios.js";
 
@@ -874,7 +875,9 @@ export const evaluationScenarios = baseScenarios;
 export const expandedScenarios = createExpandedScenarios(baseScenarios);
 /** Calls in Polish: they are part of the library and the shift, but not of the scored evaluation suite. They are listed after the reviewed ones so they are found without a search. */
 export const polishScenarios = createPolishScenarios(baseScenarios);
-export const scenarios: Scenario[] = [...baseScenarios, ...polishScenarios, ...expandedScenarios];
+/** Two calls about a road accident, one in English and one in Ukrainian: in the library and the shift, outside the scored evaluation suite, listed beside the Polish ones. */
+export const accidentScenarios = createAccidentScenarios(baseScenarios);
+export const scenarios: Scenario[] = [...baseScenarios, ...polishScenarios, ...accidentScenarios, ...expandedScenarios];
 
 export const getScenario = (id: string): Scenario | undefined =>
   scenarios.find((scenario) => scenario.id === id);

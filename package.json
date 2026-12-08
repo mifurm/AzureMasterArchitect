@@ -17,6 +17,7 @@
     "ai:assurance:live": "tsx scripts/ai-assurance/run.ts --tier all --enforce",
     "ai:baseline": "tsx scripts/ai-assurance/run.ts --update-baseline",
     "city:record": "tsx scripts/city/record.ts",
+    "voice:render": "tsx scripts/voice/render-call.ts",
     "hooks:install": "git config core.hooksPath scripts/hooks",
     "security": "npm run security:secrets && npm run security:deps && npm run security:sast && npm run security:iac && npm run security:workflows",
     "security:secrets": "gitleaks git --no-banner --redact .",

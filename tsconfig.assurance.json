@@ -11,5 +11,5 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["scripts/ai-assurance/**/*.ts", "scripts/city/**/*.ts"]
+  "include": ["scripts/ai-assurance/**/*.ts", "scripts/city/**/*.ts", "scripts/voice/**/*.ts"]
 }

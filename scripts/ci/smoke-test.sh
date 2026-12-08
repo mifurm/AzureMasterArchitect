@@ -139,6 +139,19 @@ else
   record INFO "GET /api/database" "not available in this version (HTTP $status)"
 fi
 
+# Whether the simulated calls can be heard is reported and never required: it needs Azure AI Speech and the application's role on it,
+# and the image under test may be an earlier one that has no such route.
+status="$(get /api/voice/status)"
+if [[ "$status" == "200" && -n "$(json_get models.speech)" ]]; then
+  if [[ "$(json_get available)" == "True" ]]; then
+    record INFO "GET /api/voice/status" "spoken calls available ($(json_get models.speech), $(json_get models.transcription))"
+  else
+    record INFO "GET /api/voice/status" "spoken calls not available: $(json_get reason)"
+  fi
+else
+  record INFO "GET /api/voice/status" "not available in this version (HTTP $status)"
+fi
+
 status="$(get /api/scenarios)"
 count="$(json_length)"
 if [[ "$status" == "200" && "$count" -ge 1 ]]; then record PASS "GET /api/scenarios" "$count scenarios"; else record FAIL "GET /api/scenarios" "HTTP $status, $count scenarios"; fi
