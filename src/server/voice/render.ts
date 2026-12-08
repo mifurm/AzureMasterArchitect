@@ -94,6 +94,9 @@ const defaultCueSec: Record<string, number> = { horn: 1.5, passby: 3, crash: 2, 
 
 const tidy = (pcm: Float32Array): Float32Array => trimSilence(pcm, -45, 40);
 
+/** The server has one thread: between the stages of a render the event loop gets a turn, so a long call does not hold up everything else. */
+const breathe = (): Promise<void> => new Promise(resolve => setImmediate(resolve));
+
 interface Placed {
   line: ScriptLine;
   role: "operator" | "caller";
@@ -135,15 +138,17 @@ export const renderCall = async (request: RenderRequest): Promise<RenderedCall> 
   const extraClips = extra.map(item => item ? spoken[next++] : undefined);
 
   let cursor = -turnGapSec;
-  const placed: Placed[] = ordered.map((item, index) => {
+  const placed: Placed[] = [];
+  for (const [index, item] of ordered.entries()) {
     const base = tidy(spoken[index]);
     const voiced = clear || item.role === "operator" ? base : distort(base, 0.08 + 0.35 * item.intensity);
     const clip = fade(normalizeRms(voiced, item.role === "operator" ? speechRms * 0.95 : speechRms), 8, 25);
     const startSec = Math.max(item.line.atSeconds, cursor + turnGapSec);
     const endSec = startSec + clip.length / SAMPLE_RATE;
     cursor = endSec;
-    return { line: item.line, role: item.role, intensity: item.intensity, voice: item.utterance.voice.name, clip, startSec, endSec };
-  });
+    placed.push({ line: item.line, role: item.role, intensity: item.intensity, voice: item.utterance.voice.name, clip, startSec, endSec });
+    await breathe();
+  }
   const byId = new Map(placed.map(item => [item.line.id, item]));
 
   const timeOf = (anchor: SceneAnchor): number | undefined => {
@@ -198,26 +203,37 @@ export const renderCall = async (request: RenderRequest): Promise<RenderedCall> 
       const caption = bedCaptions[bed.kind];
       if (caption) cues.push({ fromSec: bed.fromSec ?? 0, toSec: bed.toSec ?? durationSec, text: caption });
     }
+    await breathe();
     const surroundings = duck(
       renderAmbience({ durationSec, beds, events, seed }),
       placed.filter(item => item.role === "caller").map(item => ({ fromSec: item.startSec - 0.05, toSec: item.endSec + 0.2 })),
       -4, 80, 300
     );
     mixInto(callerBus, surroundings, 0, 1);
+    await breathe();
 
-    wanted.forEach((event, index) => {
+    const line = lineFor(scene.profile, quality);
+    heard = applyPhoneLine(callerBus, line, seed);
+    await breathe();
+
+    // People and screams in the distance reach the microphone as well, but the line's gain control does not squeeze them the way
+    // it squeezes the caller's voice: a scream has to stand out from the speech. Each takes the distance and a lighter line, and
+    // is then set to the level the scene gives it as heard.
+    const farLine: PhoneLineSpec = { ...line, compression: 0.15, dropoutsPerMinute: 0, stutter: false, hiss: 0 };
+    for (const [index, event] of wanted.entries()) {
       const pcm = extraClips[index];
       const at = timeOf(event.when);
-      if (!pcm || at === undefined || at < 0) return;
-      const level = speechRms * db(event.db);
+      if (!pcm || at === undefined || at < 0) continue;
       const clip = event.type === "vocal"
-        ? fade(normalizeRms(distort(tidy(pcm).subarray(0, Math.round(2.4 * SAMPLE_RATE)), 0.45), level), 20, 300)
-        : fade(normalizeRms(distort(tidy(pcm), 0.2), level), 10, 60);
-      mixInto(callerBus, applyDistance(clip, distances[event.distance ?? 1]), sampleAt(at), 1);
-    });
-    heard = applyPhoneLine(callerBus, lineFor(scene.profile, quality), seed);
+        ? fade(distort(tidy(pcm).subarray(0, Math.round(2.4 * SAMPLE_RATE)), 0.45), 20, 300)
+        : fade(distort(tidy(pcm), 0.2), 10, 60);
+      const far = applyPhoneLine(applyDistance(clip, distances[event.distance ?? 1]), farLine, seed + index + 1);
+      mixInto(heard, normalizeRms(far, speechRms * db(event.db)), sampleAt(at), 1);
+      await breathe();
+    }
   }
 
+  await breathe();
   const mix = new Float32Array(samples);
   mixInto(mix, heard, 0, 1);
   mixInto(mix, operatorBus, 0, 1);

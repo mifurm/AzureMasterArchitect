@@ -25,7 +25,10 @@ export const registerVoiceRoutes = (app: express.Express, voice: VoiceService): 
   }));
 
   app.get("/api/voice/status", (_request, response) => {
-    response.set("Cache-Control", "no-store").json(voice.status());
+    const status = voice.status();
+    // Whoever asks is about to want calls: the first ask has the shift's calls rendered while the screen loads.
+    if (status.available) voice.warm();
+    response.set("Cache-Control", "no-store").json(status);
   });
 
   app.get("/api/voice/calls/:scenarioId", (request, response) => {

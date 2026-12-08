@@ -108,7 +108,7 @@ const scenes: Record<string, SceneEntry> = {
     events: [
       sound("horn", { atSec: 0.8 }, -12, { variant: 1 }),
       sound("passby", { atSec: 2.5 }, -18),
-      { type: "vocal", clip: "scream", when: { atSec: 3.8 }, db: -6, distance: 1 },
+      { type: "vocal", clip: "scream", when: { atSec: 3.8 }, db: 4, distance: 1 },
       sound("siren", { atSec: 4 }, -22, { distance: 2, motion: "approaching", durationSec: 10 })
     ],
     bystanders: [],
@@ -123,8 +123,8 @@ const scenes: Record<string, SceneEntry> = {
     events: [
       sound("horn", { atSec: 0.5 }, -16, { distance: 2, variant: 2 }),
       sound("passby", { atSec: 1 }, -18, { durationSec: 3.5 }),
-      { type: "bystander", phrase: 0, when: after("pla-2", 0.8), db: -16, distance: 1 },
-      { type: "bystander", phrase: 1, when: after("pla-2", 4.5), db: -17, distance: 1 }
+      { type: "bystander", phrase: 0, when: after("pla-2", 0.8), db: -8, distance: 1 },
+      { type: "bystander", phrase: 1, when: after("pla-2", 4.5), db: -9, distance: 1 }
     ],
     bystanders: [
       { text: "Czy ktoś jest lekarzem?", language: "Polish", voice: "pl-marek" },
@@ -168,10 +168,10 @@ const scenes: Record<string, SceneEntry> = {
       sound("horn", { atSec: 1 }, -11, { variant: 1 }),
       sound("passby", { atSec: 13.5 }, -17),
       sound("breath", after("en-acc-2", 0.2), -19, { durationSec: 2.5, intensity: 0.95 }),
-      { type: "vocal", clip: "scream", when: at("en-acc-6", 5), db: -5, distance: 1 },
-      { type: "bystander", phrase: 0, when: { atSec: 27.8 }, db: -16, distance: 1 },
+      { type: "vocal", clip: "scream", when: at("en-acc-6", 5), db: 4, distance: 1 },
+      { type: "bystander", phrase: 0, when: { atSec: 27.8 }, db: -8, distance: 1 },
       sound("thud", { atSec: 48 }, -16, { distance: 1 }),
-      { type: "bystander", phrase: 1, when: at("en-acc-9", 1.5), db: -17, distance: 1 },
+      { type: "bystander", phrase: 1, when: at("en-acc-9", 1.5), db: -9, distance: 1 },
       sound("horn", { atSec: 58.5 }, -14, { distance: 2, variant: 0 }),
       sound("siren", at("en-acc-10", 3), -20, { distance: 2, motion: "approaching", durationSec: 14 })
     ],
@@ -203,9 +203,9 @@ const scenes: Record<string, SceneEntry> = {
       sound("horn", { atSec: 12 }, -13, { variant: 0 }),
       sound("passby", { atSec: 16.5 }, -18),
       sound("breath", after("uk-acc-2", 0.2), -19, { durationSec: 2.5, intensity: 0.9 }),
-      { type: "bystander", phrase: 0, when: { atSec: 29.2 }, db: -16, distance: 1 },
-      { type: "vocal", clip: "scream", when: { atSec: 41 }, db: -8, distance: 1 },
-      { type: "bystander", phrase: 1, when: at("uk-acc-7", 4), db: -17, distance: 1 },
+      { type: "bystander", phrase: 0, when: { atSec: 29.2 }, db: -8, distance: 1 },
+      { type: "vocal", clip: "scream", when: { atSec: 41 }, db: 3, distance: 1 },
+      { type: "bystander", phrase: 1, when: at("uk-acc-7", 4), db: -9, distance: 1 },
       sound("siren", at("uk-acc-8", 4), -21, { distance: 2, motion: "approaching", durationSec: 14 })
     ],
     bystanders: [
@@ -232,3 +232,9 @@ export const sceneFor = (scenarioId: string, channel: VoiceChannel = "voice"): S
 };
 
 export const voicedScenarioIds: readonly string[] = Object.keys(scenes);
+
+/** Every spoken call as the centre receives it, so that a server can have them rendered before anyone answers. */
+export const voicedCalls: readonly { scenarioId: string; channel: VoiceChannel }[] = Object.entries(scenes).flatMap(([scenarioId, entry]) => [
+  { scenarioId, channel: "voice" as const },
+  ...(entry.ecall ? [{ scenarioId, channel: "ecall" as const }] : [])
+]);

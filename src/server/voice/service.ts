@@ -1,7 +1,7 @@
 import { recognitionLocale, speechModel, transcriptionModel } from "../../shared/voice/catalogue.js";
 import { agreementOf } from "../../shared/voice/agreement.js";
 import { buildSsml, type Utterance } from "../../shared/voice/ssml.js";
-import { sceneFor } from "../../shared/voice/scenes.js";
+import { sceneFor, voicedCalls } from "../../shared/voice/scenes.js";
 import type {
   CallManifest, CallRecognition, VoiceChannel, VoiceQuality, VoiceStatus
 } from "../../shared/voice/types.js";
@@ -23,7 +23,12 @@ export interface VoiceService {
   prepare(scenarioId: string, quality: VoiceQuality, channel: VoiceChannel): PrepareResult;
   audio(renderId: string): Buffer | undefined;
   recognition(renderId: string): CallRecognition | undefined;
-  /** Resolves when everything started so far, speech recognition included, has finished. For tests and warm-up. */
+  /**
+   * Renders the shift's calls one after another in the background, so that the first operator to answer hears them at once.
+   * It takes one of the render slots, never both, and does nothing the second time or without speech.
+   */
+  warm(): void;
+  /** Resolves when everything started so far, speech recognition included, has finished. For tests. */
   settled(): Promise<void>;
 }
 
@@ -185,6 +190,8 @@ export const createVoiceService = (options: VoiceServiceOptions): VoiceService =
     }
   };
 
+  let warming: Promise<void> | undefined;
+
   const find = (key: string): Entry | undefined => {
     const renderId = renderIdOf.get(key);
     const entry = renderId ? calls.get(renderId) : undefined;
@@ -192,7 +199,7 @@ export const createVoiceService = (options: VoiceServiceOptions): VoiceService =
     return entry;
   };
 
-  return {
+  const service: VoiceService = {
     status: () => {
       const open = breakers.synthesis.snapshot().state === "open";
       return {
@@ -220,8 +227,26 @@ export const createVoiceService = (options: VoiceServiceOptions): VoiceService =
 
     audio: renderId => calls.get(renderId)?.wav,
     recognition: renderId => calls.get(renderId)?.recognition,
+
+    warm: () => {
+      if (!client || warming) return;
+      warming = (async () => {
+        const started = Date.now();
+        for (const { scenarioId, channel } of voicedCalls) {
+          try {
+            if (service.prepare(scenarioId, "realistic", channel).state === "rendering") await rendering.get(`${scenarioId}|realistic|${channel}`);
+          } catch (error) {
+            console.error(`Voice: warming ${scenarioId} failed.`, error instanceof Error ? error.message : error);
+          }
+        }
+        console.log(`Voice: warmed ${voicedCalls.length} calls in ${Math.round((Date.now() - started) / 1000)} s.`);
+      })();
+    },
+
     settled: async () => {
+      await warming;
       while (rendering.size || recognising.size) await Promise.all([...rendering.values(), ...recognising]);
     }
   };
+  return service;
 };

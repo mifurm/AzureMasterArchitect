@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
+import { voicedCalls } from "../../shared/voice/scenes.js";
 import { createResilientCaller } from "../resilience.js";
 import { getScenario } from "../data/scenarios.js";
 import { SAMPLE_RATE, decodeWav } from "./dsp/index.js";
@@ -123,6 +124,39 @@ describe("the voice service", () => {
     await voice.settled();
     expect((speech.synthesize as ReturnType<typeof vi.fn>).mock.calls.length).toBe(2);
     expect(voice.prepare("fi-chest-pain", "realistic", "voice")).toMatchObject({ state: "unavailable" });
+    vi.restoreAllMocks();
+  });
+
+  it("warms every call of the shift once, one at a time, and leaves a render slot free for whoever asks meanwhile", async () => {
+    const speech = client();
+    const voice = service(speech);
+    voice.warm();
+    voice.warm();
+    expect(voice.prepare("fi-chest-pain", "realistic", "voice")).toEqual({ state: "rendering" });
+    await voice.settled();
+    for (const { scenarioId, channel } of voicedCalls) expect(voice.prepare(scenarioId, "realistic", channel).state, `${scenarioId} ${channel}`).toBe("ready");
+    const asked = (speech.synthesize as ReturnType<typeof vi.fn>).mock.calls.length;
+    voice.warm();
+    await voice.settled();
+    expect((speech.synthesize as ReturnType<typeof vi.fn>).mock.calls.length).toBe(asked);
+  });
+
+  it("does not warm anything without speech, and carries on past a call that cannot be rendered", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const silent = createVoiceService({
+      scenarioLines, breakers: { synthesis: createResilientCaller("a"), transcription: createResilientCaller("b") }
+    });
+    silent.warm();
+    await silent.settled();
+    let first = true;
+    const speech = client({ synthesize: vi.fn(async (ssml: string) => {
+      if (first) { first = false; throw new SpeechHttpError(400, "refused"); }
+      return new Float32Array(Math.max(4_800, ssml.length * 20)).fill(0.2);
+    }) });
+    const voice = service(speech);
+    voice.warm();
+    await voice.settled();
+    expect(voicedCalls.filter(({ scenarioId, channel }) => voice.prepare(scenarioId, "realistic", channel).state === "ready").length).toBeGreaterThan(voicedCalls.length - 2);
     vi.restoreAllMocks();
   });
 

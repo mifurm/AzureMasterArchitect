@@ -14,12 +14,13 @@ const manifest: CallManifest = {
 };
 const recognition: CallRecognition = { renderId, state: "ready", model: "MAI-Transcribe-2.5", lines: [] };
 
-const serve = (prepare: PrepareResult) => {
+const serve = (prepare: PrepareResult, available = true) => {
   const service: VoiceService = {
-    status: () => ({ available: true, models: { speech: "MAI-Voice-2.1", transcription: "MAI-Transcribe-2.5" } }),
+    status: () => ({ available, models: { speech: "MAI-Voice-2.1", transcription: "MAI-Transcribe-2.5" } }),
     prepare: vi.fn(() => prepare),
     audio: id => id === renderId ? Buffer.from("RIFF....WAVE") : undefined,
     recognition: id => id === renderId ? recognition : undefined,
+    warm: vi.fn(),
     settled: async () => undefined
   };
   const app = express();
@@ -67,6 +68,15 @@ describe("the spoken-call routes", () => {
     await request(app).get(`/api/voice/audio/${"d".repeat(32)}.wav`).expect(404);
     await request(app).get("/api/voice/audio/whatever.wav").expect(404);
     await request(app).get(`/api/voice/audio/${renderId}.mp3`).expect(404);
+  });
+
+  it("has the shift's calls rendered when someone asks whether speech is available, and only if it is", async () => {
+    const open = serve({ state: "rendering" });
+    await request(open.app).get("/api/voice/status").expect(200);
+    expect(open.service.warm).toHaveBeenCalledTimes(1);
+    const closed = serve({ state: "rendering" }, false);
+    await request(closed.app).get("/api/voice/status").expect(200);
+    expect(closed.service.warm).not.toHaveBeenCalled();
   });
 
   it("reports whether speech is available and what the recogniser made of a render", async () => {
