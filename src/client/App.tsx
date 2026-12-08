@@ -5,6 +5,7 @@ import { I18nProvider, useI18n } from "./i18n";
 import { Launcher } from "./Launcher";
 import { ModeProvider, useAppMode, type AppMode } from "./mode";
 import { OperatorApp } from "./operator/OperatorApp";
+import type { CallAudio } from "./operator/voice/callAudio";
 import { useWaitingBadge, useActivePage } from "./operator/titleBadge";
 import { ThemeProvider } from "./theme";
 
@@ -23,11 +24,11 @@ function useDocumentTitle() {
   }, [mode, language, t, waiting, page]);
 }
 
-function ModeHost() {
+function ModeHost({ audio }: { audio?: CallAudio }) {
   const { mode } = useAppMode();
   useDocumentTitle();
   // The workstation reports storage in its own status bar and starts the database from there.
-  if (mode === "operator") return <OperatorApp />;
+  if (mode === "operator") return <OperatorApp audio={audio} />;
   return (
     <>
       <DatabaseNotice />
@@ -37,12 +38,12 @@ function ModeHost() {
 }
 
 /** Entry point: the launcher offers the operator workstation and the guided demo; `?mode=` opens one directly. */
-export function App({ initialMode }: { initialMode?: AppMode }) {
+export function App({ initialMode, audio }: { initialMode?: AppMode; audio?: CallAudio }) {
   return (
     <ThemeProvider>
       <I18nProvider>
         <ModeProvider initialMode={initialMode}>
-          <ModeHost />
+          <ModeHost audio={audio} />
         </ModeProvider>
       </I18nProvider>
     </ThemeProvider>

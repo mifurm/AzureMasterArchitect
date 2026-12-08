@@ -9,6 +9,7 @@ export function HelpDialog({ onClose }: { onClose(): void }) {
   const keys: { key: string; meaning: string; letter?: boolean }[] = [
     { key: "A", meaning: t("Answer the next call"), letter: true },
     { key: "H", meaning: t("Hold or resume the call"), letter: true },
+    { key: "M", meaning: t("Mute or unmute the call audio"), letter: true },
     { key: "X", meaning: t("End the call (it asks first)"), letter: true },
     { key: "F", meaning: t("Go to the facts to confirm"), letter: true },
     { key: "↑ ↓", meaning: t("Move through the facts") },

@@ -42,6 +42,9 @@ import { fleetForResources, verifiedDestination } from "../shared/fleet.js";
 import { loadLocalFoundryConfig, reviewWithLocalFoundry } from "./local-foundry.js";
 import { assertRoleAuthorized, issueDevToken, loadAuthConfig, requireAuth } from "./auth.js";
 import { createResilienceRegistry } from "./resilience.js";
+import { createSpeechClient, loadSpeechConfig } from "./voice/azure.js";
+import { registerVoiceRoutes } from "./voice/routes.js";
+import { createVoiceService, speechCallerDefaults, type VoiceService } from "./voice/service.js";
 import { createBoundedQueue } from "./queue.js";
 import { cached, createMemoryCache } from "./cache.js";
 import {
@@ -162,6 +165,8 @@ const hasUnstorablePath = (path: string): boolean => {
 export interface AppOptions {
   /** Starts the environment's database server; by default the one DATABASE_SERVER_ID names, if any. */
   databaseControl?: DatabaseControl;
+  /** Speaks the simulated calls; by default Azure AI Speech when SPEECH_REGION and SPEECH_ENDPOINT (or SPEECH_KEY) are set. */
+  voice?: VoiceService;
 }
 
 export const createApp = (sessions: SessionStore, options: AppOptions = {}) => {
@@ -183,6 +188,19 @@ export const createApp = (sessions: SessionStore, options: AppOptions = {}) => {
   const authConfig = loadAuthConfig(process.env);
   const resilience = createResilienceRegistry();
   const incidents = createIncidentRegister();
+  const speechConfig = loadSpeechConfig(process.env);
+  const voice = options.voice ?? createVoiceService({
+    client: speechConfig ? createSpeechClient(speechConfig, azureCredential) : undefined,
+    unavailableReason: process.env.VOICE_ENABLED === "false"
+      ? "Spoken calls are switched off (VOICE_ENABLED=false)."
+      : "Azure AI Speech is not configured. Set SPEECH_REGION and SPEECH_ENDPOINT, or SPEECH_KEY.",
+    scenarioLines: id => getScenario(id)?.steps.flatMap(step => step.transcript.map(({ id: lineId, atSeconds, speaker, original, language }) =>
+      ({ id: lineId, atSeconds, speaker, original, language }))),
+    breakers: {
+      synthesis: resilience.get("azure-voice", speechCallerDefaults),
+      transcription: resilience.get("azure-transcribe", speechCallerDefaults)
+    }
+  });
   const liveTurnQueue = createBoundedQueue("live-turn", {
     concurrency: Number(process.env.LIVE_TURN_QUEUE_CONCURRENCY ?? 200),
     maxQueueLength: Number(process.env.LIVE_TURN_QUEUE_MAX_LENGTH ?? 2000)
@@ -241,7 +259,8 @@ export const createApp = (sessions: SessionStore, options: AppOptions = {}) => {
       limit: rateLimitMax,
       standardHeaders: true,
       legacyHeaders: false,
-      skip: (request) => request.path === "/health",
+      // The spoken calls have a limit of their own, so they neither spend nor wait for the one that protects the operator's actions.
+      skip: (request) => request.path === "/health" || request.path.startsWith("/voice/"),
       handler: (_request, response) => {
         response.status(429).json({ error: "Too many requests. Try again later." });
       }
@@ -529,6 +548,8 @@ export const createApp = (sessions: SessionStore, options: AppOptions = {}) => {
     };
     response.set("Cache-Control", "no-store").json(body);
   });
+
+  registerVoiceRoutes(app, voice);
 
   app.get("/api/scenarios/:id", (request, response) => {
     const scenario = getScenario(request.params.id);

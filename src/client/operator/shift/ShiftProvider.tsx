@@ -1,5 +1,7 @@
 import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { api } from "../../api";
+import type { CallAudio } from "../voice/callAudio";
+import { CallAudioProvider } from "../voice/CallAudioProvider";
 import { ShiftStore, type ShiftState } from "./store";
 
 const ShiftContext = createContext<ShiftStore | undefined>(undefined);
@@ -8,13 +10,20 @@ const ShiftContext = createContext<ShiftStore | undefined>(undefined);
  * Owns the shift for as long as the workstation is open. The store is created once and started and stopped with
  * the component, so React's development double-mount starts it twice without duplicating a call.
  */
-export function ShiftProvider({ children, store: injected }: { children: ReactNode; store?: ShiftStore }) {
-  const [store] = useState(() => injected ?? new ShiftStore(api));
+export function ShiftProvider({ children, store: injected, audio }: { children: ReactNode; store?: ShiftStore; audio?: CallAudio }) {
+  const [store] = useState(() => injected ?? new ShiftStore(api, { audio }));
   useEffect(() => {
     store.start();
-    return () => store.stop();
-  }, [store]);
-  return <ShiftContext.Provider value={store}>{children}</ShiftContext.Provider>;
+    return () => {
+      store.stop();
+      audio?.endAll();
+    };
+  }, [store, audio]);
+  return (
+    <ShiftContext.Provider value={store}>
+      <CallAudioProvider audio={audio}>{children}</CallAudioProvider>
+    </ShiftContext.Provider>
+  );
 }
 
 /** The store, for the actions: answer, hold, end, act on a call. It never changes, so it is safe in effects. */

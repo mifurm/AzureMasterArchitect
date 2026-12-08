@@ -4,6 +4,7 @@
 // put on screen in messages.scenarios.ts, and the text of Northstar City in messages.city.ts; all three are merged at the end of this file.
 import { cityMessages } from "./messages.city";
 import { operatorMessages } from "./messages.operator";
+import { voiceMessages } from "./messages.voice";
 import { scenarioMessages } from "./messages.scenarios";
 
 const baseMessages = {
@@ -978,6 +979,6 @@ const baseMessages = {
   "Where a person may be unable to speak, the AI only recommends, and real-time text lets it read while the message is typed.": ["Kun ihminen ei ehkä pysty puhumaan, tekoäly vain suosittelee, ja reaaliaikateksti antaa sen lukea viestiä jo kirjoituksen aikana.", "Där en person kanske inte kan tala rekommenderar AI bara, och realtidstext låter den läsa medan meddelandet skrivs."],
 } satisfies Record<string, readonly [string, string]>;
 
-export const messages = { ...baseMessages, ...operatorMessages, ...scenarioMessages, ...cityMessages } satisfies Record<string, readonly [string, string]>;
+export const messages = { ...baseMessages, ...operatorMessages, ...scenarioMessages, ...cityMessages, ...voiceMessages } satisfies Record<string, readonly [string, string]>;
 
 export type MessageKey = keyof typeof messages;

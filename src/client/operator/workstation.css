@@ -1745,3 +1745,30 @@
 .op-idle-recent .op-num { color: var(--text); font-weight: 600; }
 .op-recent-what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .op-idle-recent time { font: 500 12px var(--font-mono-ui); color: var(--text-3); text-align: right; }
+
+/* The sound of the call: where the caller is and what else the operator hears, and what the recogniser made of a doubtful line. */
+.op-tx-sound {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+  padding: 2px 12px;
+  border-bottom: 1px solid var(--line);
+  color: var(--text-3);
+  font-size: 12px;
+  line-height: 16px;
+  overflow: hidden;
+}
+.op-tx-sound svg { flex: none; }
+.op-tx-sound[data-status="playing"] svg { color: var(--cyan-hi); }
+.op-tx-sound[data-status="blocked"], .op-tx-sound[data-status="unavailable"] { color: var(--amber-hi); }
+.op-snd-env { color: var(--text-2); font-weight: 650; white-space: nowrap; }
+.op-snd-cues, .op-snd-note { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.op-snd-rec { flex: none; margin-left: auto; white-space: nowrap; }
+
+.op-heard { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; margin-top: 2px; color: var(--amber-hi); font-size: 12px; line-height: 17px; }
+.op-heard svg { flex: none; align-self: center; }
+.op-heard-k { font-weight: 650; }
+.op-heard q { color: var(--text-2); overflow-wrap: anywhere; }
+.op-heard b { font-weight: 700; }
