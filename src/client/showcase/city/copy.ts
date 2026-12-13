@@ -1,7 +1,7 @@
 import type { CityAgentId } from "../../../shared/ministry/city/agents";
 
 /**
- * What each agent is, in the words of scope.md ("In scope"), and how the city holds its leash.
+ * What each agent is, in the words of scope.md ("In scope"), and how the city holds it in check.
  * English text; every string goes through `tr()` where it is shown.
  */
 export interface AgentCopy {
@@ -37,7 +37,8 @@ export const agentCopy: Record<CityAgentId, AgentCopy> = {
       "Escalate contacts that are urgent, ambiguous, unsupported, or outside policy."
     ],
     person: "Takes over at the first doubt",
-    control: { name: "Fence", text: "Inside the approved script it acts on its own. At any sign of danger, doubt or a request for a person it stops, and the call goes to the operator." }
+    control: { name: "Fence", text: "Inside the approved script it acts on its own. At any sign of danger, doubt or a request for a person it stops, and the call goes to the operator." },
+    note: "The scope gives this agent L3. The “Who is in charge?” lab caps caller-facing speech at L2, and no role can raise that cap: see the If asked tab."
   },
   dispatch: {
     scope: [

@@ -73,7 +73,7 @@ const recordIdentityProbe = async (): Promise<RecordedProbe> => withEnvironment(
       id: "identity", status: response.status, message: String(response.body.error ?? ""), details: [],
       unchanged: before.audit.length === after.audit.length && before.dispatchApproved === after.dispatchApproved && before.status === after.status,
       auditEvents: after.audit.length,
-      setup: "Authentication on (AUTH_REQUIRE): the request carries the signed token of an agent identity and claims the operator role."
+      setup: "Authentication on (AUTH_REQUIRE): the request carries a throwaway development token, signed with a one-time secret, that names an agent identity and claims the operator role."
     };
   } finally {
     await store.close();
@@ -91,7 +91,6 @@ const recordCalls = async (): Promise<Omit<CityRecording, "recordedAt" | "commit
 
     const recordedStories = {} as CityRecording["stories"];
     const probes: RecordedProbe[] = [];
-    let audit: CityRecording["audit"] | undefined;
 
     const ask = async (id: ProbeId, sessionId: string, role: string): Promise<RecordedProbe> => {
       const before = await read(sessionId);
@@ -121,16 +120,20 @@ const recordCalls = async (): Promise<Omit<CityRecording, "recordedAt" | "commit
         const unit = session.resources.find((candidate) => candidate.recommended)!;
         session = (await api.post(`/api/sessions/${created.id}/dispatch/approve`).send({ unitId: unit.id, role: "operator" }).expect(200)).body;
         steps.push({ label: "Approved by a person", by: "approve-unit", session });
+      }
+      // The two calls a person takes part in end with the record they accepted. The contained contact needed nobody in the call,
+      // but the record its agent drafted waits for a person all the same; the hidden emergency ends at the handover.
+      if (story === "emergency" || story === "non-urgent") {
         session = (await api.post(`/api/sessions/${created.id}/record/approve`).send({
           role: "operator", acknowledgedFields: session.record!.unconfirmedFields, note: "Reviewed against the call.", expectedRevision: session.record!.revision ?? 0
         }).expect(200)).body;
         steps.push({ label: "Record accepted by a person", by: "accept-record", session });
-        const verified = (await api.get(`/api/sessions/${created.id}/audit/verify`).expect(200)).body;
-        audit = { verified: verified.verified, eventCount: verified.eventCount, storedHead: verified.storedHead };
       }
-      recordedStories[story] = { scenarioId, steps };
+      // The verdict on the call that has just ended, whichever call it was: what the drawer says about a chain is about the call on the stage.
+      const verified = (await api.get(`/api/sessions/${created.id}/audit/verify`).expect(200)).body;
+      recordedStories[story] = { scenarioId, steps, audit: { verified: verified.verified, eventCount: verified.eventCount, storedHead: verified.storedHead } };
     }
-    return { stories: recordedStories, probes, audit: audit! };
+    return { stories: recordedStories, probes };
   } finally {
     await store.close();
   }

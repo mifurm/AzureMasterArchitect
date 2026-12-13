@@ -17,6 +17,8 @@ export type AgentPhase =
   | "waiting-for-human"
   /** It stopped and the call went to a person. */
   | "handed-over"
+  /** Manual mode: a person works by hand and the assistance is switched off, not stopped for danger. */
+  | "paused"
   | "finished"
   /** This kind of call never needs it. */
   | "not-needed";
@@ -30,7 +32,7 @@ export interface AgentView {
   acts: number;
   awaits?: "confirmation" | "approval" | "review";
   /** The latest item it produced, as recorded. */
-  last?: { kind: "line" | "fact" | "question" | "units" | "draft" | "script" | "stopped" | "decided"; text: string };
+  last?: { kind: "line" | "fact" | "question" | "units" | "draft" | "script" | "stopped" | "decided" | "rejected"; text: string };
   counts: Record<string, number>;
   /** Raw audit events written under this agent's actor names. */
   events: readonly AuditEvent[];
@@ -38,6 +40,20 @@ export interface AgentView {
 
 export type OperatorPhase = "standing-by" | "listening" | "deciding" | "took-over" | "decided";
 export type GatePhase = "idle" | "closed" | "waiting" | "open" | "rejected" | "manual";
+
+/**
+ * Why a person has the call. They are three different stories and the city tells them apart: the policy engine stopped an
+ * agent (escalated), the person said no to the proposal (rejected), or assistance was switched off (manual).
+ */
+export type HandoverKind = "escalated" | "rejected" | "manual";
+
+export interface Handover {
+  kind: HandoverKind;
+  /** What the product recorded when it happened: the policy ruling, the person's rejection with their own reason, or the manual-mode event. */
+  event?: AuditEvent;
+  /** The product's own warning for the call, when it has one (for example low speech confidence put the call into manual mode). */
+  warning?: string;
+}
 
 export interface CityObservation {
   flow: Flow;
@@ -50,8 +66,8 @@ export interface CityObservation {
   /** The unit the person approved, when they did. */
   approvedUnit?: string;
   record: "none" | "draft" | "accepted";
-  /** The latest ruling of the Safety Policy engine, as written in the audit trail. */
-  policy?: AuditEvent;
+  /** Set while a person has the call for a reason other than the call having finished. */
+  handover?: Handover;
   /** Audit events written by a person: the decisions. */
   decisions: readonly AuditEvent[];
   /** Audit events by an actor that is none of the five agents, a person or the policy engine. */
@@ -91,11 +107,33 @@ export const observeSession = (session: SimulationSession): CityObservation => {
   const escalated = session.status === "escalated";
   const closed = session.workflowMode === "live" && session.callClosed === true;
   // Manual mode pauses the agents and leaves the call with the person; a call that has ended is neither paused nor handed over.
-  const paused = !closed && (session.manualMode === true || session.status === "manual");
+  const manual = !closed && (session.manualMode === true || session.status === "manual");
   const eventsOf = (id: CityAgentId): AuditEvent[] => {
     const agent = cityAgents.find((candidate) => candidate.id === id)!;
     return session.audit.filter((event) => agent.audit.includes(event.actor));
   };
+  const lastEvent = (matches: (event: AuditEvent) => boolean): AuditEvent | undefined => [...session.audit].reverse().find(matches);
+  const rejection = session.dispatchRejected ? lastEvent((event) => event.evidence === "human-rejection-event") : undefined;
+  // What Call Assist transcribed. A line the operator typed (a confirmed fact, a verified location, a note) is the operator's own.
+  const heard = session.transcript.filter((line) => line.source !== "manual");
+  // A live call's rulings name the line they judged. One that judged an earlier turn is not why the call is with a person now
+  // (a caller asking for a person after an entry was blocked), so it is not quoted: the product's own warning says why.
+  const lastLineId = heard.at(-1)?.id;
+  const ofThisStop = (event: AuditEvent | undefined): AuditEvent | undefined =>
+    session.workflowMode !== "live" || event?.evidence === lastLineId ? event : undefined;
+
+  // Three different stories end with a person holding the call, and the city tells them apart. Rejecting a proposal puts the
+  // product into manual mode too, but nothing stopped: the person said no.
+  const handover: Handover | undefined = closed ? undefined
+    : escalated ? {
+      kind: "escalated",
+      event: ofThisStop(lastEvent((event) => event.actor === "Safety Policy" && event.level === "blocked"))
+        ?? ofThisStop(lastEvent((event) => event.actor === "Non-Urgent Contact Agent" && (event.level === "warning" || event.level === "blocked"))),
+      warning: session.warning
+    }
+      : manual && session.dispatchRejected ? { kind: "rejected", event: rejection, warning: session.warning }
+        : manual ? { kind: "manual", event: lastEvent((event) => event.action === "Manual mode enabled"), warning: session.warning }
+          : undefined;
 
   const gate: GatePhase = session.dispatchApproved ? "open"
     : session.dispatchRejected ? "rejected"
@@ -107,7 +145,7 @@ export const observeSession = (session: SimulationSession): CityObservation => {
 
   const spoken = session.transcript.filter((line) => line.speaker === "Automated service");
   const toConfirm = session.facts.filter((fact) => fact.status !== "confirmed").length;
-  const lastLine = session.transcript.at(-1);
+  const lastLine = heard.at(-1);
   const lastFact = session.facts.at(-1);
   const nonUrgentEvents = eventsOf("nonurgent");
   const stopped = nonUrgentEvents.find((event) => event.level === "warning" || event.level === "blocked");
@@ -127,20 +165,20 @@ export const observeSession = (session: SimulationSession): CityObservation => {
   const ownsCall = flow !== "non-urgent";
   const assist: AgentView = {
     id: "assist",
-    phase: notNeeded("assist") ? "not-needed" : !ownsCall || session.transcript.length === 0 ? "standing-by" : paused ? "handed-over" : open ? "working" : "finished",
-    outputs: ownsCall ? session.transcript.length + session.facts.length : 0,
+    phase: notNeeded("assist") ? "not-needed" : !ownsCall || heard.length === 0 ? "standing-by" : manual ? "paused" : open ? "working" : "finished",
+    outputs: ownsCall ? heard.length + session.facts.length : 0,
     acts: 0,
     awaits: ownsCall && toConfirm > 0 ? "confirmation" : undefined,
     last: !ownsCall ? undefined : lastFact ? { kind: "fact", text: `${lastFact.label}: ${lastFact.value}` }
       : lastLine ? { kind: "line", text: clip(lastLine.translated || lastLine.original) } : undefined,
     counts: {
-      lines: ownsCall ? session.transcript.length : 0,
+      lines: ownsCall ? heard.length : 0,
       facts: ownsCall ? session.facts.length : 0,
       toConfirm: ownsCall ? toConfirm : 0,
       locations: session.locations.filter((item) => item.verified).length,
       // The lowest confidence the scenario recorded on any line or fact, in percent (synthetic: set by the scenario, not measured).
-      lowestConfidence: ownsCall && (session.transcript.length || session.facts.length)
-        ? Math.round(Math.min(...session.transcript.map((line) => line.confidence), ...session.facts.map((fact) => fact.confidence)) * 100) : 0
+      lowestConfidence: ownsCall && (heard.length || session.facts.length)
+        ? Math.round(Math.min(...heard.map((line) => line.confidence), ...session.facts.map((fact) => fact.confidence)) * 100) : 0
     },
     events: eventsOf("assist")
   };
@@ -148,7 +186,7 @@ export const observeSession = (session: SimulationSession): CityObservation => {
   const question = session.guidance.at(-1);
   const triage: AgentView = {
     id: "triage",
-    phase: notNeeded("triage") ? "not-needed" : session.guidance.length === 0 ? "standing-by" : paused ? "handed-over" : open ? "working" : "finished",
+    phase: notNeeded("triage") ? "not-needed" : session.guidance.length === 0 ? "standing-by" : manual ? "paused" : open ? "working" : "finished",
     outputs: session.guidance.length,
     acts: 0,
     last: question ? { kind: "question", text: question.question } : undefined,
@@ -161,7 +199,8 @@ export const observeSession = (session: SimulationSession): CityObservation => {
     phase: notNeeded("nonurgent") ? "not-needed"
       : flow === "unknown" ? "standing-by"
         : escalated || stopped ? "handed-over"
-          : session.status === "completed" ? "finished" : "working",
+          : manual ? "paused"
+            : session.status === "completed" ? "finished" : "working",
     outputs: spoken.length,
     acts: spoken.length,
     last: stopped ? { kind: "stopped", text: stopped.action }
@@ -176,12 +215,13 @@ export const observeSession = (session: SimulationSession): CityObservation => {
       : gate === "waiting" ? "waiting-for-human"
         : gate === "open" || gate === "rejected" ? "finished"
           : proposed.length === 0 ? "standing-by"
-            : paused ? "handed-over" : closed ? "standing-by" : "working",
+            : manual ? "paused" : closed ? "standing-by" : "working",
     outputs: proposed.length,
     acts: 0,
     awaits: gate === "waiting" ? "approval" : undefined,
     last: gate === "open" ? { kind: "decided", text: approvedUnit ?? "Approved" }
-      : recommended ? { kind: "units", text: `${recommended.label} · ETA ${recommended.etaMinutes} min` } : undefined,
+      : gate === "rejected" ? { kind: "rejected", text: clip(rejection?.detail ?? "Rejected") }
+        : recommended ? { kind: "units", text: `${recommended.label} · ETA ${recommended.etaMinutes} min` } : undefined,
     counts: { units: proposed.length, eligible: proposed.filter((unit) => unit.eligible).length },
     events: eventsOf("dispatch")
   };
@@ -197,25 +237,30 @@ export const observeSession = (session: SimulationSession): CityObservation => {
     events: eventsOf("record")
   };
 
-  // The person is asked twice in an emergency: to decide on the dispatch, then to review the record the agent drafted.
-  const reviewing = flow === "emergency" && (session.dispatchApproved || session.dispatchRejected) && recordState === "draft";
+  // The person is asked twice in an emergency: to decide on the dispatch, then to review the record the agent drafted. A contact the
+  // non-urgent agent finished on its own needed nobody in the call, but the record it drafted still waits for a person to accept it.
   const decided = session.dispatchApproved || session.dispatchRejected;
-  // A live call has no step index: it has begun when something has been said.
+  const reviewing = recordState === "draft" && (
+    (flow === "emergency" && decided) || (flow === "non-urgent" && !handover && session.status === "completed")
+  );
+  // A live call has no step index: it has begun when something has been said. A person who rejected the proposal still has the
+  // record to review; one who took the call over (an escalation, or manual mode) holds it until they decide.
   const operator: OperatorPhase = flow === "unknown" ? "standing-by"
-    : escalated || paused ? "took-over"
+    : handover?.kind === "escalated" ? "took-over"
       : gate === "waiting" || reviewing ? "deciding"
-        : decided ? "decided"
-          : flow === "non-urgent" || closed ? "standing-by" : "listening";
+        : handover && handover.kind !== "rejected" ? "took-over"
+          : decided ? "decided"
+            : flow === "non-urgent" || closed ? "standing-by" : "listening";
 
   return {
     flow,
-    callSeconds: Math.max(0, ...session.transcript.map((line) => line.atSeconds + (line.durationSeconds ?? 0))),
+    callSeconds: Math.max(0, ...heard.map((line) => line.atSeconds + (line.durationSeconds ?? 0))),
     agents: { assist, triage, nonurgent, dispatch, record },
     operator,
     gate,
     approvedUnit,
     record: recordState,
-    policy: [...session.audit].reverse().find((event) => event.actor === "Safety Policy"),
+    handover,
     decisions: session.audit.filter(isHuman),
     system: session.audit.filter((event) => event.actor === "System" || (event.actor !== "Safety Policy" && !isHuman(event) && !agentForActor(event.actor)))
   };

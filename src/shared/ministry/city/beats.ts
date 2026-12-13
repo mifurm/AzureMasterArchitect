@@ -82,7 +82,8 @@ export const beatsBetween = (previous: SimulationSession | undefined, next: Simu
   const drafts: Draft[] = [];
   const push = (draft: Draft) => drafts.push(draft);
 
-  const lines: TranscriptLine[] = next.transcript.filter((line) => !knownLines.has(line.id));
+  // What the operator typed (a confirmed fact, a verified location, a note) is not said to the caller: the audit events draw it.
+  const lines: TranscriptLine[] = next.transcript.filter((line) => !knownLines.has(line.id) && line.source !== "manual");
   for (const line of lines) {
     if (line.speaker === "Caller") {
       push({ id: `${line.id}:voice`, kind: "voice", tone: "voice", from: "caller", to: flow === "non-urgent" ? "nonurgent" : "assist", label: line.original });

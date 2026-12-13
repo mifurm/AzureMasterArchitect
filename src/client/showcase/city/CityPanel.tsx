@@ -21,7 +21,7 @@ function Legend() {
   const { tr } = useI18n();
   return (
     <div className="cty-legend">
-      <ul aria-label={tr("The three leashes")}>
+      <ul aria-label={tr("The three controls")}>
         <li><svg viewBox="0 0 28 18" aria-hidden="true" className="cty-key barrier"><line x1="3" y1="15" x2="25" y2="5" /></svg><b>{tr("Barrier")}</b> {tr("a person must open it")}</li>
         <li><svg viewBox="0 0 28 18" aria-hidden="true" className="cty-key stamp"><circle cx="14" cy="9" r="7" /><path d="M10.5 9.4 L13 12 L18 6.5" /></svg><b>{tr("Stamp")}</b> {tr("a person signs off")}</li>
         <li><svg viewBox="0 0 28 18" aria-hidden="true" className="cty-key fence"><path d="M3 14 L14 16 L25 11 L25 5 L14 7 L3 4Z" /></svg><b>{tr("Fence")}</b> {tr("it may act alone only inside")}</li>
@@ -44,6 +44,8 @@ export interface CityPanelProps {
   starting?: boolean;
   /** Set when the city plays a recording of the real API instead of a live call. */
   recorded?: boolean;
+  /** The live API could not be reached when the page loaded, so there is no live call to wait for. */
+  unreachable?: boolean;
   /** The recording, once it has loaded: what the header says about it and what the proof drawer shows from it. */
   recording?: CityRecording;
 }
@@ -52,7 +54,7 @@ export interface CityPanelProps {
  * Five agents, one call, one person in charge. The city draws what the session recorded; the drawer shows the ceilings
  * from the case-study scope next to what each agent did, the raw ledger, and questions put to the real server.
  */
-export function CityPanel({ session, onDecide, onStart, starting = false, recorded = false, recording }: CityPanelProps) {
+export function CityPanel({ session, onDecide, onStart, starting = false, recorded = false, unreachable = false, recording }: CityPanelProps) {
   const { t, tr, locale } = useI18n();
   const reduced = usePrefersReducedMotion();
   const feed = useCityFeed(session, reduced);
@@ -78,12 +80,12 @@ export function CityPanel({ session, onDecide, onStart, starting = false, record
     <section className={`cty-root${recorded ? " recorded" : ""}`} aria-labelledby="cty-title" ref={rootRef}>
       <header className="cty-bar">
         <div>
-          <span className="eyebrow">{tr(recorded ? "Northstar City · recorded run" : "Northstar City · live")}</span>
+          <span className="eyebrow">{tr(recorded ? "Northstar City · recorded run" : unreachable ? "Northstar City · API unreachable" : "Northstar City · live")}</span>
           <h2 id="cty-title">{tr("Five agents, one call, one person in charge")}</h2>
-          <p>{tr("A person approves every emergency response. Bounded non-urgent scripts can act on their own, and nothing else can.")}</p>
+          <p>{tr("A person approves every emergency response. Only a bounded non-urgent script reaches a caller without a person; what the other agents prepare waits for one.")}</p>
         </div>
         <div className="cty-bar-meta">
-          {recorded ? <span className="cty-chip recorded">{tr("Recorded run")}</span> : <ProvenanceBadge kind="measured" />}
+          {recorded ? <span className="cty-chip recorded">{tr("Recorded run")}</span> : session ? <ProvenanceBadge kind="measured" /> : null}
           <small>
             {recorded
               ? recording

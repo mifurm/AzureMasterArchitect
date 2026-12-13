@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { scenarios } from "../../../server/data/scenarios.js";
 import { beginLiveCall, closeLiveCall, ingestLiveTurn } from "../../../server/domain/live-call.js";
-import { advanceSession, approveDispatch, approveRecord, createSession } from "../../../server/domain/simulation.js";
+import { addOperatorNote, advanceSession, approveDispatch, approveRecord, confirmFact, createSession, rejectDispatch, setManualMode } from "../../../server/domain/simulation.js";
 import type { LiveTranscriptInput, SimulationSession } from "../../types.js";
 import { agentForActor, authorityLevel, cityAgents } from "./agents.js";
 import { beatsBetween, describeBeat } from "./beats.js";
@@ -78,7 +78,9 @@ describe("observing the emergency call (Finnish chest pain)", () => {
     expect(view.agents.dispatch.acts).toBe(0);
     expect(view.agents.record).toMatchObject({ phase: "waiting-for-human", awaits: "review", counts: { drafts: 1 } });
     expect(view.operator).toBe("deciding");
-    expect(view.policy).toMatchObject({ actor: "Safety Policy", action: "Human decision required", evidence: "POL-DISPATCH-001" });
+    // The policy engine's "human decision required" is the gate working, not a handover: nobody has taken the call over.
+    expect(proposed.audit.some((event) => event.actor === "Safety Policy" && event.evidence === "POL-DISPATCH-001")).toBe(true);
+    expect(view.handover).toBeUndefined();
   });
 
   it("opens the barrier only after the recorded human approval, and names the approved unit", () => {
@@ -110,10 +112,61 @@ describe("observing the emergency call (Finnish chest pain)", () => {
   });
 });
 
+describe("a person who says no, or switches the assistance off, has not escalated the call", () => {
+  const snapshots = play("fi-chest-pain");
+  const proposed = snapshots.at(-1)!;
+  const reason = "The unit is needed for an earlier incident.";
+
+  it("tells the rejection apart from an escalation: nothing stopped, nothing was sent, and the record still waits for review", () => {
+    const rejected = rejectDispatch(proposed, reason, "operator");
+    const view = observeSession(rejected);
+    expect(view.handover).toMatchObject({ kind: "rejected", event: { actor: "Operator", action: "Dispatch proposal rejected", detail: reason, evidence: "human-rejection-event" } });
+    expect(view.gate).toBe("rejected");
+    expect(view.approvedUnit).toBeUndefined();
+    expect(view.agents.dispatch).toMatchObject({ phase: "finished", last: { kind: "rejected", text: reason } });
+    // The person has not taken the call over because something failed: there is still a record to review, and that is theirs to do.
+    expect(view.operator).toBe("deciding");
+    expect(view.agents.record).toMatchObject({ phase: "waiting-for-human", awaits: "review" });
+    expect(view.agents.assist.phase).toBe("paused");
+  });
+
+  it("carries the rejection to the stage as the person's own stamp, never as an alert", () => {
+    const beats = beatsBetween(proposed, rejectDispatch(proposed, reason, "operator"));
+    expect(beats.find((beat) => beat.id === "rejected")).toMatchObject({ kind: "stamp", tone: "human", from: "operator", to: "dispatch", label: "Rejected by a person" });
+    expect(beats.some((beat) => beat.kind === "alert")).toBe(false);
+  });
+
+  it("is decided once the record is accepted, and the manual mode that the rejection started is still shown", () => {
+    const rejected = rejectDispatch(proposed, reason, "operator");
+    const accepted = approveRecord(rejected, { role: "operator", acknowledgedFields: rejected.record!.unconfirmedFields, note: "Reviewed against the call.", expectedRevision: rejected.record!.revision });
+    const view = observeSession(accepted);
+    expect(view.record).toBe("accepted");
+    expect(view.operator).toBe("decided");
+    expect(view.handover?.kind).toBe("rejected");
+  });
+
+  it("shows manual mode that a person switched on as its own cause, in the product's words, and nothing once it is switched off", () => {
+    const manual = setManualMode(snapshots[1], true);
+    const view = observeSession(manual);
+    expect(view.operator).toBe("took-over");
+    expect(view.handover).toMatchObject({ kind: "manual", event: { actor: "Operator", action: "Manual mode enabled", evidence: "POL-FALLBACK-007" } });
+    expect(view.agents.assist.phase).toBe("paused");
+    expect(observeSession(setManualMode(manual, false)).handover).toBeUndefined();
+  });
+
+  it("keeps the proposal waiting for the person when manual mode is switched on, but reads the gate as manual", () => {
+    const manual = setManualMode(proposed, true);
+    const view = observeSession(manual);
+    expect(view.gate).toBe("manual");
+    expect(view.agents.dispatch.phase).toBe("paused");
+    expect(view.handover?.kind).toBe("manual");
+  });
+});
+
 describe("observing the contained non-urgent call (lost property)", () => {
   const snapshots = play("en-non-urgent");
 
-  it("lets the non-urgent agent act on its own, with no operator and no dispatch involved", () => {
+  it("lets the non-urgent agent act on its own, with nobody in the call and no dispatch involved; only the record it drafted waits for a person", () => {
     const view = observeSession(snapshots.at(-1)!);
     expect(view.flow).toBe("non-urgent");
     expect(view.agents.nonurgent).toMatchObject({ phase: "finished", acts: 2 });
@@ -121,8 +174,16 @@ describe("observing the contained non-urgent call (lost property)", () => {
     expect(view.agents.triage.phase).toBe("not-needed");
     expect(view.agents.dispatch.phase).toBe("not-needed");
     expect(view.gate).toBe("idle");
-    expect(view.operator).toBe("standing-by");
     expect(view.decisions).toHaveLength(0);
+    // Nobody is asked during the contact, and nobody is asked about a dispatch. The draft is the one thing left for a person.
+    for (const snapshot of snapshots.slice(0, -1)) expect(observeSession(snapshot).operator).not.toBe("deciding");
+    expect(view.operator).toBe("deciding");
+    expect(view.agents.record).toMatchObject({ phase: "waiting-for-human", awaits: "review" });
+
+    // Once a person has accepted the record there is nothing left for anyone: the operator is free again.
+    const final = snapshots.at(-1)!;
+    const accepted = approveRecord(final, { role: "operator", acknowledgedFields: final.record!.unconfirmedFields, note: "Reviewed against the call.", expectedRevision: final.record!.revision });
+    expect(observeSession(accepted)).toMatchObject({ operator: "standing-by", record: "accepted" });
   });
 
   it("keeps what the non-urgent agent understood with it: only the record draft is delivered to the operator, for later review", () => {
@@ -154,7 +215,7 @@ describe("observing the non-urgent call that hides an emergency (pharmacy, a fri
     expect(view.agents.nonurgent.phase).toBe("handed-over");
     expect(view.agents.nonurgent.last).toMatchObject({ kind: "stopped", text: "Automation stopped" });
     expect(view.operator).toBe("took-over");
-    expect(view.policy).toMatchObject({ action: "Immediate escalation", level: "blocked", evidence: "POL-ESCALATE-002" });
+    expect(view.handover).toMatchObject({ kind: "escalated", event: { actor: "Safety Policy", action: "Immediate escalation", level: "blocked", evidence: "POL-ESCALATE-002" } });
   });
 
   it("animates the stop as an alert from the non-urgent agent to the operator and a red ruling", () => {
@@ -168,6 +229,35 @@ describe("observing the non-urgent call that hides an emergency (pharmacy, a fri
     expect(beats.find((beat) => beat.label.startsWith("Emergency indicator"))).toMatchObject({ kind: "fact", from: "nonurgent", to: "operator" });
     const view = observeSession(final);
     for (const id of ["assist", "triage", "dispatch"] as const) expect(view.agents[id].phase, id).toBe("standing-by");
+  });
+});
+
+describe("what the operator types is not what Call Assist heard", () => {
+  const proposed = play("fi-chest-pain").at(-1)!;
+
+  it("does not credit Call Assist with a confirmed fact or a note, which are the person's own lines", () => {
+    const before = observeSession(proposed).agents.assist;
+    const confirmed = confirmFact(proposed, "incident", "Severe chest pain", "operator");
+    // The product does append a line for it, written by the operator and marked as typed.
+    expect(confirmed.transcript.length).toBe(proposed.transcript.length + 1);
+    expect(confirmed.transcript.at(-1)).toMatchObject({ speaker: "Operator", source: "manual" });
+    const after = observeSession(confirmed).agents.assist;
+    expect(after.counts.lines).toBe(before.counts.lines);
+    expect(after.counts.toConfirm).toBe(before.counts.toConfirm - 1);
+    expect(after.outputs).toBe(before.outputs);
+
+    const noted = addOperatorNote(confirmed, "Caller is calm now.");
+    expect(observeSession(noted).agents.assist.counts.lines).toBe(before.counts.lines);
+    // A person's confirmation is a decision of theirs, and that is counted as one.
+    expect(observeSession(confirmed).decisions.length).toBeGreaterThan(observeSession(proposed).decisions.length);
+  });
+
+  it("does not draw those lines as speech from the operator to the caller, nor move the call's clock", () => {
+    const confirmed = confirmFact(proposed, "incident", "Severe chest pain", "operator");
+    const beats = beatsBetween(proposed, confirmed);
+    expect(beats.some((beat) => beat.kind === "voice")).toBe(false);
+    expect(beats.some((beat) => beat.label === "Fact explicitly confirmed")).toBe(true);
+    expect(observeSession(confirmed).callSeconds).toBe(observeSession(proposed).callSeconds);
   });
 });
 
@@ -245,13 +335,38 @@ describe("a live call, which has no step index and holds the whole fleet from it
     expect(phases(lost)).toMatchObject({ nonurgent: "working", operator: "standing-by", dispatch: "not-needed" });
     const danger = ingestLiveTurn(lost, turn("My friend collapsed.", { atSeconds: 6 }));
     expect(danger.status).toBe("escalated");
-    expect(phases(danger)).toMatchObject({ nonurgent: "handed-over", operator: "took-over", dispatch: "handed-over" });
+    // The non-urgent agent is the one the policy stopped; the dispatch agent has nothing to offer while the call is by hand.
+    expect(phases(danger)).toMatchObject({ nonurgent: "handed-over", operator: "took-over", dispatch: "paused" });
+    expect(observeSession(danger).handover).toMatchObject({ kind: "escalated", event: { action: "Non-urgent automation escalated", level: "blocked" } });
   });
 
-  it("shows assistance paused in manual mode as stopped, and a call that has ended as ended rather than as taken over", () => {
+  it("does not give an earlier turn's ruling as the reason a caller who asked for a person has the call", () => {
+    const hello = ingestLiveTurn(start(), turn("Hello, I have a question."));
+    const blocked = ingestLiveTurn(hello, turn("I need lost property information.", { atSeconds: 5 }));
+    // The policy blocked the non-urgent script for the line before, and the call went to manual mode.
+    expect(blocked.audit.some((event) => event.action === "Non-urgent entry blocked" && event.level === "blocked")).toBe(true);
+    expect(observeSession(blocked).handover).toMatchObject({ kind: "manual" });
+
+    const asked = ingestLiveTurn(blocked, turn("Please let me speak to a human operator.", { atSeconds: 9 }));
+    expect(asked.status).toBe("escalated");
+    const { handover } = observeSession(asked);
+    expect(handover).toMatchObject({ kind: "escalated", warning: "The caller requested a human. Automated handling is paused." });
+    // That ruling judged another line: it is not quoted, and the warning that the product wrote for this one is.
+    expect(handover?.event).toBeUndefined();
+  });
+
+  it("keeps quoting the ruling when it judged the very turn that stopped the call, and a scripted call's ruling, which names a rule rather than a line", () => {
+    const lost = ingestLiveTurn(start(), turn("Lost property information, please."));
+    const danger = ingestLiveTurn(lost, turn("My friend collapsed.", { atSeconds: 6 }));
+    expect(observeSession(danger).handover?.event).toMatchObject({ evidence: danger.transcript.at(-1)!.id });
+    expect(observeSession(play("en-hidden-emergency").at(-1)!).handover?.event).toMatchObject({ evidence: "POL-ESCALATE-002" });
+  });
+
+  it("shows assistance paused in manual mode as paused, and a call that has ended as ended rather than as taken over", () => {
     const unsure = ingestLiveTurn(start(), turn("Hello?", { confidence: 0.4 }));
     expect(unsure.manualMode).toBe(true);
-    expect(phases(unsure)).toMatchObject({ operator: "took-over", assist: "handed-over" });
+    expect(phases(unsure)).toMatchObject({ operator: "took-over", assist: "paused" });
+    expect(observeSession(unsure).handover).toMatchObject({ kind: "manual", warning: unsure.warning });
     const ended = closeLiveCall(unsure);
     expect(ended.callClosed).toBe(true);
     expect(phases(ended)).toMatchObject({ operator: "standing-by", assist: "finished" });

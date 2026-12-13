@@ -211,10 +211,12 @@ export const RecordOffice = memo(function RecordOffice(state: BuildingState) {
 });
 
 /** The operator's pavilion on its plaza: the one building a person stands in. */
-export const OperatorPavilion = memo(function OperatorPavilion({ phase, recordState, selected }: {
+export const OperatorPavilion = memo(function OperatorPavilion({ phase, recordState, selected, cause }: {
   phase: "standing-by" | "listening" | "deciding" | "took-over" | "decided";
   recordState: "none" | "draft" | "accepted";
   selected: boolean;
+  /** Why the person has the call, when they do: a policy stop is red, manual mode is not an alarm. */
+  cause?: "escalated" | "rejected" | "manual";
 }) {
   const p = plots.operator;
   const body = box(p, 24);
@@ -223,7 +225,7 @@ export const OperatorPavilion = memo(function OperatorPavilion({ phase, recordSt
   const tray = { gx: 6.95, gy: 5.55, w: 0.5, d: 0.45 };
   const trayTop = project(tray.gx + tray.w / 2, tray.gy + tray.d / 2, 8);
   return (
-    <g className={`cty-bld cty-operator${selected ? " selected" : ""}`} data-phase={phase} aria-hidden="true">
+    <g className={`cty-bld cty-operator${selected ? " selected" : ""}`} data-phase={phase} data-cause={cause} aria-hidden="true">
       <Pad gx={p.gx + p.w / 2} gy={p.gy + p.d / 2} r={1.55} className="halo" />
       <Block box={body} className="wall hall" />
       <Windows box={body} face="left" columns={4} lit={phase !== "standing-by"} inset={0.1} band={[0.28, 0.72]} />

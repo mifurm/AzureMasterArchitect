@@ -65,7 +65,7 @@ describe("the recorded run", () => {
     expect(screen.queryByRole("button", { name: /Replay this call/ })).not.toBeInTheDocument();
   });
 
-  it("plays the non-urgent contact and the hidden emergency to their ends with nobody to decide anything", async () => {
+  it("plays the non-urgent contact to the record a person accepts, and the hidden emergency to its handover with nobody to decide anything", async () => {
     render(<I18nProvider><AgentCityLab /></I18nProvider>);
     await screen.findByRole("button", { name: /Play the recorded call/ });
     fireEvent.click(screen.getByRole("button", { name: "Non-urgent contact" }));
@@ -77,7 +77,15 @@ describe("the recorded run", () => {
     await run(5000);
     expect(plate("nonurgent")).toHaveTextContent("Contact closed");
     expect(plate("triage")).toHaveTextContent("Not needed on this call");
-    expect(screen.queryByRole("button", { name: /\(recorded\)/ })).not.toBeInTheDocument();
+    // The agent needed nobody to say its lines. The draft it left waits for a person, here as in the live demo.
+    expect(plate("record")).toHaveTextContent("Draft waiting for review");
+    expect(plate("operator")).toHaveTextContent("Your review");
+    expect(screen.queryByRole("button", { name: /Approve the unit/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Replay this call/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Accept the record \(recorded\)/ }));
+    await run(1500);
+    expect(plate("record")).toHaveTextContent("Accepted by a person");
+    expect(plate("operator")).toHaveTextContent("Free for emergencies");
     expect(screen.getByRole("button", { name: /Replay this call/ })).toBeInTheDocument();
 
     vi.useRealTimers();
@@ -88,6 +96,7 @@ describe("the recorded run", () => {
     await run(1500);
     expect(plate("nonurgent")).toHaveTextContent("Stopped: a person has the call");
     expect(document.querySelector(".cty-handover")).toHaveTextContent("POL-ESCALATE-002");
+    expect(screen.queryByRole("button", { name: /\(recorded\)/ })).not.toBeInTheDocument();
   });
 
   it("shows the recording's own refusals and chain check in the proof, and offers no live question to ask", () => {
@@ -102,7 +111,20 @@ describe("the recorded run", () => {
 
     fireEvent.click(screen.getByRole("tab", { name: "Ledger" }));
     expect(screen.queryByRole("button", { name: "Verify the audit chain" })).not.toBeInTheDocument();
-    expect(screen.getByText(/When this run was recorded, the server verified/)).toHaveTextContent(`${recording.audit.eventCount} events`);
+    const chain = screen.getByText(/When this run was recorded, the server verified this call's whole audit chain/);
+    expect(chain).toHaveTextContent(`${recording.stories.emergency.audit.eventCount} events`);
+    expect(chain).toHaveTextContent("The table lists the events played so far.");
+  });
+
+  it("gives each recorded call the verdict on its own audit chain, never another call's", () => {
+    for (const [name, story] of Object.entries(recording.stories)) {
+      const { unmount } = render(<I18nProvider><CityPanel recorded recording={recording} session={story.steps.at(-1)!.session} /></I18nProvider>);
+      fireEvent.click(screen.getByRole("tab", { name: "Ledger" }));
+      const chain = screen.getByText(/When this run was recorded, the server verified this call's whole audit chain/);
+      expect(chain, name).toHaveTextContent(`${story.audit.eventCount} events`);
+      expect(chain, name).toHaveTextContent(story.audit.storedHead.slice(0, 10));
+      unmount();
+    }
   });
 
   it("keeps the arrow keys on its tabs to itself, so the showcase does not move on to another chapter", async () => {

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { StoryId } from "../../../shared/ministry/city/recording";
+import type { SimulationSession } from "../../../shared/types";
 import { useI18n } from "../../i18n";
 import { CityPanel } from "./CityPanel";
 import { useRecordingState } from "./useRecording";
@@ -12,7 +13,11 @@ const PACE_MS = 3600;
  * rule that nothing moves but what a session recorded. The person's steps wait for a press, as they do live.
  * Give it a `key` per story.
  */
-export function RecordedCity({ story }: { story: StoryId }) {
+export function RecordedCity({ story, onSession }: {
+  story: StoryId;
+  /** Told which step of the recording is on the stage, and told of none when it leaves: a page that draws something beside the city follows it. */
+  onSession?: (session: SimulationSession | undefined) => void;
+}) {
   const { tr } = useI18n();
   const { recording, failed, retry } = useRecordingState();
   const [index, setIndex] = useState(-1);
@@ -20,6 +25,11 @@ export function RecordedCity({ story }: { story: StoryId }) {
   const steps = recording?.stories[story].steps ?? [];
   const next = steps[index + 1];
   const session = index >= 0 ? steps[index]?.session : undefined;
+
+  useEffect(() => {
+    onSession?.(session);
+    return () => onSession?.(undefined);
+  }, [session, onSession]);
 
   useEffect(() => {
     if (index < 0 || next?.by !== "advance") return undefined;
