@@ -18,7 +18,7 @@ set `PORT` to choose another local port.
 | Area | Implemented | Not yet migrated |
 |---|---|---|
 | Domain | Seeded random/statistical helpers, geographic calculations, showcase arithmetic, compatible audit hash chaining, authored and expanded scenario catalogue, scripted session progression, manual fallback, fact and location confirmation, simulated response decisions, record editing and review | Live call state and evidence workflows |
-| HTTP | `GET /api/health/live`, scenario list/detail, authenticated scripted session list/create/read, advance, manual mode and fallback, evidence and record review, simulated decisions, audit verification, session export and deletion | Deep health, live sessions, recording capture and playback, reporting, voice and other application APIs |
+| HTTP | `GET /api/health/live`, authenticated deep database health when enabled, scenario list/detail, authenticated scripted session list/create/read, advance, manual mode and fallback, evidence and record review, simulated decisions, audit verification, session export and deletion | Live sessions, recording capture and playback, reporting, voice and other application APIs |
 | UI | English read-only **Your numbers** showcase, synthetic scenario browser and transcript viewer as Rust-rendered HTML | Original styling and localisation; other showcase chapters; interactive operator, administrative and executive interfaces |
 | Integrations and delivery | Local Cargo build and tests; bounded PostgreSQL connection pool over a private Unix socket; scripted snapshots, revisions and audit events | Cloud database TLS, recordings, analytics and DocumentDB; resilience, Azure providers, assurance, container and Azure deployment |
 
@@ -56,7 +56,10 @@ Use a disposable local PostgreSQL database, never an application database.
 Set `RUST_SESSION_DB_SOCKET` to an absolute Unix socket directory with mode `0700`,
 and set `RUST_SESSION_DB_USER`, `RUST_SESSION_DB_NAME`, and optionally
 `RUST_SESSION_DB_PORT` (default `5432`). The preview initializes the session
-schema and requires `AUTH_REQUIRE=true` when these routes are enabled.
+schema on the first successful database connection and requires
+`AUTH_REQUIRE=true` when these routes are enabled. `GET /api/health/live`
+remains public and independent of PostgreSQL. Authenticated `GET /api/health`
+returns HTTP 503 with `status: "degraded"` while the database is unreachable.
 
 Configure one bearer-token verifier:
 

@@ -97,7 +97,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let page = numbers::render()?;
     let catalogue = Arc::new(northstar_domain::scenarios::Catalogue::load()?);
-    let sessions = sessions::configure(Arc::clone(&catalogue)).await?;
+    let sessions = sessions::configure(Arc::clone(&catalogue))?;
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port)).await?;
     eprintln!("Northstar Rust preview: http://{}", listener.local_addr()?);
     axum::serve(listener, app(page, catalogue, sessions)).await?;

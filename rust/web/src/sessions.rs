@@ -13,7 +13,7 @@ use axum::{
     routing::{get, patch, post},
     Extension, Json, Router,
 };
-use deadpool_postgres::{Manager, Object, Pool, Runtime};
+use deadpool_postgres::{Manager, Object, Pool, PoolError, Runtime};
 use northstar_domain::{
     audit::Integrity,
     resources::Assertion,
@@ -26,7 +26,8 @@ use northstar_domain::{
 use northstar_store::{SessionStore, StoreError};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::{json, Map, Value};
-use std::{os::unix::fs::PermissionsExt, path::PathBuf, sync::Arc, time::Duration};
+use std::{error::Error, os::unix::fs::PermissionsExt, path::PathBuf, sync::Arc, time::Duration};
+use tokio::sync::OnceCell;
 use tokio_postgres::NoTls;
 use tower_http::set_header::SetResponseHeaderLayer;
 use uuid::Uuid;
@@ -52,6 +53,28 @@ impl ApiError {
         Self::new(
             StatusCode::SERVICE_UNAVAILABLE,
             "Session storage is unavailable.",
+        )
+    }
+
+    fn database(error: &tokio_postgres::Error) -> Self {
+        let code = error.code().map(|code| code.code());
+        eprintln!(
+            "Scripted session database operation failed (SQLSTATE: {}).",
+            code.unwrap_or("unavailable")
+        );
+        if error.is_closed()
+            || error
+                .source()
+                .is_some_and(|source| source.is::<std::io::Error>())
+            || code.is_some_and(|code| {
+                code.starts_with("08") || matches!(code, "53300" | "57P01" | "57P02" | "57P03")
+            })
+        {
+            return Self::unavailable();
+        }
+        Self::new(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Session storage operation failed.",
         )
     }
 }
@@ -87,13 +110,7 @@ impl From<StoreError> for ApiError {
                 | SimulationError::WrongScenario
                 | SimulationError::Completed),
             ) => Self::invalid(error.to_string()),
-            StoreError::Database(error) => {
-                eprintln!(
-                    "Scripted session database operation failed (SQLSTATE: {}).",
-                    error.code().map_or("unavailable", |code| code.code())
-                );
-                Self::unavailable()
-            }
+            StoreError::Database(error) => Self::database(&error),
             other => {
                 let category = match other {
                     StoreError::Json(_) => "invalid session JSON",
@@ -159,16 +176,31 @@ impl Timeline for HttpTimeline {
 
 struct ApiState {
     pool: Pool,
+    initialized: OnceCell<()>,
     catalogue: Arc<Catalogue>,
     auth: Auth,
 }
 
 impl ApiState {
     async fn connection(&self) -> Result<Object, ApiError> {
-        self.pool.get().await.map_err(|_| {
-            eprintln!("Could not acquire a PostgreSQL connection for scripted sessions.");
-            ApiError::unavailable()
-        })
+        let mut connection = self.pool.get().await.map_err(|error| match error {
+            PoolError::Backend(error) => ApiError::database(&error),
+            PoolError::Timeout(_) | PoolError::Closed => {
+                eprintln!("Session database connection pool is unavailable: {error}");
+                ApiError::unavailable()
+            }
+            _ => {
+                eprintln!("Session database connection pool failed: {error}");
+                ApiError::new(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "Session storage operation failed.",
+                )
+            }
+        })?;
+        self.initialized
+            .get_or_try_init(|| async { SessionStore::initialize(&mut connection).await })
+            .await?;
+        Ok(connection)
     }
 
     async fn change(
@@ -190,7 +222,7 @@ impl ApiState {
     }
 }
 
-pub async fn configure(catalogue: Arc<Catalogue>) -> Result<Router, Box<dyn std::error::Error>> {
+pub fn configure(catalogue: Arc<Catalogue>) -> Result<Router, Box<dyn std::error::Error>> {
     let Some(socket) = env_value("RUST_SESSION_DB_SOCKET")? else {
         return Ok(Router::new());
     };
@@ -227,10 +259,9 @@ pub async fn configure(catalogue: Arc<Catalogue>) -> Result<Router, Box<dyn std:
         .wait_timeout(Some(Duration::from_secs(2)))
         .create_timeout(Some(Duration::from_secs(4)))
         .build()?;
-    let mut connection = pool.get().await?;
-    SessionStore::initialize(&mut connection).await?;
     Ok(routes(Arc::new(ApiState {
         pool,
+        initialized: OnceCell::new(),
         catalogue,
         auth,
     })))
@@ -238,6 +269,7 @@ pub async fn configure(catalogue: Arc<Catalogue>) -> Result<Router, Box<dyn std:
 
 fn routes(state: Arc<ApiState>) -> Router {
     Router::new()
+        .route("/api/health", get(deep_health))
         .route("/api/sessions", get(list).post(create))
         .route("/api/sessions/{id}", get(snapshot).delete(delete_session))
         .route("/api/sessions/{id}/export", get(export))
@@ -269,6 +301,36 @@ fn routes(state: Arc<ApiState>) -> Router {
             HeaderValue::from_static("no-store"),
         ))
         .with_state(state)
+}
+
+async fn deep_health(State(state): State<Arc<ApiState>>) -> Result<Response, ApiError> {
+    let availability = async {
+        let connection = state.connection().await?;
+        SessionStore::ping(&connection).await?;
+        Ok::<(), ApiError>(())
+    }
+    .await;
+    let (status, service_state, database_state) = match availability {
+        Ok(()) => (StatusCode::OK, "ok", "ok"),
+        Err(error) if error.status == StatusCode::SERVICE_UNAVAILABLE => {
+            (StatusCode::SERVICE_UNAVAILABLE, "degraded", "unavailable")
+        }
+        Err(error) => return Err(error),
+    };
+    Ok((
+        status,
+        Json(json!({
+            "status": service_state,
+            "service": "northstar-112-poc",
+            "version": env!("CARGO_PKG_VERSION"),
+            "mode": "simulation",
+            "timestamp": HttpTimeline::start()?.0,
+            "database": { "status": database_state },
+            "dependencies": [],
+            "liveTurnQueue": { "inFlight": 0, "waiting": 0 },
+        })),
+    )
+        .into_response())
 }
 
 async fn authenticate(
@@ -813,6 +875,66 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn database_outage_degrades_only_authenticated_deep_health() {
+        let pool = Pool::builder(Manager::new(tokio_postgres::Config::new(), NoTls))
+            .build()
+            .unwrap();
+        pool.close();
+        let catalogue = Arc::new(Catalogue::load().unwrap());
+        let (auth, key) = development_auth();
+        let router = crate::app(
+            crate::numbers::render().unwrap(),
+            Arc::clone(&catalogue),
+            routes(Arc::new(ApiState {
+                pool,
+                initialized: OnceCell::new(),
+                catalogue,
+                auth,
+            })),
+        );
+        let token = token(&key, &["operator"]);
+        request(
+            &router,
+            "GET",
+            "/api/health",
+            None,
+            None,
+            StatusCode::UNAUTHORIZED,
+        )
+        .await;
+        let health = request(
+            &router,
+            "GET",
+            "/api/health",
+            Some(&token),
+            None,
+            StatusCode::SERVICE_UNAVAILABLE,
+        )
+        .await;
+        assert_eq!(health["status"], "degraded");
+        assert_eq!(health["database"]["status"], "unavailable");
+        let live = request(
+            &router,
+            "GET",
+            "/api/health/live",
+            None,
+            None,
+            StatusCode::OK,
+        )
+        .await;
+        assert_eq!(live["status"], "ok");
+        request(
+            &router,
+            "GET",
+            "/api/sessions",
+            Some(&token),
+            None,
+            StatusCode::SERVICE_UNAVAILABLE,
+        )
+        .await;
+    }
+
+    #[tokio::test]
     #[ignore = "requires a disposable PostgreSQL database in NORTHSTAR_TEST_PG"]
     async fn authenticated_http_updates_persist_and_refusals_do_not() {
         let dsn = std::env::var("NORTHSTAR_TEST_PG")
@@ -820,12 +942,11 @@ mod tests {
         let pool = Pool::builder(Manager::new(dsn.parse().unwrap(), NoTls))
             .build()
             .unwrap();
-        let mut connection = pool.get().await.unwrap();
-        SessionStore::initialize(&mut connection).await.unwrap();
         let catalogue = Arc::new(Catalogue::load().unwrap());
         let (auth, key) = development_auth();
         let router = routes(Arc::new(ApiState {
-            pool,
+            pool: pool.clone(),
+            initialized: OnceCell::new(),
             catalogue,
             auth,
         }));
@@ -833,6 +954,17 @@ mod tests {
         let operator = Some(operator_token.as_str());
         let forbidden = token(&key, &["observer"]);
         let collection = "/api/sessions";
+        let health = request(
+            &router,
+            "GET",
+            "/api/health",
+            operator,
+            None,
+            StatusCode::OK,
+        )
+        .await;
+        assert_eq!(health["database"]["status"], "ok");
+        let connection = pool.get().await.unwrap();
         request(
             &router,
             "GET",
