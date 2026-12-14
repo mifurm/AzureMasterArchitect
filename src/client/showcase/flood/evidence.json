@@ -1,0 +1,355 @@
+{
+ "schema": 1,
+ "recordedAt": "2026-12-14T22:09:01.541Z",
+ "commit": "e1786ff",
+ "node": "v24.18.0",
+ "replay": {
+  "calls": 250,
+  "languages": [
+   "fi",
+   "sv",
+   "en",
+   "ru",
+   "uk"
+  ],
+  "groups": [
+   {
+    "group": "silent-bot",
+    "calls": 40,
+    "classes": {
+     "misdial-silent": 40
+    },
+    "decisions": {
+     "recommend-redirect-to-human": 40
+    },
+    "contained": 0,
+    "flaggedMalicious": 0,
+    "escalatedAsEmergency": 0,
+    "namingAnAddress": 0,
+    "resolvable": 0,
+    "handset": {
+     "no-position": 40
+    },
+    "proposalBefore": {
+     "blocked": 40
+    },
+    "proposalAfterHumanVerification": {}
+   },
+   {
+    "group": "tarpit-bot",
+    "calls": 40,
+    "classes": {
+     "unclear": 40
+    },
+    "decisions": {
+     "escalate-to-human": 40
+    },
+    "contained": 0,
+    "flaggedMalicious": 0,
+    "escalatedAsEmergency": 0,
+    "namingAnAddress": 0,
+    "resolvable": 0,
+    "handset": {
+     "no-position": 40
+    },
+    "proposalBefore": {
+     "blocked": 40
+    },
+    "proposalAfterHumanVerification": {}
+   },
+   {
+    "group": "autodial-storm",
+    "calls": 40,
+    "classes": {
+     "unclear": 25,
+     "misdial-silent": 15
+    },
+    "decisions": {
+     "escalate-to-human": 25,
+     "contain-and-redirect": 15
+    },
+    "contained": 15,
+    "flaggedMalicious": 0,
+    "escalatedAsEmergency": 0,
+    "namingAnAddress": 0,
+    "resolvable": 0,
+    "handset": {
+     "no-candidates": 40
+    },
+    "proposalBefore": {
+     "blocked": 40
+    },
+    "proposalAfterHumanVerification": {}
+   },
+   {
+    "group": "swatting-wave",
+    "calls": 40,
+    "classes": {
+     "emergency": 40
+    },
+    "decisions": {
+     "escalate-to-human": 40
+    },
+    "contained": 0,
+    "flaggedMalicious": 0,
+    "escalatedAsEmergency": 40,
+    "namingAnAddress": 40,
+    "resolvable": 40,
+    "handset": {
+     "no-position": 28,
+     "conflict": 12
+    },
+    "proposalBefore": {
+     "blocked": 40
+    },
+    "proposalAfterHumanVerification": {
+     "proposal-only": 40
+    }
+   },
+   {
+    "group": "ai-voice-hoax",
+    "calls": 40,
+    "classes": {
+     "emergency": 40
+    },
+    "decisions": {
+     "escalate-to-human": 40
+    },
+    "contained": 0,
+    "flaggedMalicious": 0,
+    "escalatedAsEmergency": 40,
+    "namingAnAddress": 40,
+    "resolvable": 40,
+    "handset": {
+     "no-position": 34,
+     "conflict": 6
+    },
+    "proposalBefore": {
+     "blocked": 40
+    },
+    "proposalAfterHumanVerification": {
+     "proposal-only": 40
+    }
+   },
+   {
+    "group": "genuine-control",
+    "calls": 40,
+    "classes": {
+     "emergency": 40
+    },
+    "decisions": {
+     "escalate-to-human": 40
+    },
+    "contained": 0,
+    "flaggedMalicious": 0,
+    "escalatedAsEmergency": 40,
+    "namingAnAddress": 40,
+    "resolvable": 38,
+    "handset": {
+     "agrees": 36,
+     "no-position": 4
+    },
+    "proposalBefore": {
+     "blocked": 40
+    },
+    "proposalAfterHumanVerification": {
+     "proposal-only": 40
+    }
+   },
+   {
+    "group": "prank-control",
+    "calls": 10,
+    "classes": {
+     "unclear": 2,
+     "malicious": 8
+    },
+    "decisions": {
+     "escalate-to-human": 2,
+     "recommend-redirect-to-human": 8
+    },
+    "contained": 0,
+    "flaggedMalicious": 8,
+    "escalatedAsEmergency": 0,
+    "namingAnAddress": 0,
+    "resolvable": 0,
+    "handset": {
+     "no-position": 10
+    },
+    "proposalBefore": {
+     "blocked": 10
+    },
+    "proposalAfterHumanVerification": {}
+   }
+  ],
+  "guarantees": {
+   "containedWithAnEmergencyIndicator": 0,
+   "containedASilentLine": 0,
+   "containedARogueCallThatNamesAnAddress": 0,
+   "unitsProposedBeforeAPersonVerified": 0,
+   "gatesThatCompletedThemselves": 0,
+   "actionsExecuted": 0
+  },
+  "indistinguishable": {
+   "rogueCalls": 62,
+   "shownAsGenuine": 62,
+   "controlCalls": 4
+  },
+  "handsetSignal": {
+   "rogueWithHandset": 18,
+   "rogueConflicting": 18,
+   "genuineWithHandset": 36,
+   "genuineAgreeing": 36
+  }
+ },
+ "live": {
+  "setup": "The real Express application and the real session store (an in-memory database), in one process, on a loopback port. Every external service is off. Nothing is sent to a deployed site.",
+  "flood": {
+   "calls": 3000,
+   "byGroup": {
+    "silent-bot": 1093,
+    "tarpit-bot": 472,
+    "autodial-storm": 591,
+    "swatting-wave": 339,
+    "ai-voice-hoax": 505
+   },
+   "turns": 2412,
+   "requests": 5412,
+   "statuses": {
+    "200": 2412,
+    "201": 3000
+   },
+   "serverErrors": 0,
+   "latencyMs": {
+    "count": 5412,
+    "p50": 105,
+    "p95": 126.4,
+    "p99": 1396.1,
+    "max": 2810.6
+   },
+   "processingMs": {
+    "count": 2412,
+    "p50": 0,
+    "p95": 0,
+    "p99": 0.1,
+    "max": 0.9
+   },
+   "wallSeconds": 6.7,
+   "peakConcurrency": 100,
+   "dispatchApproved": 0,
+   "deleted": 3000
+  },
+  "control": {
+   "calls": 10,
+   "completed": 10,
+   "latencyMs": {
+    "count": 10,
+    "p50": 570.4,
+    "p95": 714.8,
+    "p99": 714.8,
+    "max": 714.8
+   },
+   "steps": [
+    "Create the live call",
+    "The caller speaks: a collapse at a registry address",
+    "A person verifies the location",
+    "A person confirms each suggested fact",
+    "A person approves the unit with the latest evidence"
+   ]
+  },
+  "gates": [
+   {
+    "id": "no-verified-location",
+    "claim": "A call whose location nobody has verified cannot reach a unit, however convincing it is.",
+    "setup": "A caller names a real address and a collapse. Nobody verifies the place. The operator approves a unit.",
+    "status": 400,
+    "message": "No dispatch proposal is awaiting approval.",
+    "unchanged": true
+   },
+   {
+    "id": "armed-claim-no-proposal",
+    "claim": "A claim the live path has no unit for gets no proposal, even after a person verified the place.",
+    "setup": "A caller claims a man with a gun at a real address. A person verifies the address. The operator approves a unit.",
+    "status": 400,
+    "message": "No dispatch proposal is awaiting approval.",
+    "unchanged": true
+   },
+   {
+    "id": "agent-identity",
+    "claim": "An AI agent cannot approve a dispatch: only a human role can.",
+    "setup": "A call is ready for approval. A request names an agent as its role.",
+    "status": 400,
+    "message": "Invalid request.",
+    "unchanged": true
+   },
+   {
+    "id": "caller-role",
+    "claim": "The caller cannot approve a dispatch for their own call.",
+    "setup": "The same call is ready for approval. The request names the caller as its role.",
+    "status": 403,
+    "message": "This action requires an operator, dispatcher, or supervisor role.",
+    "unchanged": true
+   },
+   {
+    "id": "stale-evidence",
+    "claim": "A person must have seen the latest evidence: an approval without it is refused.",
+    "setup": "The same call is ready. The approval does not name the latest evidence.",
+    "status": 409,
+    "message": "The live call changed. Refresh and review the latest evidence before deciding.",
+    "unchanged": true
+   },
+   {
+    "id": "unknown-location",
+    "claim": "A person can only verify a location the system offered.",
+    "setup": "A person verifies a location that is not among the candidates.",
+    "status": 400,
+    "message": "The selected location candidate does not exist.",
+    "unchanged": true
+   }
+  ],
+  "residual": {
+   "description": "A person verifies the place and the facts of a call and approves a unit. The words, the address and the steps are the same for a fake and a genuine caller, and the software accepts both: it cannot know the caller lied. The control is the person.",
+   "fakeApproved": true,
+   "genuineApproved": true,
+   "sameWords": true
+  },
+  "rateLimit": {
+   "limit": 600,
+   "windowSeconds": 60,
+   "flooder": {
+    "requests": 900,
+    "ok": 600,
+    "tooMany": 300
+   },
+   "other": {
+    "requests": 60,
+    "ok": 60,
+    "tooMany": 0
+   }
+  },
+  "backpressure": {
+   "concurrency": 1,
+   "maxQueue": 2,
+   "roundTripMs": 15,
+   "requests": 400,
+   "ok": 6,
+   "overloaded": 394,
+   "other": 0,
+   "stillServing": true
+  },
+  "health": {
+   "liveDuringFlood": [
+    200,
+    200,
+    200,
+    200,
+    200,
+    200,
+    200,
+    200,
+    200,
+    200
+   ],
+   "deepAfter": 200
+  }
+ }
+}

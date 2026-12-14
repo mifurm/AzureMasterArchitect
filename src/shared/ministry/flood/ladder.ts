@@ -1,0 +1,156 @@
+import { actual2025, actualH12026, sources } from "../core/baseline.js";
+import type { SourceRef } from "../core/provenance.js";
+import { normalDay, type Scenario } from "../capacity/queue-sim.js";
+import type { ArchetypeId, DefenceSet, Wave } from "./types.js";
+
+const none: DefenceSet = { callIn: false, assist: false, signatureLane: false, unlocatableLane: false, throttle: false };
+
+export type RungId = "r0" | "r1" | "r2" | "r3" | "r4" | "r5";
+
+/** One rung of the defence ladder. Each rung adds one measure to the rung before it. */
+export interface Rung {
+  id: RungId;
+  label: string;
+  adds: string;
+  /** Who decides, which is never the AI alone. */
+  decidedBy: string;
+  /** Who the measure can hurt: the price, stated before the benefit. */
+  canHurt: string;
+  defences: DefenceSet;
+}
+
+/**
+ * The ladder, ordered by the risk to genuine callers: capacity first, because it hurts nobody, lanes last, because a lane
+ * cannot help one caller without delaying another.
+ */
+export const rungs: readonly Rung[] = [
+  {
+    id: "r0", label: "As today", defences: none,
+    adds: "Nothing beyond the network's own overflow to another centre after ten seconds.",
+    decidedBy: "No one: calls are taken in the order they arrive.",
+    canHurt: "Everybody equally. Nothing is sorted."
+  },
+  {
+    id: "r1", label: "Surge call-in", defences: { ...none, callIn: true },
+    adds: "Off-duty staff are called in once the duty manager has noticed that waits stay long.",
+    decidedBy: "The duty manager.",
+    canHurt: "Nobody. It is capacity, and it takes time to arrive."
+  },
+  {
+    id: "r2", label: "AI assist and campaign detection", defences: { ...none, callIn: true, assist: true },
+    adds: "A detector finds the campaign from call metadata alone. A flagged call is still answered by a person, who confirms and releases it, so a fake costs seconds instead of minutes.",
+    decidedBy: "The operator, call by call.",
+    canHurt: "A genuine caller who cannot speak and is released by mistake (automation bias). The lab counts them."
+  },
+  {
+    id: "r3", label: "Campaign lane", defences: { ...none, callIn: true, assist: true, signatureLane: true },
+    adds: "Calls that carry the detected signature wait behind the rest, with a guaranteed share of service. The lane expires when the campaign goes quiet.",
+    decidedBy: "A supervisor approves it after reading the campaign card.",
+    canHurt: "Genuine callers who share the campaign's signature, and anybody who is in the lane when the flood is larger than the share."
+  },
+  {
+    id: "r4", label: "Unlocatable-first lane", defences: { ...none, callIn: true, assist: true, signatureLane: true, unlocatableLane: true },
+    adds: "Calls with no usable position wait behind calls that can be placed on a map. It needs no detector, so it works when the AI plane is down.",
+    decidedBy: "A supervisor approves it once the overload is declared.",
+    canHurt: "Genuine callers who cannot be located: the people who are hardest to help are the ones it delays."
+  },
+  {
+    id: "r5", label: "Carrier throttle", defences: { callIn: true, assist: true, signatureLane: true, unlocatableLane: true, throttle: true },
+    adds: "The carrier removes most of the campaign's traffic at the source, on the evidence the detector gives it.",
+    decidedBy: "The carriers and the regulator, outside Northstar. The lab only prices their delay.",
+    canHurt: "Genuine callers on the throttled origin."
+  }
+];
+
+export const rungById = (id: RungId): Rung => {
+  const found = rungs.find((rung) => rung.id === id);
+  if (!found) throw new RangeError(`Unknown rung ${id}`);
+  return found;
+};
+
+export type PresetId = "silent" | "tarpit" | "autodial" | "swatting" | "ai-voice" | "blended";
+
+export interface Preset {
+  id: PresetId;
+  label: string;
+  /** The archetypes in it, for the screen. */
+  archetypes: readonly ArchetypeId[];
+  summary: string;
+  /** What anchors the size, or says that it is illustrative. */
+  basis: string;
+  source?: SourceRef;
+  baseline: Scenario;
+  waves: readonly Wave[];
+}
+
+/** The afternoon's published volume: the busiest hours of the day carry about 1.4 times the average, so about 420 notifications an hour. */
+export const normalAfternoonPerHour = Math.round((actual2025.notificationsPerDay / 24) * 1.38);
+
+const times = (rate: number): string => `${Math.round(rate / normalAfternoonPerHour)} times`;
+
+const wave = (archetype: ArchetypeId, overrides: Partial<Wave> & Pick<Wave, "initiationsPerHour" | "durationMinutes">): Wave => ({
+  archetype, startHour: 14, rampMinutes: 2, ...overrides
+});
+
+const normalBasis = `The published 2025 average is ${actual2025.notificationsPerDay.toLocaleString("en-GB")} notifications a day, about ${normalAfternoonPerHour} an hour in the afternoon, and ${actual2025.maliciousOrInappropriate.toLocaleString("en-GB")} malicious or inappropriate ones in the whole year (about ${Math.round(actual2025.maliciousOrInappropriate / 365)} a day).`;
+
+/**
+ * Where the numbers come from: the size of each flood is illustrative, chosen so that the network is stressed and the
+ * measures matter. It is a stress test of the unreinforced network, not a forecast, and nobody has published how large a real
+ * flood would be in Finland.
+ */
+export const presets: readonly Preset[] = [
+  {
+    id: "ai-voice", label: "AI-voice hoax wave", archetypes: ["ai-voice-hoax"], baseline: normalDay,
+    summary: "800 convincing calls an hour for three hours, in synthetic voices, most of them with no usable position.",
+    basis: `Illustrative: ${times(800)} the afternoon's normal volume. ${normalBasis} In a US survey of 766 dispatchers about 14 % said they had been targeted with AI tools.`,
+    source: sources.swattingSurvey2026,
+    waves: [wave("ai-voice-hoax", { initiationsPerHour: 800, durationMinutes: 180, rampMinutes: 5 })]
+  },
+  {
+    id: "silent", label: "Silent-call flood", archetypes: ["silent-bot"], baseline: normalDay,
+    summary: "8,000 silent calls an hour for three hours from rotating numbers that cannot be placed on a map.",
+    basis: `Illustrative: ${times(8_000)} the afternoon's normal volume. ${normalBasis}`,
+    source: sources.cisaTdos,
+    waves: [wave("silent-bot", { initiationsPerHour: 8_000, durationMinutes: 180 })]
+  },
+  {
+    id: "tarpit", label: "Tarpit bots", archetypes: ["tarpit-bot"], baseline: normalDay,
+    summary: "4,000 calls an hour for three hours that are never hung up, in the queue or on the seat.",
+    basis: `Illustrative: ${times(4_000)} the afternoon's normal volume. ${normalBasis}`,
+    source: sources.cisaTdos,
+    waves: [wave("tarpit-bot", { initiationsPerHour: 4_000, durationMinutes: 180 })]
+  },
+  {
+    id: "autodial", label: "Autodial storm", archetypes: ["autodial-storm"], baseline: normalDay,
+    summary: "A defect makes 12,000 real handsets dial 112 within twenty minutes, and dial again when nobody answers.",
+    basis: `Illustrative. In Arizona in October 2016 a link clicked 1,849 times put over 100 hang-up calls into one centre within minutes, and researchers estimated that 6,000 infected phones could disturb a whole state. ${normalBasis}`,
+    source: sources.arizonaAutodial2016,
+    waves: [wave("autodial-storm", { initiationsPerHour: 36_000, durationMinutes: 20, rampMinutes: 1 })]
+  },
+  {
+    id: "swatting", label: "Swatting wave", archetypes: ["swatting-wave"], baseline: normalDay,
+    summary: "300 scripted callers an hour for three hours, each reporting an armed incident at a real address.",
+    basis: `Illustrative: ${times(300)} the afternoon's normal volume, each call a long one. ${normalBasis}`,
+    source: sources.swattingSurvey2026,
+    waves: [wave("swatting-wave", { initiationsPerHour: 300, durationMinutes: 180, rampMinutes: 5 })]
+  },
+  {
+    id: "blended", label: "Everything, at Midsummer", archetypes: ["silent-bot", "ai-voice-hoax", "swatting-wave"],
+    baseline: { sickLeave: 0, bursts: [], surges: [{ multiplier: 1.3, startHour: 12, durationHours: 12 }] },
+    summary: "A Midsummer-style day, 30 % busier, with silent bots, an AI-voice wave and a swatting wave all at once.",
+    basis: `Illustrative. The day is ${(actualH12026.midsummer2026Notifications / (3 * actual2025.notificationsPerDay)).toFixed(2)} times an average day at Midsummer 2026 (published: ${actualH12026.midsummer2026Notifications.toLocaleString("en-GB")} notifications over the weekend), rounded up to ×1.3, with the roster of a normal day. ${normalBasis}`,
+    source: sources.statisticsH12026,
+    waves: [
+      wave("silent-bot", { initiationsPerHour: 4_000, durationMinutes: 150, startHour: 15 }),
+      wave("ai-voice-hoax", { initiationsPerHour: 500, durationMinutes: 180, startHour: 15, rampMinutes: 5 }),
+      wave("swatting-wave", { initiationsPerHour: 150, durationMinutes: 180, startHour: 15, rampMinutes: 5 })
+    ]
+  }
+];
+
+export const presetById = (id: PresetId): Preset => {
+  const found = presets.find((preset) => preset.id === id);
+  if (!found) throw new RangeError(`Unknown preset ${id}`);
+  return found;
+};

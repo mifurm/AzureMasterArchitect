@@ -1,0 +1,129 @@
+// @vitest-environment node
+import { describe, expect, it } from "vitest";
+import { defaultStudySettings, runMatrix, runSensitivity, runStudy, scenarioFor, type StudySettings } from "./study.js";
+import { presets, rungs } from "./ladder.js";
+import { TIMELINE_STEPS } from "./engine.js";
+
+const settings = (overrides: Partial<StudySettings> = {}): StudySettings => ({ ...defaultStudySettings, reps: 4, ...overrides });
+
+describe("flood study", () => {
+  it("scales every wave by the intensity and applies the share that cannot be placed on a map", () => {
+    const base = scenarioFor(settings({ presetId: "blended" }));
+    const bigger = scenarioFor(settings({ presetId: "blended", intensity: 2, noPositionShare: 0.9 }));
+    expect(bigger.waves).toHaveLength(3);
+    bigger.waves.forEach((wave, index) => {
+      expect(wave.initiationsPerHour).toBe(base.waves[index].initiationsPerHour * 2);
+      expect(wave.noPositionShare).toBe(0.9);
+    });
+    expect(base.waves.every((wave) => wave.noPositionShare === undefined)).toBe(true);
+    expect(base.baseline.surges).toHaveLength(1);
+  });
+
+  it("says who is hurt and by how much, rung by rung, against the attack the lab leads with", () => {
+    const study = runStudy(settings());
+    expect(study.rungs.map((summary) => summary.rung.id)).toEqual(["r0", "r1", "r2", "r3", "r4", "r5"]);
+    const within30 = study.rungs.map((summary) => summary.within30.mean);
+    // A quiet day is about as good as it gets; the flood as it is today is far from it.
+    expect(study.quiet.within30.mean).toBeGreaterThan(0.95);
+    expect(within30[0]).toBeLessThan(0.4);
+    // Every measure buys something against convincing calls, and nothing alone is enough.
+    expect(within30[1]).toBeGreaterThan(within30[0]);
+    expect(within30[2]).toBeGreaterThan(within30[1]);
+    expect(within30[3]).toBeGreaterThan(within30[2]);
+    expect(within30[5]).toBeGreaterThan(within30[3]);
+    expect(Math.max(...within30)).toBeLessThan(study.quiet.within30.mean);
+    // Genuine emergencies lost fall with it.
+    expect(study.rungs[5].emergenciesNotReached.mean).toBeLessThan(study.rungs[0].emergenciesNotReached.mean * 0.5);
+    for (const summary of study.rungs) {
+      expect(summary.within30.low).toBeLessThanOrEqual(summary.within30.mean);
+      expect(summary.within30.high).toBeGreaterThanOrEqual(summary.within30.mean);
+      expect(summary.notReached.mean).toBeGreaterThanOrEqual(0);
+      expect(summary.notReached.mean + summary.within30.mean).toBeLessThanOrEqual(1.000001);
+    }
+  });
+
+  it("prices every lane in the callers it holds back: the lane that helps most also delays the callers who cannot be found", () => {
+    const study = runStudy(settings());
+    const [, , r2, r3, r4] = study.rungs;
+    expect(r2.inSlowLane.persons.mean).toBe(0);
+    expect(r3.inSlowLane.persons.mean).toBeGreaterThanOrEqual(0);
+    expect(r4.inSlowLane.persons.mean).toBeGreaterThan(r3.inSlowLane.persons.mean);
+    expect(r4.inSlowLane.notReached.mean).toBeGreaterThan(0);
+  });
+
+  it("keeps a timeline of every rung for the representative day, and a quiet day as the reference", () => {
+    const study = runStudy(settings());
+    expect(study.representative.runs).toHaveLength(6);
+    for (const run of study.representative.runs) expect(run.timeline?.waitingOrdinary).toHaveLength(TIMELINE_STEPS);
+    expect(study.representative.replication).toBeGreaterThanOrEqual(0);
+    expect(study.representative.replication).toBeLessThan(4);
+    expect(study.callers.rogue).toBeGreaterThan(2_000);
+    expect(study.callers.genuine).toBeGreaterThan(5_000);
+  });
+
+  it("gives the same answer for the same settings, and a different one when the AI plane is down", () => {
+    const a = runStudy(settings({ presetId: "silent" }));
+    const b = runStudy(settings({ presetId: "silent" }));
+    const down = runStudy(settings({ presetId: "silent", aiPlaneUp: false }));
+    const compact = (study: ReturnType<typeof runStudy>) => JSON.stringify(study.rungs.map((summary) => [summary.within30.mean, summary.emergenciesNotReached.mean]));
+    expect(compact(a)).toBe(compact(b));
+    // Without detection the rungs that depend on it fall back to what the operational plane alone can do.
+    expect(down.rungs[2].within30.mean).toBeLessThan(a.rungs[2].within30.mean - 0.1);
+    expect(down.rungs[0].within30.mean).toBeCloseTo(a.rungs[0].within30.mean, 10);
+  });
+
+  it("names when each step happened, the median over the days in which it happened", () => {
+    const study = runStudy(settings({ presetId: "silent" }));
+    const [r0, r1, r2, r3] = study.rungs;
+    expect(r0.timing.overloadDeclaredAt).toBeNull();
+    expect(r1.timing.overloadDeclaredAt).toBeGreaterThan(14 * 3_600);
+    expect(r2.timing.firstDetectionAt).toBeGreaterThan(14 * 3_600);
+    expect(r2.timing.firstDetectionAt).toBeLessThan(14 * 3_600 + 600);
+    expect(r3.timing.firstApprovalAt as number).toBeGreaterThan(r3.timing.firstDetectionAt as number);
+  });
+
+  it("rejects settings that make no sense", () => {
+    expect(() => runStudy(settings({ reps: 0 }))).toThrow(RangeError);
+    expect(() => runStudy(settings({ intensity: -1 }))).toThrow(RangeError);
+    expect(() => runStudy(settings({ noPositionShare: 2 }))).toThrow(RangeError);
+  });
+});
+
+describe("flood matrix", () => {
+  const matrix = runMatrix(settings({ reps: 2 }));
+  const cell = (preset: string, rung: string) => matrix.cells.find((item) => item.preset === preset && item.rung === rung)!;
+
+  it("has a cell for every attack and every rung", () => {
+    expect(matrix.cells).toHaveLength(presets.length * rungs.length);
+    expect(matrix.presets).toEqual(presets.map((preset) => preset.id));
+    expect(matrix.rungs).toEqual(rungs.map((rung) => rung.id));
+  });
+
+  it("shows that no rung is worse than doing nothing, and that the whole ladder does not save every attack", () => {
+    for (const preset of presets) {
+      expect(cell(preset.id, "r5").within30.mean, preset.id).toBeGreaterThanOrEqual(cell(preset.id, "r0").within30.mean - 0.02);
+    }
+    // Real handsets dialling in a burst cannot be sorted away: the burst is over before most measures act.
+    expect(cell("autodial", "r5").within30.mean).toBeLessThan(0.9);
+    // A silent flood is the one the assistant answers: at the rung that adds it the flood stops costing the day.
+    expect(cell("silent", "r2").within30.mean).toBeGreaterThan(cell("silent", "r1").within30.mean + 0.3);
+  });
+});
+
+describe("flood sensitivity", () => {
+  it("ranks the unknowns by how far each moves the answer, and says what it moved from", () => {
+    const sensitivity = runSensitivity(settings({ presetId: "silent", reps: 2 }), "r3");
+    expect(sensitivity.rows.length).toBeGreaterThanOrEqual(10);
+    const swings = sensitivity.rows.map((row) => row.swing);
+    expect(swings).toEqual([...swings].sort((a, b) => b - a));
+    expect(sensitivity.base.within30).toBeGreaterThan(0);
+    for (const row of sensitivity.rows) {
+      expect(Number.isFinite(row.low.within30)).toBe(true);
+      expect(Number.isFinite(row.high.within30)).toBe(true);
+      expect(row.swing).toBeCloseTo(Math.abs(row.high.within30 - row.low.within30), 10);
+    }
+    // At the campaign lane the answer hangs on how many of the calls the signature catches.
+    const evasion = sensitivity.rows.find((row) => row.id === "evasion")!;
+    expect(evasion.low.within30).toBeGreaterThan(evasion.high.within30);
+  });
+});
