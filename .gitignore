@@ -2,6 +2,7 @@ node_modules/
 .npm-cache/
 dist/
 coverage/
+rust/target/
 .env
 .DS_Store
 *.log

@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Your numbers | Northstar 112 Rust preview</title>
+  <link rel="stylesheet" href="/numbers.css">
+</head>
+<body>
+  <header>
+    <p>Northstar 112 · Rust migration preview</p>
+  </header>
+  <main>
+    <h1>Your numbers</h1>
+    <p>Speed is green. Efficiency, language and unneeded load are not.</p>
+    <p>This read-only showcase uses published figures and a labelled throughput model. It does not handle emergency calls.</p>
+    <section aria-labelledby="figures">
+      <h2 id="figures">Published figures</h2>
+      <dl class="stats">
+        {% for stat in stats %}
+        <div>
+          <dt>{{ stat.label }}</dt>
+          <dd><strong>{{ stat.value }}</strong> <span class="badge">PUBLISHED</span></dd>
+          <dd>{{ stat.detail }}</dd>
+        </div>
+        {% endfor %}
+      </dl>
+    </section>
+    <section aria-labelledby="interpreting">
+      <h2 id="interpreting">Language: the interpreter is the bottleneck</h2>
+      <p><span class="badge">PUBLISHED</span> <strong>{{ interpreted_calls }}</strong> calls were interpreted in <strong>{{ interpreted_languages }}</strong> languages in 2025 (+{{ interpreted_growth }}%).</p>
+      <table>
+        <caption>Most frequently interpreted languages</caption>
+        <thead><tr><th scope="col">Language</th><th scope="col">Calls</th><th scope="col">Share</th></tr></thead>
+        <tbody>
+          {% for (name, calls, share) in languages %}
+          <tr><th scope="row">{{ name }}</th><td>{{ calls }}</td><td>{{ share }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <p>112.fi notes that some callers hang up before an interpreter is reached. Connecting one can take minutes.</p>
+    </section>
+    <section aria-labelledby="load">
+      <h2 id="load">Load the AI could take off the operators</h2>
+      <p class="badge">PUBLISHED</p>
+      <ul>
+        <li><strong>{{ texts }}</strong> emergency texts in 2025 ({{ text_growth }} times the year before).</li>
+        <li>About <strong>{{ ecall_percent }}%</strong> of automatic eCall notifications are unnecessary.</li>
+        <li><strong>{{ midsummer_notifications }}</strong> notifications over Midsummer 2026.</li>
+        <li><strong>{{ notifications_per_hour }}</strong> notifications per operator-hour in H1 2026 ({{ notifications_per_hour_previous }} a year earlier).</li>
+      </ul>
+    </section>
+    <section aria-labelledby="model">
+      <h2 id="model">What AI would have to move</h2>
+      <p><span class="badge">MODELLED</span> A 15% shorter handling time would lift throughput by <strong>+{{ modelled_uplift }}%</strong>. The published steering figures imply a gap of <strong>+{{ uplift_needed }}%</strong>.</p>
+      <p>This is a calculation based on an assumption, not a measured improvement.</p>
+    </section>
+    <section aria-labelledby="ministry">
+      <h2 id="ministry">How the Ministry frames AI</h2>
+      <p>Use AI to reconsider how work is done. Experts must retain the ability to take over immediately, and evaluation must account for automation bias and cognitive load.</p>
+      <ul>
+        <li><a href="https://valtioneuvosto.fi/-/1410869/tekoaly-toiminnan-peilina-mahdollisuus-viranomaistyon-siilojen-murtamiseen-">Ministry of the Interior: AI as a mirror for operations</a></li>
+        <li><a href="https://valtioneuvosto.fi/-/10623/agenttinen-suomi-julkaisu-tarkastelee-tekoalyagenttien-roolia-julkisen-hallinnon-uudistamisessa">Ministry of Finance: Agentic Finland</a></li>
+      </ul>
+    </section>
+    <section aria-labelledby="dates">
+      <h2 id="dates">Dates that frame the pilot</h2>
+      <p class="badge">TARGET</p>
+      <ul>
+        <li>AI opportunities mapped in 2026, then piloted in 2027.</li>
+        <li>Real-time text: <time datetime="2027-06-28">28 Jun 2027</time>.</li>
+        <li>AI Act high-risk duties: <time datetime="2027-12-02">2 Dec 2027</time>.</li>
+      </ul>
+    </section>
+    <section aria-labelledby="sources">
+      <h2 id="sources">Sources</h2>
+      <ul>
+        {% for (label, url) in sources %}
+        <li><a href="{{ url }}">{{ label }}</a></li>
+        {% endfor %}
+      </ul>
+    </section>
+  </main>
+</body>
+</html>

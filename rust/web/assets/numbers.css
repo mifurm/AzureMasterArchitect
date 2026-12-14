@@ -1,0 +1,80 @@
+:root {
+  color-scheme: light dark;
+  font: 100%/1.55 system-ui, sans-serif;
+}
+
+body {
+  margin: 0;
+  color: CanvasText;
+  background: Canvas;
+}
+
+header, main {
+  box-sizing: border-box;
+  max-width: 70rem;
+  margin-inline: auto;
+  padding-inline: 1.25rem;
+}
+
+main {
+  padding-block-end: 2rem;
+}
+
+section {
+  margin-block: 2rem;
+}
+
+h1, h2 {
+  line-height: 1.2;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 1rem;
+}
+
+.stats > div {
+  border: 1px solid GrayText;
+  border-radius: .5rem;
+  padding: .8rem;
+}
+
+dt {
+  font-weight: 600;
+}
+
+dd {
+  margin: .25rem 0 0;
+}
+
+dd strong {
+  font-size: 1.45rem;
+}
+
+.badge {
+  display: inline-block;
+  border: 1px solid currentColor;
+  border-radius: .25rem;
+  padding: .05rem .3rem;
+  font-size: .75rem;
+  font-weight: 650;
+}
+
+table {
+  width: min(100%, 26rem);
+  border-collapse: collapse;
+}
+
+caption, th {
+  text-align: start;
+}
+
+th, td {
+  padding: .35rem;
+  border-bottom: 1px solid GrayText;
+}
+
+a {
+  overflow-wrap: anywhere;
+}
