@@ -6,7 +6,7 @@ use northstar_domain::{
     audit::{verify_chain, Chain, Event, Integrity, Level, GENESIS_HASH},
     simulation::{Session, SessionSummary, SimulationError},
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio_postgres::{Client, GenericClient};
 
@@ -37,6 +37,44 @@ pub struct SessionStore;
 pub struct SessionHistory {
     pub revisions: Vec<Session>,
     pub recordings: Vec<recordings::Summary>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Activity {
+    generated_at: String,
+    data_mode: ActivityMode,
+    source: ActivitySource,
+    total_sessions: u64,
+    live_sessions: u64,
+    completed_sessions: u64,
+    manual_sessions: u64,
+    dispatch_approved_sessions: u64,
+    open_gaps: u64,
+    latency_samples: u64,
+    latency_exceeded_samples: u64,
+    average_processing_ms: Option<f64>,
+    daily: Vec<DailyActivity>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum ActivityMode {
+    Synthetic,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum ActivitySource {
+    Postgresql,
+}
+
+#[derive(Deserialize, Serialize)]
+struct DailyActivity {
+    date: String,
+    sessions: u64,
+    completed: u64,
+    manual: u64,
 }
 
 impl SessionStore {
@@ -78,6 +116,11 @@ impl SessionStore {
 
     pub async fn get(client: &Client, id: &str) -> Result<Session, StoreError> {
         read(client, id, false).await
+    }
+
+    pub async fn activity(client: &impl GenericClient) -> Result<Activity, StoreError> {
+        let row = client.query_one(include_str!("activity.sql"), &[]).await?;
+        Ok(serde_json::from_value(row.get(0))?)
     }
 
     pub async fn list(

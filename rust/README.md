@@ -18,9 +18,9 @@ set `PORT` to choose another local port.
 | Area | Implemented | Not yet migrated |
 |---|---|---|
 | Domain | Seeded random/statistical helpers, geographic calculations, showcase arithmetic, compatible audit hash chaining, authored and expanded scenario catalogue, scripted session progression, manual fallback, fact and location confirmation, simulated response decisions, record editing and review | Live call state and evidence workflows |
-| HTTP | `GET /api/health/live`, authenticated deep database health when enabled, scenario list/detail, authenticated scripted session list/create/read, advance, manual mode and fallback, evidence and record review, simulated decisions, audit verification, session export and deletion, opt-in synthetic recording upload and playback APIs | Live sessions, reporting, voice and other application APIs |
+| HTTP | `GET /api/health/live`, authenticated deep database health when enabled, scenario list/detail, authenticated scripted session list/create/read, advance, manual mode and fallback, evidence and record review, simulated decisions, audit verification, session export and deletion, opt-in synthetic recording upload and playback, and PostgreSQL scripted-session activity | Live sessions, executive/evaluation reporting, Fabric, voice and other application APIs |
 | UI | English read-only **Your numbers** showcase, synthetic scenario browser and transcript viewer; opt-in operator sign-in, scripted call start/resume, next turn, notes/fallback, fact and location confirmation, response decisions, record editing/approval and audit review as Rust-rendered HTML | Original styling and localisation; live workbench, recording controls and other operator screens; other showcase chapters, administrative and executive interfaces |
-| Integrations and delivery | Local Cargo build and tests; bounded PostgreSQL connection pool over a private Unix socket; scripted snapshots, revisions and audit events | Cloud database TLS, recordings, analytics and DocumentDB; resilience, Azure providers, assurance, container and Azure deployment |
+| Integrations and delivery | Local Cargo build and tests; bounded PostgreSQL connection pool over a private Unix socket; scripted snapshots, revisions, recordings, audit events and activity aggregation | Cloud database TLS, Fabric analytics views and DocumentDB; Azure providers, assurance, container and Azure deployment |
 
 The preview uses Axum and HTML-escaping Askama templates. The read-only chapter
 is rendered once at startup and serves no browser script or Wasm. Its content
@@ -99,6 +99,10 @@ Sign in with a local development token, then start or resume a scripted call.
 The browser sends native HTML forms; no JavaScript or WebAssembly is required.
 Browser sign-in stays local to the process and does not authenticate JSON API
 requests. This is not a hosted OIDC sign-in flow.
+
+Authenticated `GET /api/analytics` aggregates only scripted PostgreSQL sessions,
+including the latest 30 UTC dates. It deliberately omits live session data and
+does not serve a configured Fabric report.
 
 Before any cutover, run parity checks against the existing API and all supported
 UI locales; replay the synthetic scenarios, refusal cases, human approvals

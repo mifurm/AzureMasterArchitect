@@ -3,7 +3,7 @@ use northstar_domain::{
     simulation::{Session, SimulationError, Timeline},
 };
 use northstar_store::{SessionStore, StoreError};
-use serde_json::to_value;
+use serde_json::{json, to_value};
 use tokio_postgres::{Client, NoTls};
 
 struct TestTimeline {
@@ -33,6 +33,65 @@ async fn connect(
 ) {
     let (client, connection) = tokio_postgres::connect(dsn, NoTls).await.unwrap();
     (client, tokio::spawn(connection))
+}
+
+#[tokio::test]
+#[ignore = "requires a disposable PostgreSQL database in NORTHSTAR_TEST_PG"]
+async fn activity_reports_only_scripted_sessions_and_uses_a_utc_window() {
+    let dsn = std::env::var("NORTHSTAR_TEST_PG").unwrap();
+    let (mut client, connection) = connect(&dsn).await;
+    let transaction = client.transaction().await.unwrap();
+    transaction
+        .batch_execute(
+            "
+        SET LOCAL TIME ZONE 'Europe/Helsinki';
+        CREATE TEMP TABLE sessions (snapshot jsonb) ON COMMIT DROP;
+    ",
+        )
+        .await
+        .unwrap();
+    let empty = to_value(SessionStore::activity(&transaction).await.unwrap()).unwrap();
+    assert_eq!(empty["totalSessions"], 0);
+    assert_eq!(empty["averageProcessingMs"], json!(null));
+    assert_eq!(empty["daily"], json!([]));
+    transaction.batch_execute("
+        INSERT INTO sessions (snapshot)
+        SELECT extra || jsonb_build_object(
+            'workflowMode', workflow,
+            'createdAt', to_char(date_trunc('day', now() AT TIME ZONE 'UTC') - make_interval(days => age), 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')
+        )
+        FROM (VALUES
+            ('scenario', 0, '{\"status\":\"completed\", \"dispatchApproved\":true, \"latency\":[
+                {\"stage\":\"transcript-processing\", \"durationMs\":10, \"exceeded\":false},
+                {\"stage\":\"transcript-processing\", \"durationMs\":40, \"exceeded\":true},
+                {\"stage\":\"speech\", \"durationMs\":1, \"exceeded\":false}
+            ]}'::jsonb),
+            ('scenario', 29, '{\"manualMode\":true, \"gaps\":[{\"status\":\"open\"},{\"status\":\"closed\"}]}'::jsonb),
+            ('scenario', 30, '{}'::jsonb),
+            ('live', 0, '{\"manualMode\":true, \"gaps\":[{\"status\":\"open\"}],
+                \"latency\":[{\"stage\":\"transcript-processing\", \"durationMs\":90000, \"exceeded\":true}]}'::jsonb)
+        ) AS fixtures(workflow, age, extra);
+    ").await.unwrap();
+    let activity = to_value(SessionStore::activity(&transaction).await.unwrap()).unwrap();
+    assert_eq!(activity["dataMode"], "synthetic");
+    assert_eq!(activity["source"], "postgresql");
+    assert_eq!(activity["totalSessions"], 3);
+    assert_eq!(activity["liveSessions"], 0);
+    assert_eq!(activity["completedSessions"], 1);
+    assert_eq!(activity["manualSessions"], 1);
+    assert_eq!(activity["dispatchApprovedSessions"], 1);
+    assert_eq!(activity["openGaps"], 1);
+    assert_eq!(activity["latencySamples"], 3);
+    assert_eq!(activity["latencyExceededSamples"], 1);
+    assert_eq!(activity["averageProcessingMs"], 25.0);
+    let daily = activity["daily"].as_array().unwrap();
+    assert_eq!(daily.len(), 2);
+    assert!(daily[0]["date"].as_str().unwrap() < daily[1]["date"].as_str().unwrap());
+    assert_eq!(daily[0]["manual"], 1);
+    assert_eq!(daily[1]["completed"], 1);
+    transaction.rollback().await.unwrap();
+    drop(client);
+    connection.await.unwrap().unwrap();
 }
 
 #[tokio::test]

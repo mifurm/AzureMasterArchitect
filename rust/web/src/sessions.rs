@@ -25,7 +25,7 @@ use northstar_domain::{
 };
 use northstar_store::{
     recordings::{RecordingError, RecordingStore, Summary as RecordingSummary, CHUNK_LIMIT},
-    SessionStore, StoreError,
+    Activity, SessionStore, StoreError,
 };
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::{json, Map, Value};
@@ -315,6 +315,7 @@ mod operator;
 fn routes(state: Arc<ApiState>) -> Router {
     Router::new()
         .route("/api/health", get(deep_health))
+        .route("/api/analytics", get(analytics))
         .route("/api/sessions", get(list).post(create))
         .route("/api/sessions/{id}", get(snapshot).delete(delete_session))
         .route("/api/sessions/{id}/export", get(export))
@@ -377,6 +378,27 @@ async fn deep_health(State(state): State<Arc<ApiState>>) -> Result<Response, Api
         })),
     )
         .into_response())
+}
+
+#[derive(Serialize)]
+struct Analytics {
+    fabric: Fabric,
+    activity: Activity,
+}
+
+#[derive(Serialize)]
+struct Fabric {
+    status: &'static str,
+}
+
+async fn analytics(State(state): State<Arc<ApiState>>) -> Result<Json<Analytics>, ApiError> {
+    let connection = state.connection().await?;
+    Ok(Json(Analytics {
+        fabric: Fabric {
+            status: "not-configured",
+        },
+        activity: SessionStore::activity(&**connection).await?,
+    }))
 }
 
 async fn authenticate(
@@ -1025,6 +1047,27 @@ mod tests {
         )
         .await;
         assert_eq!(health["database"]["status"], "ok");
+        request(
+            &router,
+            "GET",
+            "/api/analytics",
+            None,
+            None,
+            StatusCode::UNAUTHORIZED,
+        )
+        .await;
+        let report = request(
+            &router,
+            "GET",
+            "/api/analytics",
+            operator,
+            None,
+            StatusCode::OK,
+        )
+        .await;
+        assert_eq!(report["fabric"]["status"], "not-configured");
+        assert_eq!(report["activity"]["source"], "postgresql");
+        assert_eq!(report["activity"]["liveSessions"], 0);
         let connection = pool.get().await.unwrap();
         request(
             &router,
