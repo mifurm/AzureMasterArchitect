@@ -5,6 +5,7 @@ registries:
   public-npm-mirror:
     type: npm-registry
     url: https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/
+    token: "" # Explicit anonymous access; GitHub's config validator requires an authentication field.
 
 # Check every two hours, staggered by ecosystem. Native Dependabot PRs trigger CI and Security without a PAT or a
 # write-enabled maintenance workflow. The seven-day cooldown applies to version updates, not advisory-driven security fixes.
