@@ -200,7 +200,7 @@ export const describeAssumptions = (
   const rows: AssumptionRow[] = [];
   const add = (group: AssumptionRow["group"], label: string, value: string, note: ParameterNote) => rows.push({ group, label, value, note });
 
-  add("Genuine callers", "Share of belonging callers whose call becomes a task", percent(genuine.needsUnitShare), {
+  add("Genuine callers", "Share of the calls that belong to 112 and become a task for a unit", percent(genuine.needsUnitShare), {
     status: "published",
     meaning: "The callers whose delay is a danger, counted apart as genuine emergencies.",
     why: "1,384,720 tasks from 2,652,550 notifications in 2025, over the 81 % of notifications that belong to 112.",
@@ -219,7 +219,7 @@ export const describeAssumptions = (
   add("Genuine callers", "Genuine calls with no usable position", percent(genuine.position.none), {
     status: "assumed",
     meaning: `Handset position ${percent(genuine.position.handset)}, network position ${percent(genuine.position.network)}, none ${percent(genuine.position.none)}.`,
-    why: "AML is in every phone sold in Europe since March 2022 and the positioning request is answered in under 10 s, but a VoIP call, a foreign subscription on a phone that is not Android and a non-subscriber phone arrive without one, and the share of genuine calls that does is not published. It decides what an unlocatable-first rule costs.",
+    why: "AML is in every phone sold in Europe since March 2022 and the positioning request is answered in under 10 s, but a VoIP call, a foreign subscription on a phone that is not Android and a non-subscriber phone arrive without one, and the share of genuine calls that does is not published. It decides what a located-first rule costs.",
     source: sources.callerLocation
   });
   add("Genuine callers", "Callers who cannot speak", percent(genuine.silentShare), {

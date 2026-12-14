@@ -49,7 +49,7 @@ export const rungs: readonly Rung[] = [
     canHurt: "Genuine callers who share the campaign's signature, and anybody who is in the lane when the flood is larger than the share."
   },
   {
-    id: "r4", label: "Unlocatable-first lane", defences: { ...none, callIn: true, assist: true, signatureLane: true, unlocatableLane: true },
+    id: "r4", label: "Located-first lane", defences: { ...none, callIn: true, assist: true, signatureLane: true, unlocatableLane: true },
     adds: "Calls with no usable position wait behind calls that can be placed on a map. It needs no detector, so it works when the AI plane is down.",
     decidedBy: "A supervisor approves it once the overload is declared.",
     canHurt: "Genuine callers who cannot be located: the people who are hardest to help are the ones it delays."

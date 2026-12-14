@@ -254,10 +254,9 @@ export interface Matrix {
   cells: MatrixCell[];
 }
 
-/** Every flood against every rung: which defence works against which attack, and which attack nothing here stops. */
-export const runMatrix = (settings: StudySettings, model: NetworkModel = calibratedModel()): Matrix => {
+/** One preset's row of the matrix at a time, so that a screen can let the browser breathe between rows. */
+export function* matrixSteps(settings: StudySettings, model: NetworkModel = calibratedModel()): Generator<MatrixCell[], void, void> {
   assertSettings(settings);
-  const cells: MatrixCell[] = [];
   for (const preset of presets) {
     const scenario = scenarioFor({ ...settings, presetId: preset.id });
     const samples: Sample[][] = rungs.map(() => []);
@@ -267,14 +266,20 @@ export const runMatrix = (settings: StudySettings, model: NetworkModel = calibra
         samples[index].push(sampleOf(runFlood({ draws, model, profiles: settings.profiles, scenario, defences: rung.defences, aiPlaneUp: settings.aiPlaneUp })));
       });
     }
-    rungs.forEach((rung, index) => {
+    yield rungs.map((rung, index) => {
       const summary = summarise(rung, samples[index]);
-      cells.push({
+      return {
         preset: preset.id, rung: rung.id, within30: summary.within30, emergenciesNotReached: summary.emergenciesNotReached,
         slowLaneNotReached: summary.inSlowLane.notReached, slowLanePersons: summary.inSlowLane.persons
-      });
+      };
     });
   }
+}
+
+/** Every flood against every rung: which defence works against which attack, and which attack nothing here stops. */
+export const runMatrix = (settings: StudySettings, model: NetworkModel = calibratedModel()): Matrix => {
+  const cells: MatrixCell[] = [];
+  for (const row of matrixSteps(settings, model)) cells.push(...row);
   return { settings, presets: presets.map((preset) => preset.id), rungs: rungs.map((rung) => rung.id), cells };
 };
 
@@ -402,20 +407,33 @@ const meanOf = (settings: StudySettings, rung: Rung, model: NetworkModel): { wit
  * Which unknown the answer hangs on. Each assumption is moved alone to a low and a high value and the share of genuine callers
  * reached within 30 s is read again at the chosen rung; the rows are ordered by how far it moves.
  */
-export const runSensitivity = (settings: StudySettings, rungId: RungId, model: NetworkModel = calibratedModel()): Sensitivity => {
+export function* sensitivitySteps(
+  settings: StudySettings, rungId: RungId, model: NetworkModel = calibratedModel()
+): Generator<{ base: { within30: number; emergenciesNotReached: number } } | { row: SensitivityRow }, void, void> {
   assertSettings(settings);
   const rung = rungById(rungId);
-  const base = meanOf(settings, rung, model);
-  const rows = knobs.map((knob): SensitivityRow => {
+  yield { base: meanOf(settings, rung, model) };
+  for (const knob of knobs) {
     const low = meanOf({ ...settings, profiles: knob.apply(settings.profiles, "low") }, rung, model);
     const high = meanOf({ ...settings, profiles: knob.apply(settings.profiles, "high") }, rung, model);
-    return {
-      id: knob.id, label: knob.label,
-      low: { label: knob.lowLabel, ...low },
-      high: { label: knob.highLabel, ...high },
-      swing: Math.abs(high.within30 - low.within30)
+    yield {
+      row: {
+        id: knob.id, label: knob.label,
+        low: { label: knob.lowLabel, ...low },
+        high: { label: knob.highLabel, ...high },
+        swing: Math.abs(high.within30 - low.within30)
+      }
     };
-  });
+  }
+}
+
+export const runSensitivity = (settings: StudySettings, rungId: RungId, model: NetworkModel = calibratedModel()): Sensitivity => {
+  let base = { within30: 0, emergenciesNotReached: 0 };
+  const rows: SensitivityRow[] = [];
+  for (const step of sensitivitySteps(settings, rungId, model)) {
+    if ("base" in step) base = step.base;
+    else rows.push(step.row);
+  }
   rows.sort((a, b) => b.swing - a.swing);
   return { rung: rungId, settings, base, rows };
 };
