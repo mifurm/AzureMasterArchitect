@@ -1,0 +1,891 @@
+use crate::{
+    auth::{Auth, Identity},
+    env_value, iso_timestamp,
+};
+use axum::{
+    extract::{
+        rejection::{JsonRejection, QueryRejection},
+        DefaultBodyLimit, FromRequest, Path, Query, Request, State,
+    },
+    http::{header, HeaderValue, StatusCode},
+    middleware::{self, Next},
+    response::{IntoResponse, Response},
+    routing::{get, patch, post},
+    Extension, Json, Router,
+};
+use deadpool_postgres::{Manager, Object, Pool, Runtime};
+use northstar_domain::{
+    audit::Integrity,
+    resources::Assertion,
+    scenarios::Catalogue,
+    simulation::{
+        FactReview, FallbackAction, RecordField, RecordReview, Role, Session, SessionSummary,
+        SimulationError, Timeline,
+    },
+};
+use northstar_store::{SessionStore, StoreError};
+use serde::{de::DeserializeOwned, Deserialize};
+use serde_json::{json, Map, Value};
+use std::{os::unix::fs::PermissionsExt, path::PathBuf, sync::Arc, time::Duration};
+use tokio_postgres::NoTls;
+use tower_http::set_header::SetResponseHeaderLayer;
+use uuid::Uuid;
+
+pub struct ApiError {
+    status: StatusCode,
+    message: String,
+}
+
+impl ApiError {
+    pub fn new(status: StatusCode, message: impl Into<String>) -> Self {
+        Self {
+            status,
+            message: message.into(),
+        }
+    }
+
+    fn invalid(message: impl Into<String>) -> Self {
+        Self::new(StatusCode::BAD_REQUEST, message)
+    }
+
+    fn unavailable() -> Self {
+        Self::new(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "Session storage is unavailable.",
+        )
+    }
+}
+
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        let mut response = (self.status, Json(json!({ "error": self.message }))).into_response();
+        if self.status == StatusCode::UNAUTHORIZED {
+            response
+                .headers_mut()
+                .insert(header::WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"));
+        }
+        response
+    }
+}
+
+impl From<StoreError> for ApiError {
+    fn from(error: StoreError) -> Self {
+        match error {
+            StoreError::NotFound => Self::new(StatusCode::NOT_FOUND, error.to_string()),
+            StoreError::Simulation(SimulationError::Decision { status, message }) => {
+                let status =
+                    StatusCode::from_u16(status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+                if status.is_server_error() {
+                    eprintln!("Scripted session decision failed internally: {message}");
+                    Self::new(status, "Could not apply the scripted session decision.")
+                } else {
+                    Self::new(status, message)
+                }
+            }
+            StoreError::Simulation(
+                error @ (SimulationError::Paused
+                | SimulationError::WrongScenario
+                | SimulationError::Completed),
+            ) => Self::invalid(error.to_string()),
+            StoreError::Database(error) => {
+                eprintln!(
+                    "Scripted session database operation failed (SQLSTATE: {}).",
+                    error.code().map_or("unavailable", |code| code.code())
+                );
+                Self::unavailable()
+            }
+            other => {
+                let category = match other {
+                    StoreError::Json(_) => "invalid session JSON",
+                    StoreError::ChangedHistory => "changed session history",
+                    StoreError::UnmatchedCount => "audit chain count mismatch",
+                    StoreError::CountOutOfRange => "audit chain count overflow",
+                    StoreError::NotInitialized => "missing storage schema",
+                    StoreError::Simulation(_) => "invalid scenario data",
+                    _ => "unknown store invariant",
+                };
+                eprintln!("Scripted session storage invariant failed: {category}.");
+                Self::new(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "Could not read or update the scripted session.",
+                )
+            }
+        }
+    }
+}
+
+struct Input<T>(T);
+
+impl<S: Send + Sync, T: DeserializeOwned> FromRequest<S> for Input<T> {
+    type Rejection = ApiError;
+
+    async fn from_request(request: Request, state: &S) -> Result<Self, Self::Rejection> {
+        match Json::<T>::from_request(request, state).await {
+            Ok(Json(value)) => Ok(Self(value)),
+            Err(error) => {
+                let status = if matches!(error, JsonRejection::JsonDataError(_)) {
+                    StatusCode::BAD_REQUEST
+                } else {
+                    error.status()
+                };
+                Err(ApiError::new(status, "Invalid request JSON."))
+            }
+        }
+    }
+}
+
+struct HttpTimeline(String);
+
+impl HttpTimeline {
+    fn start() -> Result<Self, ApiError> {
+        iso_timestamp().map(Self).map_err(|error| {
+            eprintln!("Could not format scripted session timestamp: {error}");
+            ApiError::new(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Could not timestamp the scripted session.",
+            )
+        })
+    }
+}
+
+impl Timeline for HttpTimeline {
+    fn now(&mut self) -> String {
+        self.0.clone()
+    }
+    fn new_id(&mut self) -> String {
+        Uuid::new_v4().to_string()
+    }
+}
+
+struct ApiState {
+    pool: Pool,
+    catalogue: Arc<Catalogue>,
+    auth: Auth,
+}
+
+impl ApiState {
+    async fn connection(&self) -> Result<Object, ApiError> {
+        self.pool.get().await.map_err(|_| {
+            eprintln!("Could not acquire a PostgreSQL connection for scripted sessions.");
+            ApiError::unavailable()
+        })
+    }
+
+    async fn change(
+        &self,
+        id: &str,
+        work: impl FnOnce(&mut Session, &mut HttpTimeline) -> Result<(), SimulationError> + Send,
+    ) -> Result<Json<Session>, ApiError> {
+        let mut connection = self.connection().await?;
+        let session = SessionStore::update(&mut connection, id, |session| {
+            let mut timestamp =
+                HttpTimeline::start().map_err(|error| SimulationError::Decision {
+                    status: error.status.as_u16(),
+                    message: error.message,
+                })?;
+            work(session, &mut timestamp)
+        })
+        .await?;
+        Ok(Json(session))
+    }
+}
+
+pub async fn configure(catalogue: Arc<Catalogue>) -> Result<Router, Box<dyn std::error::Error>> {
+    let Some(socket) = env_value("RUST_SESSION_DB_SOCKET")? else {
+        return Ok(Router::new());
+    };
+    if env_value("POC_DATA_MODE")?
+        .as_deref()
+        .is_some_and(|mode| mode != "synthetic-only")
+    {
+        return Err("Scripted Rust sessions only support POC_DATA_MODE=synthetic-only.".into());
+    }
+    let auth = Auth::from_env()?;
+    let socket = PathBuf::from(socket);
+    let metadata = socket.metadata()?;
+    if !socket.is_absolute() || !metadata.is_dir() || metadata.permissions().mode() & 0o777 != 0o700
+    {
+        return Err("RUST_SESSION_DB_SOCKET must name an absolute, private PostgreSQL socket directory (mode 0700).".into());
+    }
+    let user = env_value("RUST_SESSION_DB_USER")?
+        .filter(|value| !value.is_empty())
+        .ok_or("RUST_SESSION_DB_USER is required.")?;
+    let database = env_value("RUST_SESSION_DB_NAME")?
+        .filter(|value| !value.is_empty())
+        .ok_or("RUST_SESSION_DB_NAME is required.")?;
+    let port = env_value("RUST_SESSION_DB_PORT")?.map_or(Ok(5432), |port| port.parse::<u16>())?;
+    let mut pg = tokio_postgres::Config::new();
+    pg.host_path(socket)
+        .port(port)
+        .user(&user)
+        .dbname(&database)
+        .connect_timeout(Duration::from_secs(3))
+        .options("-c statement_timeout=5000 -c lock_timeout=3000");
+    let pool = Pool::builder(Manager::new(pg, NoTls))
+        .max_size(8)
+        .runtime(Runtime::Tokio1)
+        .wait_timeout(Some(Duration::from_secs(2)))
+        .create_timeout(Some(Duration::from_secs(4)))
+        .build()?;
+    let mut connection = pool.get().await?;
+    SessionStore::initialize(&mut connection).await?;
+    Ok(routes(Arc::new(ApiState {
+        pool,
+        catalogue,
+        auth,
+    })))
+}
+
+fn routes(state: Arc<ApiState>) -> Router {
+    Router::new()
+        .route("/api/sessions", get(list).post(create))
+        .route("/api/sessions/{id}", get(snapshot))
+        .route("/api/sessions/{id}/advance", post(advance))
+        .route("/api/sessions/{id}/manual", post(manual))
+        .route("/api/sessions/{id}/fallback", post(fallback))
+        .route(
+            "/api/sessions/{id}/transcript/manual",
+            post(manual_transcript),
+        )
+        .route("/api/sessions/{id}/transcript/note", post(operator_note))
+        .route("/api/sessions/{id}/facts/{key}/confirm", post(confirm_fact))
+        .route("/api/sessions/{id}/location/verify", post(verify_location))
+        .route(
+            "/api/sessions/{id}/dispatch/approve",
+            post(approve_dispatch),
+        )
+        .route("/api/sessions/{id}/dispatch/reject", post(reject_dispatch))
+        .route("/api/sessions/{id}/record", patch(edit_record))
+        .route("/api/sessions/{id}/record/approve", post(approve_record))
+        .route("/api/sessions/{id}/audit/verify", get(verify_integrity))
+        .layer(DefaultBodyLimit::max(256 * 1024))
+        .route_layer(middleware::from_fn_with_state(
+            Arc::clone(&state),
+            authenticate,
+        ))
+        .layer(SetResponseHeaderLayer::overriding(
+            header::CACHE_CONTROL,
+            HeaderValue::from_static("no-store"),
+        ))
+        .with_state(state)
+}
+
+async fn authenticate(
+    State(state): State<Arc<ApiState>>,
+    mut request: Request,
+    next: Next,
+) -> Result<Response, ApiError> {
+    let identity = state.auth.identity(request.headers()).await?;
+    request.extensions_mut().insert(Arc::new(identity));
+    Ok(next.run(request).await)
+}
+
+fn text(value: &str, max_chars: usize, allow_empty: bool) -> Result<(), ApiError> {
+    if (!allow_empty && value.is_empty())
+        || value.contains('\0')
+        || value.encode_utf16().count() > max_chars
+    {
+        return Err(ApiError::invalid("Invalid request text."));
+    }
+    Ok(())
+}
+
+fn session_id(id: &str) -> Result<(), ApiError> {
+    text(id, 200, false)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Create {
+    scenario_id: String,
+    mode: Option<String>,
+    synthetic_only: Option<bool>,
+    assistance_mode: Option<String>,
+}
+
+async fn create(
+    State(state): State<Arc<ApiState>>,
+    Input(body): Input<Create>,
+) -> Result<(StatusCode, Json<Session>), ApiError> {
+    text(&body.scenario_id, 200, false)?;
+    if body.mode.as_deref().is_some_and(|mode| mode != "scenario")
+        || body.synthetic_only == Some(false)
+        || body.assistance_mode.is_some()
+    {
+        return Err(ApiError::invalid(
+            "This Rust preview supports scripted synthetic scenarios only.",
+        ));
+    }
+    let scenario = state
+        .catalogue
+        .get(&body.scenario_id)
+        .ok_or_else(|| ApiError::new(StatusCode::NOT_FOUND, "Scenario not found."))?;
+    let session = Session::new(scenario, &mut HttpTimeline::start()?);
+    let mut connection = state.connection().await?;
+    SessionStore::create(&mut connection, &session).await?;
+    Ok((StatusCode::CREATED, Json(session)))
+}
+
+#[derive(Deserialize)]
+struct ListQuery {
+    limit: Option<i64>,
+    offset: Option<i64>,
+}
+
+async fn list(
+    State(state): State<Arc<ApiState>>,
+    query: Result<Query<ListQuery>, QueryRejection>,
+) -> Result<Json<Vec<SessionSummary>>, ApiError> {
+    let Query(query) = query.map_err(|_| ApiError::invalid("Invalid session pagination."))?;
+    let limit = query.limit.unwrap_or(50);
+    let offset = query.offset.unwrap_or(0);
+    if !(1..=100).contains(&limit) || !(0..=1_000_000).contains(&offset) {
+        return Err(ApiError::invalid("Invalid session pagination."));
+    }
+    let connection = state.connection().await?;
+    Ok(Json(SessionStore::list(&connection, limit, offset).await?))
+}
+
+async fn snapshot(
+    State(state): State<Arc<ApiState>>,
+    Path(id): Path<String>,
+) -> Result<Json<Session>, ApiError> {
+    session_id(&id)?;
+    let connection = state.connection().await?;
+    Ok(Json(SessionStore::get(&connection, &id).await?))
+}
+
+async fn advance(
+    State(state): State<Arc<ApiState>>,
+    Path(id): Path<String>,
+) -> Result<Json<Session>, ApiError> {
+    session_id(&id)?;
+    state
+        .change(&id, |session, timeline| {
+            session.advance(scenario(&state.catalogue, session)?, timeline)
+        })
+        .await
+}
+
+fn scenario<'a>(
+    catalogue: &'a Catalogue,
+    session: &Session,
+) -> Result<&'a northstar_domain::scenarios::Scenario, SimulationError> {
+    catalogue
+        .get(session.scenario_id())
+        .ok_or_else(|| SimulationError::Decision {
+            status: 500,
+            message: "Scenario definition not found.".to_owned(),
+        })
+}
+
+#[derive(Deserialize)]
+struct Toggle {
+    enabled: bool,
+}
+
+async fn manual(
+    State(state): State<Arc<ApiState>>,
+    Path(id): Path<String>,
+    Input(body): Input<Toggle>,
+) -> Result<Json<Session>, ApiError> {
+    session_id(&id)?;
+    state
+        .change(&id, |session, timeline| {
+            session.set_manual_mode(body.enabled, timeline);
+            Ok(())
+        })
+        .await
+}
+
+#[derive(Deserialize)]
+struct Fallback {
+    action: FallbackAction,
+}
+
+async fn fallback(
+    State(state): State<Arc<ApiState>>,
+    Path(id): Path<String>,
+    Input(body): Input<Fallback>,
+) -> Result<Json<Session>, ApiError> {
+    session_id(&id)?;
+    state
+        .change(&id, |session, timeline| {
+            session.record_fallback(body.action, timeline);
+            Ok(())
+        })
+        .await
+}
+
+#[derive(Deserialize)]
+struct Note {
+    text: String,
+}
+
+async fn manual_transcript(
+    State(state): State<Arc<ApiState>>,
+    Path(id): Path<String>,
+    Input(body): Input<Note>,
+) -> Result<Json<Session>, ApiError> {
+    session_id(&id)?;
+    text(&body.text, 2000, false)?;
+    state
+        .change(&id, |session, timeline| {
+            session.add_manual_transcript(&body.text, timeline)
+        })
+        .await
+}
+
+async fn operator_note(
+    State(state): State<Arc<ApiState>>,
+    Path(id): Path<String>,
+    Input(body): Input<Note>,
+) -> Result<Json<Session>, ApiError> {
+    session_id(&id)?;
+    text(&body.text, 500, false)?;
+    state
+        .change(&id, |session, timeline| {
+            session.add_operator_note(&body.text, timeline)
+        })
+        .await
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum ReviewedAssertion {
+    Present,
+    Absent,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Fact {
+    role: Role,
+    value: String,
+    expected_source_line_id: Option<String>,
+    assertion: Option<ReviewedAssertion>,
+}
+
+async fn confirm_fact(
+    State(state): State<Arc<ApiState>>,
+    Extension(identity): Extension<Arc<Identity>>,
+    Path((id, key)): Path<(String, String)>,
+    Input(body): Input<Fact>,
+) -> Result<Json<Session>, ApiError> {
+    session_id(&id)?;
+    text(&key, 200, false)?;
+    text(body.value.trim(), 1000, false)?;
+    if let Some(expected) = &body.expected_source_line_id {
+        text(expected, 200, false)?;
+    }
+    identity.require(body.role.claim())?;
+    let review = FactReview {
+        expected_source_line_id: body.expected_source_line_id.as_deref(),
+        assertion: body.assertion.map(|value| match value {
+            ReviewedAssertion::Present => Assertion::Present,
+            ReviewedAssertion::Absent => Assertion::Absent,
+        }),
+    };
+    state
+        .change(&id, |session, timeline| {
+            session.confirm_fact(body.role, &key, &body.value, review, timeline)
+        })
+        .await
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Location {
+    role: Role,
+    candidate_id: String,
+}
+
+async fn verify_location(
+    State(state): State<Arc<ApiState>>,
+    Extension(identity): Extension<Arc<Identity>>,
+    Path(id): Path<String>,
+    Input(body): Input<Location>,
+) -> Result<Json<Session>, ApiError> {
+    session_id(&id)?;
+    text(&body.candidate_id, 200, false)?;
+    identity.require(body.role.claim())?;
+    state
+        .change(&id, |session, timeline| {
+            session.verify_location(
+                scenario(&state.catalogue, session)?,
+                body.role,
+                &body.candidate_id,
+                timeline,
+            )
+        })
+        .await
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Approval {
+    role: Role,
+    unit_id: String,
+    override_reason: Option<String>,
+    expected_audit_id: Option<String>,
+}
+
+async fn approve_dispatch(
+    State(state): State<Arc<ApiState>>,
+    Extension(identity): Extension<Arc<Identity>>,
+    Path(id): Path<String>,
+    Input(body): Input<Approval>,
+) -> Result<Json<Session>, ApiError> {
+    session_id(&id)?;
+    text(&body.unit_id, 200, false)?;
+    if let Some(reason) = &body.override_reason {
+        text(reason.trim(), 500, false)?;
+    }
+    if let Some(expected) = &body.expected_audit_id {
+        text(expected, 200, false)?;
+    }
+    identity.require(body.role.claim())?;
+    state
+        .change(&id, |session, timeline| {
+            session.approve_dispatch(
+                body.role,
+                &body.unit_id,
+                body.override_reason.as_deref(),
+                timeline,
+            )
+        })
+        .await
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Rejection {
+    role: Role,
+    reason: String,
+    expected_audit_id: Option<String>,
+}
+
+async fn reject_dispatch(
+    State(state): State<Arc<ApiState>>,
+    Extension(identity): Extension<Arc<Identity>>,
+    Path(id): Path<String>,
+    Input(body): Input<Rejection>,
+) -> Result<Json<Session>, ApiError> {
+    session_id(&id)?;
+    text(body.reason.trim(), 500, false)?;
+    if let Some(expected) = &body.expected_audit_id {
+        text(expected, 200, false)?;
+    }
+    identity.require(body.role.claim())?;
+    state
+        .change(&id, |session, timeline| {
+            session.reject_dispatch(body.role, &body.reason, timeline)
+        })
+        .await
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Edit {
+    role: Role,
+    changes: Map<String, Value>,
+    expected_revision: u32,
+}
+
+async fn edit_record(
+    State(state): State<Arc<ApiState>>,
+    Extension(identity): Extension<Arc<Identity>>,
+    Path(id): Path<String>,
+    Input(body): Input<Edit>,
+) -> Result<Json<Session>, ApiError> {
+    session_id(&id)?;
+    identity.require(body.role.claim())?;
+    if body.changes.is_empty() {
+        return Err(ApiError::invalid("At least one edited field is required."));
+    }
+    let fields = body
+        .changes
+        .iter()
+        .map(|(key, value)| {
+            let field: RecordField = serde_json::from_value(json!(key))
+                .map_err(|_| ApiError::invalid("Only editable record fields are accepted."))?;
+            let value = value
+                .as_str()
+                .ok_or_else(|| ApiError::invalid("Only text record fields are accepted."))?
+                .trim();
+            text(
+                value,
+                if field == RecordField::Summary {
+                    4000
+                } else {
+                    500
+                },
+                false,
+            )?;
+            Ok((field, value))
+        })
+        .collect::<Result<Vec<_>, ApiError>>()?;
+    state
+        .change(&id, |session, timeline| {
+            check_revision(session, body.expected_revision, "saving")?;
+            session.edit_record(&fields, body.role, timeline)
+        })
+        .await
+}
+
+fn check_revision(session: &Session, expected: u32, action: &str) -> Result<(), SimulationError> {
+    if session.record_revision() == expected {
+        return Ok(());
+    }
+    Err(SimulationError::Decision {
+        status: 409,
+        message: format!("The draft changed. Review the latest revision before {action}."),
+    })
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Review {
+    role: Role,
+    acknowledged_fields: Vec<String>,
+    note: String,
+    expected_revision: u32,
+}
+
+async fn approve_record(
+    State(state): State<Arc<ApiState>>,
+    Extension(identity): Extension<Arc<Identity>>,
+    Path(id): Path<String>,
+    Input(body): Input<Review>,
+) -> Result<Json<Session>, ApiError> {
+    session_id(&id)?;
+    text(body.note.trim(), 2000, true)?;
+    if body.acknowledged_fields.len() > 100 {
+        return Err(ApiError::invalid("Too many acknowledged fields."));
+    }
+    for field in &body.acknowledged_fields {
+        text(field, 200, false)?;
+    }
+    identity.require(body.role.claim())?;
+    let acknowledged = body
+        .acknowledged_fields
+        .iter()
+        .map(String::as_str)
+        .collect::<Vec<_>>();
+    state
+        .change(&id, |session, timeline| {
+            check_revision(session, body.expected_revision, "approval")?;
+            session.approve_record(
+                Some(RecordReview {
+                    role: body.role,
+                    acknowledged_fields: &acknowledged,
+                    note: &body.note,
+                }),
+                timeline,
+            )
+        })
+        .await
+}
+
+async fn verify_integrity(
+    State(state): State<Arc<ApiState>>,
+    Path(id): Path<String>,
+) -> Result<Json<Integrity>, ApiError> {
+    session_id(&id)?;
+    let mut connection = state.connection().await?;
+    Ok(Json(
+        SessionStore::verify_integrity(&mut connection, &id).await?,
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::auth::tests::{development_auth, token};
+    use axum::body::{to_bytes, Body};
+    use tower::ServiceExt;
+
+    async fn request(
+        router: &Router,
+        method: &str,
+        uri: &str,
+        bearer: Option<&str>,
+        body: Option<Value>,
+        expected: StatusCode,
+    ) -> Value {
+        let mut request = Request::builder().method(method).uri(uri);
+        if let Some(bearer) = bearer {
+            request = request.header(header::AUTHORIZATION, format!("Bearer {bearer}"));
+        }
+        let body = body.map_or_else(Body::empty, |json| Body::from(json.to_string()));
+        let response = router
+            .clone()
+            .oneshot(
+                request
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(body)
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+        if expected == StatusCode::UNAUTHORIZED {
+            assert_eq!(response.headers()[header::WWW_AUTHENTICATE], "Bearer");
+        }
+        let status = response.status();
+        let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+        let json = serde_json::from_slice::<Value>(&bytes).unwrap();
+        assert_eq!(status, expected, "{method} {uri}: {json}");
+        json
+    }
+
+    #[tokio::test]
+    #[ignore = "requires a disposable PostgreSQL database in NORTHSTAR_TEST_PG"]
+    async fn authenticated_http_updates_persist_and_refusals_do_not() {
+        let dsn = std::env::var("NORTHSTAR_TEST_PG")
+            .expect("set NORTHSTAR_TEST_PG to a disposable database");
+        let pool = Pool::builder(Manager::new(dsn.parse().unwrap(), NoTls))
+            .build()
+            .unwrap();
+        let mut connection = pool.get().await.unwrap();
+        SessionStore::initialize(&mut connection).await.unwrap();
+        let catalogue = Arc::new(Catalogue::load().unwrap());
+        let (auth, key) = development_auth();
+        let router = routes(Arc::new(ApiState {
+            pool,
+            catalogue,
+            auth,
+        }));
+        let operator_token = token(&key, &["operator"]);
+        let operator = Some(operator_token.as_str());
+        let forbidden = token(&key, &["observer"]);
+        let collection = "/api/sessions";
+        request(
+            &router,
+            "GET",
+            collection,
+            None,
+            None,
+            StatusCode::UNAUTHORIZED,
+        )
+        .await;
+        request(
+            &router,
+            "GET",
+            collection,
+            Some(&forbidden),
+            None,
+            StatusCode::FORBIDDEN,
+        )
+        .await;
+        request(
+            &router,
+            "GET",
+            "/api/sessions?offset=bad",
+            operator,
+            None,
+            StatusCode::BAD_REQUEST,
+        )
+        .await;
+        for invalid in [
+            json!({"scenarioId": 1}),
+            json!({"scenarioId": "fi-chest-pain", "mode": "live"}),
+        ] {
+            request(
+                &router,
+                "POST",
+                collection,
+                operator,
+                Some(invalid),
+                StatusCode::BAD_REQUEST,
+            )
+            .await;
+        }
+        let initial = request(
+            &router,
+            "POST",
+            collection,
+            operator,
+            Some(json!({"scenarioId": "fi-chest-pain"})),
+            StatusCode::CREATED,
+        )
+        .await;
+        let id = initial["id"].as_str().unwrap().to_owned();
+        let path = format!("{collection}/{id}");
+        let mut state = initial;
+        for _ in 0..15 {
+            if state["record"].is_object() {
+                break;
+            }
+            state = request(
+                &router,
+                "POST",
+                &format!("{path}/advance"),
+                operator,
+                None,
+                StatusCode::OK,
+            )
+            .await;
+        }
+        assert!(state["record"].is_object());
+        let location = state["locations"][0]["id"].as_str().unwrap();
+        let verify_path = format!("{path}/location/verify");
+        request(
+            &router,
+            "POST",
+            &verify_path,
+            operator,
+            Some(json!({"role": "supervisor", "candidateId": location})),
+            StatusCode::FORBIDDEN,
+        )
+        .await;
+        request(
+            &router,
+            "POST",
+            &verify_path,
+            operator,
+            Some(json!({"role": "operator", "candidateId": location})),
+            StatusCode::OK,
+        )
+        .await;
+        let approved = request(
+            &router,
+            "POST",
+            &format!("{path}/dispatch/approve"),
+            operator,
+            Some(json!({"role": "operator", "unitId": "MED-214"})),
+            StatusCode::OK,
+        )
+        .await;
+        assert_eq!(approved["dispatchApproved"], true);
+        request(&router, "PATCH", &format!("{path}/record"), operator, Some(json!({"role": "operator", "expectedRevision": 999, "changes": {"summary": "Stale edit"}})), StatusCode::CONFLICT).await;
+        assert_eq!(
+            request(&router, "GET", &path, operator, None, StatusCode::OK).await,
+            approved
+        );
+        let list = request(&router, "GET", collection, operator, None, StatusCode::OK).await;
+        let summary = list
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["id"] == id)
+            .unwrap();
+        assert_eq!(summary["dispatch"], "approved");
+        assert_eq!(
+            summary["transcriptLines"],
+            approved["transcript"].as_array().unwrap().len()
+        );
+        assert!(summary.get("audit").is_none());
+        let audit = request(
+            &router,
+            "GET",
+            &format!("{path}/audit/verify"),
+            operator,
+            None,
+            StatusCode::OK,
+        )
+        .await;
+        assert_eq!(audit["verified"], true);
+        SessionStore::delete(&connection, &id).await.unwrap();
+    }
+}

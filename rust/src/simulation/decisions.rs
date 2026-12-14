@@ -27,6 +27,23 @@ pub enum Role {
 }
 
 impl Role {
+    pub fn claim(self) -> &'static str {
+        match self {
+            Self::Caller => "caller",
+            Self::Operator => "operator",
+            Self::Dispatcher => "dispatcher",
+            Self::Supervisor => "supervisor",
+            Self::Quality => "quality",
+            Self::HospitalClinician => "hospital-clinician",
+            Self::Executive => "executive",
+            Self::ProtocolOwner => "protocol-owner",
+            Self::Governance => "governance",
+            Self::Administrator => "administrator",
+            Self::LanguageSpecialist => "language-specialist",
+            Self::EmployeeRepresentative => "employee-representative",
+        }
+    }
+
     fn authorised(self) -> Result<(&'static str, &'static str), SimulationError> {
         match self {
             Self::Operator => Ok(("operator", "Operator")),

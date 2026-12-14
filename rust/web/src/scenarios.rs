@@ -12,13 +12,13 @@ use std::sync::Arc;
 
 const PER_PAGE: usize = 20;
 
-pub fn routes(catalogue: Catalogue) -> Router {
+pub fn routes(catalogue: Arc<Catalogue>) -> Router {
     Router::new()
         .route("/api/scenarios", get(list))
         .route("/api/scenarios/{id}", get(detail))
         .route("/scenarios", get(browse))
         .route("/scenarios/{id}", get(replay))
-        .with_state(Arc::new(catalogue))
+        .with_state(catalogue)
 }
 
 #[derive(Serialize)]

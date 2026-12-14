@@ -1,8 +1,9 @@
 # Northstar 112 Rust preview
 
 This is an isolated migration preview, not a replacement for the existing
-TypeScript application. It has no database, credentials, Azure connections,
-operator sessions, or dispatch endpoints. Do not deploy it as Northstar 112.
+TypeScript application. It is read-only by default and can optionally serve
+authenticated, synthetic-only scripted sessions against local PostgreSQL.
+Do not deploy it as Northstar 112 or use it for real calls or dispatch.
 
 From the repository root, with a current stable Rust toolchain:
 
@@ -17,9 +18,9 @@ set `PORT` to choose another local port.
 | Area | Implemented | Not yet migrated |
 |---|---|---|
 | Domain | Seeded random/statistical helpers, geographic calculations, showcase arithmetic, compatible audit hash chaining, authored and expanded scenario catalogue, scripted session progression, manual fallback, fact and location confirmation, simulated response decisions, record editing and review | Live call state and evidence workflows |
-| HTTP | `GET /api/health/live`, `GET /api/scenarios` and `GET /api/scenarios/:id` with the existing JSON bodies | Deep health, auth, sessions, reporting, voice and all other application APIs |
+| HTTP | `GET /api/health/live`, scenario list/detail, authenticated scripted session list/create/read, advance, manual mode and fallback, evidence and record review, simulated decisions, and audit verification | Deep health, live sessions, export/deletion, reporting, voice and other application APIs |
 | UI | English read-only **Your numbers** showcase, synthetic scenario browser and transcript viewer as Rust-rendered HTML | Original styling and localisation; other showcase chapters; interactive operator, administrative and executive interfaces |
-| Integrations and delivery | Local Cargo build and tests; PostgreSQL snapshots, revisions and audit events for scripted sessions | HTTP store integration, connection management and TLS, recordings, analytics and DocumentDB; resilience, Azure providers, assurance, container and Azure deployment |
+| Integrations and delivery | Local Cargo build and tests; bounded PostgreSQL connection pool over a private Unix socket; scripted snapshots, revisions and audit events | Cloud database TLS, recordings, analytics and DocumentDB; resilience, Azure providers, assurance, container and Azure deployment |
 
 The preview uses Axum and HTML-escaping Askama templates. The read-only chapter
 is rendered once at startup and serves no browser script or Wasm. Its content
@@ -40,7 +41,7 @@ npm exec -- tsx rust/tools/scenarios.ts verify 3102
 
 For scripted session parity, run the replay example against the legacy state
 machine. It compares all snapshots, excluding generated identifiers and
-timestamps. The Rust session state machine is not exposed over HTTP.
+timestamps.
 
 ```sh
 cargo run --locked --release --manifest-path rust/Cargo.toml --example replay \
@@ -49,14 +50,36 @@ cargo build --locked --release --manifest-path rust/Cargo.toml --example replay
 npm exec -- tsx rust/tools/decisions.ts rust/target/release/examples/replay
 ```
 
-The Rust storage crate uses the existing PostgreSQL table and audit hash formats.
-It intentionally accepts only scripted sessions and is not connected to the web
-preview. For real database tests, point `NORTHSTAR_TEST_PG` at a disposable
-PostgreSQL database, never an application database:
+### Optional scripted session API
+
+Use a disposable local PostgreSQL database, never an application database.
+Set `RUST_SESSION_DB_SOCKET` to an absolute Unix socket directory with mode `0700`,
+and set `RUST_SESSION_DB_USER`, `RUST_SESSION_DB_NAME`, and optionally
+`RUST_SESSION_DB_PORT` (default `5432`). The preview initializes the session
+schema and requires `AUTH_REQUIRE=true` when these routes are enabled.
+
+Configure one bearer-token verifier:
+
+- Local development: `AUTH_DEV_TOKENS=true` and a randomly generated
+  `AUTH_DEV_HMAC_SECRET` of at least 32 characters. Supply an HS256 token
+  with `sub`, `exp`, `dev: true`, and a `roles` array. The Rust preview
+  does not issue tokens.
+- Entra/OIDC: configure `AUTH_OIDC_ISSUER`, `AUTH_OIDC_AUDIENCE`, and
+  `AUTH_OIDC_JWKS_URI`. Tokens must be RS256; issuer and signing key URLs
+  must use HTTPS. The roles claim defaults to `roles` and can be set with
+  `AUTH_OIDC_ROLES_CLAIM`. Hosted sign-in and deployment are not implemented.
+
+Sessions require an `operator`, `dispatcher`, or `supervisor` role. Actions
+that take a role require the token to grant that exact role. Live capture is
+not accepted. The storage crate uses the existing PostgreSQL table and audit
+hash formats. To exercise the database-backed tests, set `NORTHSTAR_TEST_PG`
+to a disposable database connection string:
 
 ```sh
 cargo test --locked --manifest-path rust/Cargo.toml -p northstar-store --test postgres \
   snapshots_revisions_and_audit_chain_commit_together -- --ignored
+cargo test --locked --manifest-path rust/Cargo.toml -p northstar-web \
+  authenticated_http_updates_persist_and_refusals_do_not -- --ignored
 ```
 
 Before any cutover, run parity checks against the existing API and all supported

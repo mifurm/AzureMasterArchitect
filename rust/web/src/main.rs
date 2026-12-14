@@ -1,7 +1,9 @@
 #![forbid(unsafe_code)]
 
+mod auth;
 mod numbers;
 mod scenarios;
+mod sessions;
 
 use axum::{
     body::Bytes,
@@ -11,7 +13,7 @@ use axum::{
     Json, Router,
 };
 use serde::Serialize;
-use std::net::Ipv4Addr;
+use std::{net::Ipv4Addr, sync::Arc};
 use time::{macros::format_description, OffsetDateTime};
 use tokio::net::TcpListener;
 use tower_http::set_header::SetResponseHeaderLayer;
@@ -24,9 +26,7 @@ struct Liveness {
 }
 
 async fn live() -> impl IntoResponse {
-    let format =
-        format_description!("[year]-[month]-[day]T[hour]:[minute]:[second].[subsecond digits:3]Z");
-    match OffsetDateTime::now_utc().format(format) {
+    match iso_timestamp() {
         Ok(timestamp) => (
             [(header::CACHE_CONTROL, "no-store")],
             Json(Liveness {
@@ -43,7 +43,25 @@ async fn live() -> impl IntoResponse {
     }
 }
 
-fn app(page: Bytes, catalogue: northstar_domain::scenarios::Catalogue) -> Router {
+fn iso_timestamp() -> Result<String, time::error::Format> {
+    let format =
+        format_description!("[year]-[month]-[day]T[hour]:[minute]:[second].[subsecond digits:3]Z");
+    OffsetDateTime::now_utc().format(format)
+}
+
+fn env_value(key: &str) -> Result<Option<String>, std::env::VarError> {
+    match std::env::var(key) {
+        Ok(value) => Ok(Some(value.trim().to_owned())),
+        Err(std::env::VarError::NotPresent) => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+fn app(
+    page: Bytes,
+    catalogue: Arc<northstar_domain::scenarios::Catalogue>,
+    session_routes: Router,
+) -> Router {
     Router::new()
         .route("/", get(|| async { Redirect::temporary("/showcase/your-numbers") }))
         .route("/api/health/live", get(live))
@@ -53,6 +71,7 @@ fn app(page: Bytes, catalogue: northstar_domain::scenarios::Catalogue) -> Router
             get(|| async { ([(header::CONTENT_TYPE, "text/css; charset=utf-8")], include_str!("../assets/numbers.css")) }),
         )
         .merge(scenarios::routes(catalogue))
+        .merge(session_routes)
         .layer(SetResponseHeaderLayer::overriding(
             header::CONTENT_SECURITY_POLICY,
             HeaderValue::from_static(
@@ -77,10 +96,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Err(error) => return Err(error.into()),
     };
     let page = numbers::render()?;
-    let catalogue = northstar_domain::scenarios::Catalogue::load()?;
+    let catalogue = Arc::new(northstar_domain::scenarios::Catalogue::load()?);
+    let sessions = sessions::configure(Arc::clone(&catalogue)).await?;
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port)).await?;
     eprintln!("Northstar Rust preview: http://{}", listener.local_addr()?);
-    axum::serve(listener, app(page, catalogue)).await?;
+    axum::serve(listener, app(page, catalogue, sessions)).await?;
     Ok(())
 }
 
@@ -97,7 +117,8 @@ mod tests {
     async fn get(path: &str) -> axum::response::Response {
         app(
             numbers::render().unwrap(),
-            northstar_domain::scenarios::Catalogue::load().unwrap(),
+            Arc::new(northstar_domain::scenarios::Catalogue::load().unwrap()),
+            Router::new(),
         )
         .oneshot(Request::builder().uri(path).body(Body::empty()).unwrap())
         .await

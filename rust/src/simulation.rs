@@ -139,6 +139,32 @@ pub struct Session {
     warning: Option<String>,
 }
 
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionSummary {
+    id: String,
+    scenario_id: String,
+    created_at: String,
+    updated_at: String,
+    status: SessionStatus,
+    transcript_lines: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    record_status: Option<RecordStatus>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    classification: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    location: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    dispatch: Option<SimulatedDecision>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum SimulatedDecision {
+    Approved,
+    Rejected,
+}
+
 #[derive(Debug)]
 pub enum SimulationError {
     Paused,
@@ -270,6 +296,17 @@ impl Session {
 
     pub fn updated_at(&self) -> &str {
         &self.updated_at
+    }
+
+    pub fn scenario_id(&self) -> &str {
+        &self.scenario_id
+    }
+
+    pub fn record_revision(&self) -> u32 {
+        self.record
+            .as_ref()
+            .and_then(|record| record.revision)
+            .unwrap_or(0)
     }
 
     pub fn preserves_history_of(&self, previous: &Self) -> bool {

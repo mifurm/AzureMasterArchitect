@@ -2,7 +2,7 @@
 
 use northstar_domain::{
     audit::{verify_chain, Chain, Event, Integrity, Level, GENESIS_HASH},
-    simulation::{Session, SimulationError},
+    simulation::{Session, SessionSummary, SimulationError},
 };
 use serde::Deserialize;
 use serde_json::Value;
@@ -69,6 +69,35 @@ impl SessionStore {
 
     pub async fn get(client: &Client, id: &str) -> Result<Session, StoreError> {
         read(client, id, false).await
+    }
+
+    pub async fn list(
+        client: &Client,
+        limit: i64,
+        offset: i64,
+    ) -> Result<Vec<SessionSummary>, StoreError> {
+        let rows = client
+            .query(
+                "SELECT jsonb_strip_nulls(jsonb_build_object(
+                    'id', id,
+                    'scenarioId', snapshot->>'scenarioId',
+                    'createdAt', snapshot->>'createdAt',
+                    'updatedAt', snapshot->>'updatedAt',
+                    'status', snapshot->>'status',
+                    'transcriptLines', jsonb_array_length(snapshot->'transcript'),
+                    'recordStatus', snapshot->'record'->>'status',
+                    'classification', NULLIF(snapshot->'record'->>'classification', 'Not confirmed'),
+                    'location', NULLIF(snapshot->'record'->>'location', 'Not confirmed'),
+                    'dispatch', CASE WHEN snapshot->>'dispatchApproved' = 'true' THEN 'approved'
+                                     WHEN snapshot->>'dispatchRejected' = 'true' THEN 'rejected' END
+                 )) FROM sessions WHERE snapshot->>'workflowMode' = 'scenario'
+             ORDER BY updated_at DESC, id LIMIT $1 OFFSET $2",
+                &[&limit, &offset],
+            )
+            .await?;
+        rows.iter()
+            .map(|row| Ok(serde_json::from_value(row.get(0))?))
+            .collect()
     }
 
     pub async fn update(
