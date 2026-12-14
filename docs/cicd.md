@@ -14,7 +14,7 @@ OpenID Connect, and every third-party tool it runs is pinned to a commit or a ch
 | [AI assurance](../.github/workflows/ai-assurance.yml) | pull requests that touch the AI code, **weekly (Mon 05:43 UTC)**, called by Deploy, manual | Attacks and evaluates the AI parts of the assistant; an optional step with the modes `gate`, `report` and `off` ([ai-assurance.md](./ai-assurance.md)). In a release it attacks the image that is about to be deployed. |
 | [Infrastructure](../.github/workflows/infrastructure.yml) | manual | `plan` shows what the template would change (nothing is changed); `apply` provisions without releasing an image. |
 | [Start database](../.github/workflows/start-database.yml) | manual | Starts the PostgreSQL server after the tenant's nightly stop, then waits until the application reports the database as ok. [start-database.sh](../scripts/ci/start-database.sh) does the work and also runs from a shell. |
-| [Dependabot](../.github/dependabot.yml) | every two hours | Native update jobs in GitHub Actions: npm at :07, Docker at :27, actions at :47 UTC, even hours. Version-update PRs have a 7-day cooldown; advisory-driven security PRs do not. |
+| [Dependabot](../.github/dependabot.yml) | daily, including weekends; security fixes on new advisories | Native update jobs in GitHub Actions: npm at 04:07, Docker at 04:27, actions at 04:47 UTC. Version-update PRs have a 7-day cooldown; advisory-driven security PRs do not. |
 
 ```text
 pull request ──► CI ┐
@@ -165,7 +165,7 @@ run compares against the last recorded `deployed-commit`, so an infrastructure c
 
 ## Supply-chain controls
 
-- **Actions** are pinned to full commit SHAs, checked every two hours by Dependabot (7-day version-update cooldown), and `--enforce-sha-pinning`
+- **Actions** are pinned to full commit SHAs, checked daily by Dependabot (7-day version-update cooldown), and `--enforce-sha-pinning`
   makes GitHub reject an unpinned one. The default token has no permissions; each job declares its own.
 - **Scanners** are not installed through third-party actions. [tools.lock](../scripts/ci/tools.lock) pins each release
   artifact to a SHA-256 that [install-tools.sh](../scripts/ci/install-tools.sh) verifies, so a re-tagged or replaced upstream
@@ -191,7 +191,9 @@ The maintenance plan deliberately separates **finding**, **proposing** and **rel
 1. **Find:** every two hours Security audits production npm dependencies, reports development advisories, scans the lockfile,
    and rebuilds, boots and scans the image against current vulnerability data. Rebuilding also picks up Alpine fixes through
    `apk upgrade`. Full SAST, secret, infrastructure and workflow checks remain weekly and run on every PR and deployment.
-2. **Propose:** native Dependabot checks npm, Docker and actions every two hours. It groups npm minor/patch version updates
+2. **Propose:** native Dependabot checks npm, Docker and actions daily, including weekends. GitHub enforces a 24-hour minimum
+   for version checks, even with custom cron; the two-hour cadence belongs to the Security workflow, not Dependabot.
+   Security-fix PRs are advisory-driven and do not wait for the daily version check. Dependabot groups npm minor/patch version updates
    separately from security updates and leaves npm major upgrades as individual PRs. Docker updates stay on the current Node
    major; moving to a newer LTS needs a deliberate Dockerfile/CI change. Routine releases wait seven days to reduce
    newly-published-release risk; security fixes bypass that version-update cooldown. Native security updates require

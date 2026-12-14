@@ -7,15 +7,15 @@ registries:
     url: https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/
     token: "" # Explicit anonymous access; GitHub's config validator requires an authentication field.
 
-# Check every two hours, staggered by ecosystem. Native Dependabot PRs trigger CI and Security without a PAT or a
-# write-enabled maintenance workflow. The seven-day cooldown applies to version updates, not advisory-driven security fixes.
+# GitHub requires at least 24 hours between native version checks; use daily cron (including weekends), staggered by
+# ecosystem. Security-fix PRs are advisory-driven, independent of this schedule and the seven-day version-update cooldown.
 updates:
   # Workflow actions are pinned to full commit SHAs; Dependabot keeps the SHA and the version comment current.
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: cron
-      cronjob: "47 */2 * * *"
+      cronjob: "47 4 * * *"
     cooldown:
       default-days: 7
     commit-message:
@@ -29,7 +29,7 @@ updates:
     registries: [public-npm-mirror]
     schedule:
       interval: cron
-      cronjob: "7 */2 * * *"
+      cronjob: "7 4 * * *"
     cooldown:
       default-days: 7
     open-pull-requests-limit: 5
@@ -47,7 +47,7 @@ updates:
     directory: /
     schedule:
       interval: cron
-      cronjob: "27 */2 * * *"
+      cronjob: "27 4 * * *"
     cooldown:
       default-days: 7
     commit-message:
