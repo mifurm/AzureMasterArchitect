@@ -275,6 +275,10 @@ export const floodMessages = {
   ],
   "The ones at the top are what a pilot should measure first.": ["Ylimpänä olevat ovat ne, jotka pilotin pitäisi mitata ensin.", "De översta är det en pilot bör mäta först."],
   "With the settings as they are:": ["Nykyisillä asetuksilla:", "Med inställningarna som de är:"],
+  "A swing of a few points is within the noise of three simulated days; the order is reliable at the top.": [
+    "Muutaman prosenttiyksikön vaihtelu hukkuu kolmen simuloidun päivän kohinaan; järjestys on luotettava ylhäällä.",
+    "En svängning på några procentenheter ryms inom bruset i tre simulerade dygn; ordningen är pålitlig i toppen."
+  ],
   "Operator seconds on an unflagged rogue call": ["Päivystäjän sekunnit merkitsemättömään valepuheluun", "Operatörens sekunder på ett oflaggat falskt samtal"],
   "Operator seconds on a flagged call": ["Päivystäjän sekunnit merkittyyn puheluun", "Operatörens sekunder på ett flaggat samtal"],
   "Share of the campaign that evades its signature": ["Kampanjan osuus, joka väistää tunnisteensa", "Andel av kampanjen som undviker sin signatur"],

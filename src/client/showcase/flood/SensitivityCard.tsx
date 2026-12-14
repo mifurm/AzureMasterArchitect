@@ -92,7 +92,11 @@ export function SensitivityCard({ settings, rungId, fmt }: SensitivityCardProps)
           </table>
         </TableScroll>
       )}
-      {base !== null && <p className="fl-note">{tr("With the settings as they are:")} {fmt.share(base, 0)}.</p>}
+      {base !== null && (
+        <p className="fl-note">
+          {tr("With the settings as they are:")} {fmt.share(base, 0)}. {tr("A swing of a few points is within the noise of three simulated days; the order is reliable at the top.")}
+        </p>
+      )}
     </Card>
   );
 }

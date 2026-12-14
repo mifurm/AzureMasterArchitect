@@ -35,7 +35,7 @@ const operatorHoursPerDutyFte = actual2025.notificationsPerDutyFte / actualH1202
 const weaknesses = [
   "Catchment weights are illustrative: the Agency does not publish each centre's share of the daily notifications.",
   "Per-centre rosters are unknown: every centre is sized from its assumed share and the published productivity of 7.3 notifications per operator-hour.",
-  "No abandonment or re-dial: callers never hang up or call again, so a long queue only drains and extreme scenarios overstate the waits.",
+  "No abandonment or re-dial: callers never hang up or call again, so a long queue only drains and extreme scenarios overstate the waits. The rogue flood lab models both.",
   "Arrivals are Poisson and the router sees exact waits: real calls cluster around incidents and wait estimates are rougher.",
   "One handling-time distribution for every call: non-belonging calls are probably shorter, so deflecting them saves less than modelled.",
   "The roster is a normal day's plan in every scenario; real rosters are reinforced for known peaks such as Midsummer.",

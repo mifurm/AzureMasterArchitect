@@ -202,6 +202,8 @@ export default {
     "Udział prawdziwych dzwoniących, którzy w 30 sekund uzyskali człowieka na linii, gdy zmienia się jedno założenie",
   "The ones at the top are what a pilot should measure first.": "Te na górze pilotaż powinien zmierzyć najpierw.",
   "With the settings as they are:": "Przy obecnych ustawieniach:",
+  "A swing of a few points is within the noise of three simulated days; the order is reliable at the top.":
+    "Zmiana o kilka punktów procentowych mieści się w szumie trzech symulowanych dób; kolejność jest wiarygodna na górze.",
   "Operator seconds on an unflagged rogue call": "Sekundy operatora na nieoznaczone fałszywe zgłoszenie",
   "Operator seconds on a flagged call": "Sekundy operatora na oznaczone zgłoszenie",
   "Share of the campaign that evades its signature": "Udział kampanii omijający jej sygnaturę",

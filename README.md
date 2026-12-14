@@ -162,7 +162,7 @@ Keys: `←` / `→` change chapter, `N` shows presenter notes, `Esc` returns to 
 | 9 | AI Act evidence pack | An Annex III 5(d) dossier generated from the running system, gaps included | MEASURED (counts and checks), classification left to counsel |
 | 10 | The 2027 pilot design | Mittari 5 as a measurable plan with gates, a power calculator and a crossover schedule | TARGET, PILOT WILL MEASURE |
 
-More labs: **The five agents at work** (Northstar City played from a recording of the real API, with no server), **Quality at 100% coverage** (QA copilot), **Where is the caller?** (address resolution against handset position), **Inside the agents** (traced, bounded agents and a prompt-injection guard), **The calls that do not belong** (non-urgent classification with false containment first) and **eCall, text, devices and real-time text**.
+More labs: **The five agents at work** (Northstar City played from a recording of the real API, with no server), **Quality at 100% coverage** (QA copilot), **Where is the caller?** (address resolution against handset position), **Inside the agents** (traced, bounded agents and a prompt-injection guard), **The calls that do not belong** (non-urgent classification with false containment first), **eCall, text, devices and real-time text** and **The rogue flood** (thousands of fake calls that cannot be placed on a map, fired at the six-centre network: who still gets through under each defence and whom each one delays, modelled; what the real software and the real application did with such calls, measured and recorded; and what no defence can promise). The flood lab and its backlog are described in [docs/rogue-call-flood.md](docs/rogue-call-flood.md).
 
 Chapter 2 is the shortest route to the point of the whole project. After the replay, the alarm on the assisted side comes about 13 seconds earlier, the human approval is still the gate, every figure is tagged *modelled*, and every assumption behind it is a slider you can change:
 
@@ -349,6 +349,7 @@ scripts/ai-assurance/  The AI evaluation and red team: attacks, mutators, suites
 ai-assurance/          The committed baseline and policy every release is held to
 scripts/ci/            Pipeline scripts: tool installer, smoke test, provision, release, bootstrap
 scripts/city/          Records the real API for the Northstar City lab (npm run city:record)
+scripts/flood/         Records a flood of fake calls against the real application on loopback for the Rogue flood lab (npm run flood:record)
 .github/               Workflows (CI, Security, Deploy, AI assurance, Infra, Start database)
 infra/                 Azure Container Apps infrastructure (main.bicep, env.bicepparam)
 deploy/azure-local/    Alternative synthetic deployment on Azure Local (VM and AKS assets)
@@ -953,6 +954,7 @@ Before a controlled live pilot, replace simulated adapters with approved service
 | [docs/regulatory-requirements.md](docs/regulatory-requirements.md) | Regulatory findings (EU AI Act, GDPR, Finnish emergency-response and health-data law, NIS2, accessibility, procurement) turned into solution requirements |
 | [docs/resilience-scale-roadmap.md](docs/resilience-scale-roadmap.md) | Why resilience and scale matter for Finland's 112, the prioritised backlog and what has been implemented |
 | [docs/ai-assurance.md](docs/ai-assurance.md) | The AI evaluation and red team that run on every release, what the first run found and the limits |
+| [docs/rogue-call-flood.md](docs/rogue-call-flood.md) | The rogue flood: the threat model for a huge number of fake calls that cannot be located, the plan and backlog, the evidence tiers (modelled, replayed, recorded live), the results and how the work was assessed |
 | [docs/cicd.md](docs/cicd.md) | The pipelines, security gates, one-time Azure setup, operating notes and infrastructure risk register |
 | [docs/security-review.md](docs/security-review.md) | The November 2026 security review and its open findings |
 | [docs/fabric-plan.md](docs/fabric-plan.md) | The Fabric and Power BI plan and deployment guide |
