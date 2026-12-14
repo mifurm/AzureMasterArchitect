@@ -208,6 +208,10 @@ schedules are best effort, run on the default branch and can be delayed; two hou
 The two-hour container builds consume Actions minutes, so monitor usage, especially on the private free plan.
 The anonymous Microsoft npm mirror is declared explicitly in Dependabot's registry list: its egress proxy otherwise blocks
 the lockfile's host with `private_source_authentication_failure`, even though the feed itself requires no credentials.
+The test server's transitive MongoDB driver is overridden to the application's patched driver range: its older tilde pin
+otherwise retains an advisory-affected 7.5 release. The upstream test-server 12 release fixes that range but is not yet
+available from the mirror. Remove the override when upgrading to a test-server release whose driver range includes the
+patched version; the DocumentDB integration suite validates both clients against the same driver in the meantime.
 
 ### Enable and operate
 
