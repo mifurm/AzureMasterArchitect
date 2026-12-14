@@ -16,10 +16,10 @@ set `PORT` to choose another local port.
 
 | Area | Implemented | Not yet migrated |
 |---|---|---|
-| Domain | Seeded random/statistical helpers, geographic calculations, showcase arithmetic, compatible audit hash chaining, authored and expanded scenario catalogue, scripted session progression, manual fallback, fact and location confirmation, simulated response decisions, record editing and review | Live call state and evidence workflows, persistence |
+| Domain | Seeded random/statistical helpers, geographic calculations, showcase arithmetic, compatible audit hash chaining, authored and expanded scenario catalogue, scripted session progression, manual fallback, fact and location confirmation, simulated response decisions, record editing and review | Live call state and evidence workflows |
 | HTTP | `GET /api/health/live`, `GET /api/scenarios` and `GET /api/scenarios/:id` with the existing JSON bodies | Deep health, auth, sessions, reporting, voice and all other application APIs |
 | UI | English read-only **Your numbers** showcase, synthetic scenario browser and transcript viewer as Rust-rendered HTML | Original styling and localisation; other showcase chapters; interactive operator, administrative and executive interfaces |
-| Integrations and delivery | Local Cargo build and tests | Databases, resilience, Azure providers, assurance, container and Azure deployment |
+| Integrations and delivery | Local Cargo build and tests; PostgreSQL snapshots, revisions and audit events for scripted sessions | HTTP store integration, connection management and TLS, recordings, analytics and DocumentDB; resilience, Azure providers, assurance, container and Azure deployment |
 
 The preview uses Axum and HTML-escaping Askama templates. The read-only chapter
 is rendered once at startup and serves no browser script or Wasm. Its content
@@ -47,6 +47,16 @@ cargo run --locked --release --manifest-path rust/Cargo.toml --example replay \
   | npm exec -- tsx rust/tools/scenarios.ts verify-replay
 cargo build --locked --release --manifest-path rust/Cargo.toml --example replay
 npm exec -- tsx rust/tools/decisions.ts rust/target/release/examples/replay
+```
+
+The Rust storage crate uses the existing PostgreSQL table and audit hash formats.
+It intentionally accepts only scripted sessions and is not connected to the web
+preview. For real database tests, point `NORTHSTAR_TEST_PG` at a disposable
+PostgreSQL database, never an application database:
+
+```sh
+cargo test --locked --manifest-path rust/Cargo.toml -p northstar-store --test postgres \
+  snapshots_revisions_and_audit_chain_commit_together -- --ignored
 ```
 
 Before any cutover, run parity checks against the existing API and all supported

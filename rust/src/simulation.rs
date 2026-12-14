@@ -1,5 +1,5 @@
 use crate::{
-    audit::Level,
+    audit::{Event, Level},
     resources::{rank_response_units, ResponseUnit, SessionStatus},
     scenarios::{Kind, Line, Scenario, Speaker, Step},
 };
@@ -89,7 +89,7 @@ enum RecordStatus {
     Approved,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 struct EventDraft {
     actor: String,
     action: String,
@@ -99,7 +99,7 @@ struct EventDraft {
     evidence: Option<String>,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 struct SessionEvent {
     id: String,
     timestamp: String,
@@ -107,12 +107,18 @@ struct SessionEvent {
     event: EventDraft,
 }
 
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum Workflow {
+    Scenario,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Session {
     id: String,
     scenario_id: String,
-    workflow_mode: &'static str,
+    workflow_mode: Workflow,
     required_capabilities: Vec<String>,
     created_at: String,
     updated_at: String,
@@ -212,7 +218,7 @@ impl Session {
         let mut session = Self {
             id: timeline.new_id(),
             scenario_id: scenario.metadata.id.clone(),
-            workflow_mode: "scenario",
+            workflow_mode: Workflow::Scenario,
             required_capabilities: scenario
                 .metadata
                 .required_capabilities
@@ -256,6 +262,33 @@ impl Session {
             timestamp: timeline.now(),
             event,
         });
+    }
+
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
+    pub fn updated_at(&self) -> &str {
+        &self.updated_at
+    }
+
+    pub fn preserves_history_of(&self, previous: &Self) -> bool {
+        self.id == previous.id
+            && self.scenario_id == previous.scenario_id
+            && self.created_at == previous.created_at
+            && self.audit.starts_with(&previous.audit)
+    }
+
+    pub fn audit_events(&self) -> impl ExactSizeIterator<Item = Event<'_>> {
+        self.audit.iter().map(|entry| Event {
+            id: &entry.id,
+            timestamp: &entry.timestamp,
+            actor: &entry.event.actor,
+            action: &entry.event.action,
+            detail: &entry.event.detail,
+            level: entry.event.level,
+            evidence: entry.event.evidence.as_deref(),
+        })
     }
 
     pub fn advance(

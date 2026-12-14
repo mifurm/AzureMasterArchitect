@@ -3,7 +3,7 @@ use sha2::{Digest, Sha256};
 
 pub const GENESIS_HASH: &str = "0000000000000000000000000000000000000000000000000000000000000000";
 
-#[derive(Clone, Copy, Debug, serde::Deserialize, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Level {
     Info,
@@ -60,24 +60,24 @@ impl Chain {
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Integrity<'a> {
+pub struct Integrity {
     pub verified: bool,
     pub event_count: usize,
     pub expected_head: String,
-    pub stored_head: &'a str,
+    pub stored_head: String,
 }
 
-pub fn verify_chain<'a>(
+pub fn verify_chain(
     events: &[Event<'_>],
-    stored_head: &'a str,
+    stored_head: &str,
     stored_count: usize,
-) -> serde_json::Result<Integrity<'a>> {
+) -> serde_json::Result<Integrity> {
     let recomputed = Chain::from_events(events)?;
     Ok(Integrity {
         verified: recomputed.head == stored_head && recomputed.length == stored_count,
         event_count: events.len(),
         expected_head: recomputed.head,
-        stored_head,
+        stored_head: stored_head.to_owned(),
     })
 }
 
