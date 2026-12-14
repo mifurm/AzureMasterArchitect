@@ -18,7 +18,7 @@ set `PORT` to choose another local port.
 | Area | Implemented | Not yet migrated |
 |---|---|---|
 | Domain | Seeded random/statistical helpers, geographic calculations, showcase arithmetic, compatible audit hash chaining, authored and expanded scenario catalogue, scripted session progression, manual fallback, fact and location confirmation, simulated response decisions, record editing and review | Live call state and evidence workflows |
-| HTTP | `GET /api/health/live`, scenario list/detail, authenticated scripted session list/create/read, advance, manual mode and fallback, evidence and record review, simulated decisions, and audit verification | Deep health, live sessions, export/deletion, reporting, voice and other application APIs |
+| HTTP | `GET /api/health/live`, scenario list/detail, authenticated scripted session list/create/read, advance, manual mode and fallback, evidence and record review, simulated decisions, audit verification, session export and deletion | Deep health, live sessions, recording capture and playback, reporting, voice and other application APIs |
 | UI | English read-only **Your numbers** showcase, synthetic scenario browser and transcript viewer as Rust-rendered HTML | Original styling and localisation; other showcase chapters; interactive operator, administrative and executive interfaces |
 | Integrations and delivery | Local Cargo build and tests; bounded PostgreSQL connection pool over a private Unix socket; scripted snapshots, revisions and audit events | Cloud database TLS, recordings, analytics and DocumentDB; resilience, Azure providers, assurance, container and Azure deployment |
 
@@ -71,8 +71,10 @@ Configure one bearer-token verifier:
 
 Sessions require an `operator`, `dispatcher`, or `supervisor` role. Actions
 that take a role require the token to grant that exact role. Live capture is
-not accepted. The storage crate uses the existing PostgreSQL table and audit
-hash formats. To exercise the database-backed tests, set `NORTHSTAR_TEST_PG`
+not accepted. Exports include the saved revisions and any existing recording
+metadata, not audio bytes. All session routes, including deletion, exclude
+non-scripted rows. The storage crate uses the existing PostgreSQL table and
+audit hash formats. To exercise the database-backed tests, set `NORTHSTAR_TEST_PG`
 to a disposable database connection string:
 
 ```sh

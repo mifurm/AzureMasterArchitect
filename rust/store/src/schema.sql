@@ -31,3 +31,10 @@ CREATE TABLE IF NOT EXISTS session_audit_chain (
   head TEXT NOT NULL,
   event_count INTEGER NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS session_recordings (
+  session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+  id TEXT NOT NULL,
+  summary JSONB NOT NULL,
+  PRIMARY KEY (session_id, id)
+);

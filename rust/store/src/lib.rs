@@ -30,6 +30,11 @@ pub enum StoreError {
 
 pub struct SessionStore;
 
+pub struct SessionHistory {
+    pub revisions: Vec<Session>,
+    pub recordings: Vec<Value>,
+}
+
 impl SessionStore {
     pub async fn initialize(client: &mut Client) -> Result<(), StoreError> {
         let transaction = client.transaction().await?;
@@ -126,18 +131,30 @@ impl SessionStore {
     pub async fn revisions(client: &mut Client, id: &str) -> Result<Vec<Session>, StoreError> {
         let transaction = client.transaction().await?;
         read(&transaction, id, true).await?;
-        let rows = transaction
-            .query(
-                "SELECT snapshot FROM session_revisions WHERE session_id = $1 ORDER BY revision",
-                &[&id],
-            )
-            .await?;
-        let revisions = rows
-            .iter()
-            .map(|row| serde_json::from_value(row.get(0)))
-            .collect::<Result<_, _>>()?;
+        let revisions = read_revisions(&transaction, id).await?;
         transaction.commit().await?;
         Ok(revisions)
+    }
+
+    pub async fn history(client: &mut Client, id: &str) -> Result<SessionHistory, StoreError> {
+        let transaction = client.transaction().await?;
+        read(&transaction, id, true).await?;
+        let revisions = read_revisions(&transaction, id).await?;
+        let recordings = transaction
+            .query(
+                "SELECT summary FROM session_recordings WHERE session_id = $1
+                 ORDER BY summary->>'createdAt', id",
+                &[&id],
+            )
+            .await?
+            .into_iter()
+            .map(|row| row.get(0))
+            .collect();
+        transaction.commit().await?;
+        Ok(SessionHistory {
+            revisions,
+            recordings,
+        })
     }
 
     pub async fn verify_integrity(client: &mut Client, id: &str) -> Result<Integrity, StoreError> {
@@ -162,7 +179,10 @@ impl SessionStore {
 
     pub async fn delete(client: &Client, id: &str) -> Result<(), StoreError> {
         if client
-            .execute("DELETE FROM sessions WHERE id = $1", &[&id])
+            .execute(
+                "DELETE FROM sessions WHERE id = $1 AND snapshot->>'workflowMode' = 'scenario'",
+                &[&id],
+            )
             .await?
             == 0
         {
@@ -174,15 +194,27 @@ impl SessionStore {
 
 async fn read(client: &impl GenericClient, id: &str, lock: bool) -> Result<Session, StoreError> {
     let query = if lock {
-        "SELECT snapshot FROM sessions WHERE id = $1 FOR UPDATE"
+        "SELECT snapshot FROM sessions WHERE id = $1 AND snapshot->>'workflowMode' = 'scenario' FOR UPDATE"
     } else {
-        "SELECT snapshot FROM sessions WHERE id = $1"
+        "SELECT snapshot FROM sessions WHERE id = $1 AND snapshot->>'workflowMode' = 'scenario'"
     };
     let row = client
         .query_opt(query, &[&id])
         .await?
         .ok_or(StoreError::NotFound)?;
     Ok(serde_json::from_value(row.get(0))?)
+}
+
+async fn read_revisions(client: &impl GenericClient, id: &str) -> Result<Vec<Session>, StoreError> {
+    client
+        .query(
+            "SELECT snapshot FROM session_revisions WHERE session_id = $1 ORDER BY revision",
+            &[&id],
+        )
+        .await?
+        .iter()
+        .map(|row| Ok(serde_json::from_value(row.get(0))?))
+        .collect()
 }
 
 async fn get_chain(client: &impl GenericClient, id: &str) -> Result<Chain, StoreError> {

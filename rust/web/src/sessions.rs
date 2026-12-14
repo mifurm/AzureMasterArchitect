@@ -24,7 +24,7 @@ use northstar_domain::{
     },
 };
 use northstar_store::{SessionStore, StoreError};
-use serde::{de::DeserializeOwned, Deserialize};
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::{os::unix::fs::PermissionsExt, path::PathBuf, sync::Arc, time::Duration};
 use tokio_postgres::NoTls;
@@ -239,7 +239,8 @@ pub async fn configure(catalogue: Arc<Catalogue>) -> Result<Router, Box<dyn std:
 fn routes(state: Arc<ApiState>) -> Router {
     Router::new()
         .route("/api/sessions", get(list).post(create))
-        .route("/api/sessions/{id}", get(snapshot))
+        .route("/api/sessions/{id}", get(snapshot).delete(delete_session))
+        .route("/api/sessions/{id}/export", get(export))
         .route("/api/sessions/{id}/advance", post(advance))
         .route("/api/sessions/{id}/manual", post(manual))
         .route("/api/sessions/{id}/fallback", post(fallback))
@@ -353,6 +354,62 @@ async fn snapshot(
     session_id(&id)?;
     let connection = state.connection().await?;
     Ok(Json(SessionStore::get(&connection, &id).await?))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SessionExport {
+    schema_version: u8,
+    data_mode: &'static str,
+    exported_at: String,
+    session: Session,
+    revisions: Vec<Session>,
+    recordings: Vec<Value>,
+}
+
+async fn export(
+    State(state): State<Arc<ApiState>>,
+    Path(id): Path<String>,
+) -> Result<Response, ApiError> {
+    session_id(&id)?;
+    let mut connection = state.connection().await?;
+    let history = SessionStore::history(&mut connection, &id).await?;
+    let session = history
+        .revisions
+        .last()
+        .cloned()
+        .ok_or(StoreError::NotFound)?;
+    let id = session.id();
+    let attachment = if id
+        .bytes()
+        .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+    {
+        format!("attachment; filename=\"session-{id}.json\"")
+    } else {
+        "attachment; filename=\"session.json\"".to_owned()
+    };
+    Ok((
+        [(header::CONTENT_DISPOSITION, attachment)],
+        Json(SessionExport {
+            schema_version: 1,
+            data_mode: "synthetic",
+            exported_at: HttpTimeline::start()?.0,
+            session,
+            revisions: history.revisions,
+            recordings: history.recordings,
+        }),
+    )
+        .into_response())
+}
+
+async fn delete_session(
+    State(state): State<Arc<ApiState>>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, ApiError> {
+    session_id(&id)?;
+    let connection = state.connection().await?;
+    SessionStore::delete(&connection, &id).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn advance(
@@ -732,8 +789,24 @@ mod tests {
         if expected == StatusCode::UNAUTHORIZED {
             assert_eq!(response.headers()[header::WWW_AUTHENTICATE], "Bearer");
         }
+        if expected == StatusCode::OK {
+            if let Some(id) = uri
+                .strip_prefix("/api/sessions/")
+                .and_then(|path| path.strip_suffix("/export"))
+            {
+                assert_eq!(
+                    response.headers()[header::CONTENT_DISPOSITION],
+                    format!("attachment; filename=\"session-{id}.json\"")
+                );
+            }
+        }
         let status = response.status();
         let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+        if expected == StatusCode::NO_CONTENT {
+            assert_eq!(status, expected, "{method} {uri}");
+            assert!(bytes.is_empty());
+            return Value::Null;
+        }
         let json = serde_json::from_slice::<Value>(&bytes).unwrap();
         assert_eq!(status, expected, "{method} {uri}: {json}");
         json
@@ -886,6 +959,104 @@ mod tests {
         )
         .await;
         assert_eq!(audit["verified"], true);
-        SessionStore::delete(&connection, &id).await.unwrap();
+        let recording = json!({
+            "id": "test-recording", "sessionId": id, "createdAt": approved["createdAt"],
+            "status": "complete", "contentType": "audio/wav", "byteLength": 44, "chunks": 1,
+        });
+        connection
+            .execute(
+                "INSERT INTO session_recordings (session_id, id, summary) VALUES ($1, $2, $3)",
+                &[&id, &"test-recording", &recording],
+            )
+            .await
+            .unwrap();
+        let export = request(
+            &router,
+            "GET",
+            &format!("{path}/export"),
+            operator,
+            None,
+            StatusCode::OK,
+        )
+        .await;
+        assert_eq!(export["schemaVersion"], 1);
+        assert_eq!(export["dataMode"], "synthetic");
+        assert_eq!(export["session"], approved);
+        let revisions = export["revisions"].as_array().unwrap();
+        assert_eq!(revisions[0]["transcript"], json!([]));
+        assert_eq!(revisions.last(), Some(&approved));
+        assert_eq!(export["recordings"], json!([recording]));
+        request(
+            &router,
+            "DELETE",
+            &path,
+            None,
+            None,
+            StatusCode::UNAUTHORIZED,
+        )
+        .await;
+        request(
+            &router,
+            "DELETE",
+            &path,
+            operator,
+            None,
+            StatusCode::NO_CONTENT,
+        )
+        .await;
+        request(
+            &router,
+            "GET",
+            &format!("{path}/export"),
+            operator,
+            None,
+            StatusCode::NOT_FOUND,
+        )
+        .await;
+        assert_eq!(
+            connection
+                .query_one(
+                    "SELECT count(*) FROM session_recordings WHERE session_id = $1",
+                    &[&id],
+                )
+                .await
+                .unwrap()
+                .get::<_, i64>(0),
+            0
+        );
+
+        let live_id = Uuid::new_v4().to_string();
+        let live_snapshot = json!({"workflowMode": "live"});
+        connection
+            .execute(
+                "INSERT INTO sessions (id, snapshot, updated_at) VALUES ($1, $2, now())",
+                &[&live_id, &live_snapshot],
+            )
+            .await
+            .unwrap();
+        let live = format!("{collection}/{live_id}");
+        for (method, endpoint) in [
+            ("GET", live.clone()),
+            ("GET", format!("{live}/export")),
+            ("POST", format!("{live}/advance")),
+            ("DELETE", live),
+        ] {
+            request(
+                &router,
+                method,
+                &endpoint,
+                operator,
+                None,
+                StatusCode::NOT_FOUND,
+            )
+            .await;
+        }
+        assert_eq!(
+            connection
+                .execute("DELETE FROM sessions WHERE id = $1", &[&live_id])
+                .await
+                .unwrap(),
+            1
+        );
     }
 }
