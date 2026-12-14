@@ -35,6 +35,7 @@ use tokio_postgres::NoTls;
 use tower_http::set_header::SetResponseHeaderLayer;
 use uuid::Uuid;
 
+#[derive(Debug)]
 pub struct ApiError {
     status: StatusCode,
     message: String,
@@ -243,8 +244,15 @@ impl ApiState {
     }
 }
 
-pub fn configure(catalogue: Arc<Catalogue>) -> Result<Router, Box<dyn std::error::Error>> {
+pub fn configure(
+    catalogue: Arc<Catalogue>,
+    address: std::net::SocketAddr,
+) -> Result<Router, Box<dyn std::error::Error>> {
+    let operator_preview = env_value("RUST_OPERATOR_PREVIEW")?.as_deref() == Some("true");
     let Some(socket) = env_value("RUST_SESSION_DB_SOCKET")? else {
+        if operator_preview {
+            return Err("The operator preview requires a scripted session database.".into());
+        }
         return Ok(Router::new());
     };
     if env_value("POC_DATA_MODE")?
@@ -254,6 +262,11 @@ pub fn configure(catalogue: Arc<Catalogue>) -> Result<Router, Box<dyn std::error
         return Err("Scripted Rust sessions only support POC_DATA_MODE=synthetic-only.".into());
     }
     let auth = Auth::from_env()?;
+    if operator_preview && (!address.ip().is_loopback() || !matches!(auth, Auth::Development(_))) {
+        return Err(
+            "The operator preview requires loopback and development authentication.".into(),
+        );
+    }
     let recording_enabled = env_value("ENABLE_SYNTHETIC_RECORDING")?.as_deref() == Some("true");
     let socket = PathBuf::from(socket);
     let metadata = socket.metadata()?;
@@ -281,14 +294,23 @@ pub fn configure(catalogue: Arc<Catalogue>) -> Result<Router, Box<dyn std::error
         .wait_timeout(Some(Duration::from_secs(2)))
         .create_timeout(Some(Duration::from_secs(4)))
         .build()?;
-    Ok(routes(Arc::new(ApiState {
+    let state = Arc::new(ApiState {
         pool,
         initialized: OnceCell::new(),
         catalogue,
         auth,
         recording_enabled,
-    })))
+    });
+    let api = routes(Arc::clone(&state));
+    if operator_preview {
+        Ok(api.merge(operator::routes(state, format!("http://{address}"))))
+    } else {
+        Ok(api)
+    }
 }
+
+#[path = "operator.rs"]
+mod operator;
 
 fn routes(state: Arc<ApiState>) -> Router {
     Router::new()

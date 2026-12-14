@@ -1,0 +1,11 @@
+{% extends "operator-base.html" %}
+{% block title %}Sign in{% endblock %}
+{% block main %}
+<h1>Operator preview sign-in</h1>
+<p>Use a development bearer token for this local synthetic preview. Do not enter credentials for a real service.</p>
+<form action="/operator/sign-in" method="post">
+  <label for="token">Development token</label>
+  <input id="token" name="token" type="password" maxlength="3800" autocomplete="off" required>
+  <button type="submit">Sign in</button>
+</form>
+{% endblock %}

@@ -72,7 +72,7 @@ fn app(
         )
         .merge(scenarios::routes(catalogue))
         .merge(session_routes)
-        .layer(SetResponseHeaderLayer::overriding(
+        .layer(SetResponseHeaderLayer::if_not_present(
             header::CONTENT_SECURITY_POLICY,
             HeaderValue::from_static(
                 "default-src 'none'; style-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
@@ -82,7 +82,7 @@ fn app(
             header::X_CONTENT_TYPE_OPTIONS,
             HeaderValue::from_static("nosniff"),
         ))
-        .layer(SetResponseHeaderLayer::overriding(
+        .layer(SetResponseHeaderLayer::if_not_present(
             HeaderName::from_static("referrer-policy"),
             HeaderValue::from_static("no-referrer"),
         ))
@@ -97,8 +97,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let page = numbers::render()?;
     let catalogue = Arc::new(northstar_domain::scenarios::Catalogue::load()?);
-    let sessions = sessions::configure(Arc::clone(&catalogue))?;
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port)).await?;
+    let sessions = sessions::configure(Arc::clone(&catalogue), listener.local_addr()?)?;
     eprintln!("Northstar Rust preview: http://{}", listener.local_addr()?);
     axum::serve(listener, app(page, catalogue, sessions)).await?;
     Ok(())

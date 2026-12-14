@@ -1,0 +1,30 @@
+{% extends "operator-base.html" %}
+{% block main %}
+<h1>Scripted calls</h1>
+<form action="/operator/sign-out" method="post"><button type="submit">Sign out</button></form>
+<section aria-labelledby="start">
+  <h2 id="start">Start a synthetic call</h2>
+  <form action="/operator/sessions" method="post">
+    <label for="scenario-id">Scenario ID</label>
+    <input id="scenario-id" name="scenario_id" list="suggested" maxlength="200" required>
+    <datalist id="suggested">
+      {% for scenario in catalogue %}
+      <option value="{{ scenario.metadata.id }}">{{ scenario.metadata.title }}</option>
+      {% endfor %}
+    </datalist>
+    <button type="submit">Start call</button>
+  </form>
+</section>
+<section aria-labelledby="saved">
+  <h2 id="saved">Recent saved calls</h2>
+  {% if saved.is_empty() %}
+  <p>No saved calls.</p>
+  {% else %}
+  <ul>
+    {% for item in saved %}
+    <li><a href="/operator/sessions/{{ item.id() }}">{{ item.scenario_id() }}</a> · <time datetime="{{ item.updated_at() }}">{{ item.updated_at() }}</time></li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</section>
+{% endblock %}

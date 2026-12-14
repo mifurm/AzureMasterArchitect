@@ -19,7 +19,7 @@ set `PORT` to choose another local port.
 |---|---|---|
 | Domain | Seeded random/statistical helpers, geographic calculations, showcase arithmetic, compatible audit hash chaining, authored and expanded scenario catalogue, scripted session progression, manual fallback, fact and location confirmation, simulated response decisions, record editing and review | Live call state and evidence workflows |
 | HTTP | `GET /api/health/live`, authenticated deep database health when enabled, scenario list/detail, authenticated scripted session list/create/read, advance, manual mode and fallback, evidence and record review, simulated decisions, audit verification, session export and deletion, opt-in synthetic recording upload and playback APIs | Live sessions, reporting, voice and other application APIs |
-| UI | English read-only **Your numbers** showcase, synthetic scenario browser and transcript viewer as Rust-rendered HTML | Original styling and localisation; other showcase chapters; interactive operator, administrative and executive interfaces |
+| UI | English read-only **Your numbers** showcase, synthetic scenario browser and transcript viewer; opt-in operator sign-in, scripted call start/resume, next turn, and manual pause/resume as Rust-rendered HTML | Original styling and localisation; other showcase chapters; remaining operator actions, administrative and executive interfaces |
 | Integrations and delivery | Local Cargo build and tests; bounded PostgreSQL connection pool over a private Unix socket; scripted snapshots, revisions and audit events | Cloud database TLS, recordings, analytics and DocumentDB; resilience, Azure providers, assurance, container and Azure deployment |
 
 The preview uses Axum and HTML-escaping Askama templates. The read-only chapter
@@ -89,7 +89,16 @@ cargo test --locked --manifest-path rust/Cargo.toml -p northstar-store --test po
   snapshots_revisions_and_audit_chain_commit_together -- --ignored
 cargo test --locked --manifest-path rust/Cargo.toml -p northstar-web \
   authenticated_http_updates_persist_and_refusals_do_not -- --ignored
+cargo test --locked --manifest-path rust/Cargo.toml -p northstar-web \
+  operator_forms_use_an_opaque_session_and_require_same_origin -- --ignored
 ```
+
+For the local operator UI, enable `RUST_OPERATOR_PREVIEW=true` with development
+authentication, and visit `/operator` on the printed `http://127.0.0.1` address.
+Sign in with a local development token, then start or resume a scripted call.
+The browser sends native HTML forms; no JavaScript or WebAssembly is required.
+Browser sign-in stays local to the process and does not authenticate JSON API
+requests. This is not a hosted OIDC sign-in flow.
 
 Before any cutover, run parity checks against the existing API and all supported
 UI locales; replay the synthetic scenarios, refusal cases, human approvals

@@ -1,0 +1,43 @@
+{% extends "operator-base.html" %}
+{% block title %}{{ scenario.title }}{% endblock %}
+{% block main %}
+<h1>{{ scenario.title }}</h1>
+<p>{{ scenario.description }}</p>
+{% if let Some(warning) = session.warning() %}
+<p><strong>Warning:</strong> {{ warning }}</p>
+{% endif %}
+{% if session.can_advance() %}
+<form action="/operator/sessions/{{ session.id() }}/advance" method="post"><button type="submit">Next scripted turn</button></form>
+{% endif %}
+<form action="/operator/sessions/{{ session.id() }}/manual" method="post">
+  {% if session.manual_mode() %}
+  <button type="submit" name="enabled" value="false">Resume automatic progression</button>
+  {% else %}
+  <button type="submit" name="enabled" value="true">Pause for manual mode</button>
+  {% endif %}
+</form>
+<section aria-labelledby="transcript">
+  <h2 id="transcript">Transcript</h2>
+  {% if session.transcript().is_empty() %}
+  <p>No transcript yet.</p>
+  {% else %}
+  <ol>
+    {% for line in session.transcript() %}
+    <li>
+      <strong>{{ line.at_seconds }} s</strong> · {% match line.speaker %}
+      {% when northstar_domain::scenarios::Speaker::Caller %}Caller
+      {% when northstar_domain::scenarios::Speaker::Operator %}Operator
+      {% when northstar_domain::scenarios::Speaker::AutomatedService %}Automated service
+      {% endmatch %}
+      {% if let Some(translation) = line.translated %}
+      <p dir="auto">{{ translation }}</p>
+      <details><summary>Original</summary><p lang="{{ line.language.tag() }}" dir="auto">{{ line.original }}</p></details>
+      {% else %}
+      <p lang="{{ line.language.tag() }}" dir="auto">{{ line.original }}</p>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+  {% endif %}
+</section>
+{% endblock %}

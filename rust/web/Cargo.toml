@@ -6,7 +6,7 @@ publish = false
 
 [dependencies]
 askama = { version = "0.16", default-features = false, features = ["derive", "std"] }
-axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
+axum = { version = "0.8", default-features = false, features = ["form", "http1", "json", "query", "tokio"] }
 deadpool-postgres = "0.15"
 jsonwebtoken = { version = "12", default-features = false, features = ["aws_lc_rs"] }
 northstar-domain = { path = ".." }

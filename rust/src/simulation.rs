@@ -165,6 +165,20 @@ enum SimulatedDecision {
     Rejected,
 }
 
+impl SessionSummary {
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
+    pub fn scenario_id(&self) -> &str {
+        &self.scenario_id
+    }
+
+    pub fn updated_at(&self) -> &str {
+        &self.updated_at
+    }
+}
+
 #[derive(Debug)]
 pub enum SimulationError {
     Paused,
@@ -302,6 +316,34 @@ impl Session {
         &self.scenario_id
     }
 
+    pub fn transcript(&self) -> &[Line] {
+        &self.transcript
+    }
+
+    pub fn manual_mode(&self) -> bool {
+        self.manual_mode
+    }
+
+    pub fn can_advance(&self) -> bool {
+        !self.progression_paused() && !self.progression_finished()
+    }
+
+    fn progression_paused(&self) -> bool {
+        self.manual_mode
+            || matches!(
+                self.status,
+                SessionStatus::Manual | SessionStatus::Escalated
+            )
+    }
+
+    fn progression_finished(&self) -> bool {
+        self.status == SessionStatus::Completed || self.dispatch_approved
+    }
+
+    pub fn warning(&self) -> Option<&str> {
+        self.warning.as_deref()
+    }
+
     pub fn record_revision(&self) -> u32 {
         self.record
             .as_ref()
@@ -357,18 +399,13 @@ impl Session {
         scenario: &Scenario,
         timeline: &mut impl Timeline,
     ) -> Result<(), SimulationError> {
-        if self.manual_mode
-            || matches!(
-                self.status,
-                SessionStatus::Manual | SessionStatus::Escalated
-            )
-        {
+        if self.progression_paused() {
             return Err(SimulationError::Paused);
         }
         if self.scenario_id != scenario.metadata.id {
             return Err(SimulationError::WrongScenario);
         }
-        if self.status == SessionStatus::Completed || self.dispatch_approved {
+        if self.progression_finished() {
             return Err(SimulationError::Completed);
         }
         let next = self.step_index + 1;
