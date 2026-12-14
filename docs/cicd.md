@@ -208,14 +208,14 @@ needed, and there is no `GITHUB_TOKEN`-created-PR trigger suppression to work ar
 SBOM artifact. Failed scans fail the Actions run; enable notifications for failed Actions and Dependabot alerts. GitHub
 schedules are best effort, run on the default branch and can be delayed; two hours is a cadence, not a remediation SLA.
 The two-hour container builds consume Actions minutes, so monitor usage, especially on the private free plan.
-The anonymous Microsoft npm mirror is declared explicitly in Dependabot's registry list: its egress proxy otherwise blocks
-the lockfile's host with `private_source_authentication_failure`, even though the feed itself requires no credentials.
-Its empty `token` explicitly selects anonymous access while satisfying GitHub's registry configuration schema; no secret is
-stored or sent. Check the `.github/dependabot.yml` check on the default-branch commit as well as Actions: a parser error
-prevents updater jobs from being scheduled at all.
+The lockfile uses canonical `registry.npmjs.org` URLs, not a developer's Microsoft npm mirror: Dependabot's egress proxy
+blocked that mirror with `private_source_authentication_failure`, and the hosted registry schema does not accept a
+credential-free npm mirror declaration. Canonical URLs need no registry secret and let npm use a locally configured mirror
+without coupling the committed lockfile to it. Keep those URLs canonical when updating packages. Check the
+`.github/dependabot.yml` check on the default-branch commit as well as Actions: a parser error prevents updater jobs from
+being scheduled at all.
 The test server's transitive MongoDB driver is overridden to the application's patched driver range: its older tilde pin
-otherwise retains an advisory-affected 7.5 release. The upstream test-server 12 release fixes that range but is not yet
-available from the mirror. Remove the override when upgrading to a test-server release whose driver range includes the
+otherwise retains an advisory-affected 7.5 release. Remove the override when upgrading to a test-server release whose driver range includes the
 patched version; the DocumentDB integration suite validates both clients against the same driver in the meantime.
 
 ### Enable and operate
@@ -268,9 +268,9 @@ These are the PSRule findings accepted for the synthetic demonstration, listed i
   pull requests and these checks before merge.
 - **Pull requests have no Azure access.** A what-if on a pull request would run the branch's workflow code with a deployment
   identity; use the Infrastructure workflow `plan` from `main` instead.
-- **The lockfile resolves packages from Microsoft's public 1ES npm feed** (`ms-feed-25.pkgs.visualstudio.com`), which serves
-  them anonymously and is reachable from Azure. The pipeline depends on it staying so, and `npm audit signatures` cannot verify
-  packages from it.
+- **The lockfile resolves packages from the public npm registry.** The pipeline depends on its availability. A developer's
+  locally configured mirror may not support `npm audit` or `npm audit signatures`; GitHub's dependency gate uses the public
+  advisory API directly.
 - **Network dependencies at run time:** the Semgrep rule registry, PSGallery (PSRule), the Trivy vulnerability database and
   the npm advisory API. An outage of one fails the matching job; re-run it.
 - **New environments need a region where Azure allocates the database SKU.** In the subscription used to build this,
