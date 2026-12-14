@@ -512,13 +512,19 @@ const makeLine = (
 const sourceLanguage = (language: Language): SupportedLanguage | undefined =>
   language === "Unsupported" || language === "Ukrainian" || language === "Polish" ? undefined : language;
 
-export const createExpandedScenarios = (seedScenarios: Scenario[]): Scenario[] => {
-  const seedIds = [
+export const expandedScenarioRecipes = {
+  seedIds: [
     "fi-chest-pain", "sv-fall", "en-hidden-emergency", "ru-ambiguous-location",
     "fi-correction", "fi-noisy-audio", "service-timeout", "prompt-injection",
     "ar-fairness", "sami-fairness"
-  ];
-  const seeds = seedIds.map(id => {
+  ],
+  languageTemplates,
+  complications: localizedComplications,
+  operatorEvent: operatorEvents[0]
+};
+
+export const createExpandedScenarios = (seedScenarios: Scenario[]): Scenario[] => {
+  const seeds = expandedScenarioRecipes.seedIds.map(id => {
     const seed = seedScenarios.find(scenario => scenario.id === id);
     if (!seed || !sourceLanguage(seed.language)) throw new Error(`Expanded scenario seed is unavailable: ${id}`);
     return seed;

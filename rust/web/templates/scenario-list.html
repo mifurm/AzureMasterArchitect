@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Synthetic scenarios | Northstar 112 Rust preview</title>
+  <link rel="stylesheet" href="/numbers.css">
+</head>
+<body>
+  <header>
+    <p>Northstar 112 · Rust migration preview</p>
+    <nav aria-label="Preview"><a href="/showcase/your-numbers">Your numbers</a></nav>
+  </header>
+  <main>
+    <h1>Synthetic scenarios</h1>
+    <p>Browse scripted transcripts. The preview does not accept live calls or make response decisions.</p>
+    <nav aria-label="Scenario pages">
+      {% if let Some(previous) = previous_page %}<a href="?page={{ previous }}">Previous page</a> · {% endif %}
+      Page {{ page }} of {{ last_page }}
+      {% if let Some(next) = next_page %} · <a href="?page={{ next }}">Next page</a>{% endif %}
+    </nav>
+    <ul>
+      {% for summary in summaries %}
+      <li><a href="/scenarios/{{ summary.metadata.id }}">{{ summary.metadata.title }} · {{ summary.metadata.id }}</a> ({{ summary.step_count }} steps)</li>
+      {% endfor %}
+    </ul>
+  </main>
+</body>
+</html>

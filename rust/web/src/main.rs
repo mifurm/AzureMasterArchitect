@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod numbers;
+mod scenarios;
 
 use axum::{
     body::Bytes,
@@ -42,7 +43,7 @@ async fn live() -> impl IntoResponse {
     }
 }
 
-fn app(page: Bytes) -> Router {
+fn app(page: Bytes, catalogue: northstar_domain::scenarios::Catalogue) -> Router {
     Router::new()
         .route("/", get(|| async { Redirect::temporary("/showcase/your-numbers") }))
         .route("/api/health/live", get(live))
@@ -51,6 +52,7 @@ fn app(page: Bytes) -> Router {
             "/numbers.css",
             get(|| async { ([(header::CONTENT_TYPE, "text/css; charset=utf-8")], include_str!("../assets/numbers.css")) }),
         )
+        .merge(scenarios::routes(catalogue))
         .layer(SetResponseHeaderLayer::overriding(
             header::CONTENT_SECURITY_POLICY,
             HeaderValue::from_static(
@@ -75,9 +77,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Err(error) => return Err(error.into()),
     };
     let page = numbers::render()?;
+    let catalogue = northstar_domain::scenarios::Catalogue::load()?;
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port)).await?;
     eprintln!("Northstar Rust preview: http://{}", listener.local_addr()?);
-    axum::serve(listener, app(page)).await?;
+    axum::serve(listener, app(page, catalogue)).await?;
     Ok(())
 }
 
@@ -92,10 +95,13 @@ mod tests {
     use tower::ServiceExt;
 
     async fn get(path: &str) -> axum::response::Response {
-        app(numbers::render().unwrap())
-            .oneshot(Request::builder().uri(path).body(Body::empty()).unwrap())
-            .await
-            .unwrap()
+        app(
+            numbers::render().unwrap(),
+            northstar_domain::scenarios::Catalogue::load().unwrap(),
+        )
+        .oneshot(Request::builder().uri(path).body(Body::empty()).unwrap())
+        .await
+        .unwrap()
     }
 
     #[tokio::test]
@@ -141,5 +147,29 @@ mod tests {
             stylesheet.headers()[header::CONTENT_TYPE],
             "text/css; charset=utf-8"
         );
+    }
+
+    #[tokio::test]
+    async fn synthetic_replay_is_read_only_and_marks_original_language() {
+        assert_eq!(
+            get("/scenarios?page=0").await.status(),
+            StatusCode::NOT_FOUND
+        );
+        assert_eq!(
+            get("/scenarios?page=52").await.status(),
+            StatusCode::NOT_FOUND
+        );
+        assert_eq!(
+            get("/api/scenarios/missing").await.status(),
+            StatusCode::NOT_FOUND
+        );
+        let response = get("/scenarios/expanded-1000").await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = to_bytes(response.into_body(), 32_768).await.unwrap();
+        let html = std::str::from_utf8(&body).unwrap();
+        assert!(html.contains("SYNTHETIC TRANSCRIPT"));
+        assert!(html.contains("lang=\"se\" dir=\"auto\""));
+        assert!(!html.contains("<form"));
+        assert_eq!(get("/api/sessions").await.status(), StatusCode::NOT_FOUND);
     }
 }

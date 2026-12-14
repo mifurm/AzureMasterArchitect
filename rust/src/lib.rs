@@ -5,3 +5,4 @@ pub mod baseline;
 pub mod geo;
 pub mod resources;
 pub mod rng;
+pub mod scenarios;

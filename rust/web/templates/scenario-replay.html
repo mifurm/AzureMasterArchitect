@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ scenario.metadata.title }} | Northstar 112 Rust preview</title>
+  <link rel="stylesheet" href="/numbers.css">
+</head>
+<body>
+  <header>
+    <p>Northstar 112 · Rust migration preview</p>
+    <nav aria-label="Preview"><a href="/scenarios">Synthetic scenarios</a></nav>
+  </header>
+  <main>
+    <h1>{{ scenario.metadata.title }}</h1>
+    <p>{{ scenario.metadata.description }}</p>
+    <p><strong>SYNTHETIC TRANSCRIPT.</strong> Read-only preview; no real call or dispatch.</p>
+    {% for step in scenario.steps %}
+    <details>
+      <summary>{{ step.label }}</summary>
+      <ol>
+        {% for line in step.transcript %}
+        <li>
+          <strong>{{ line.at_seconds }} s</strong> · {% match line.speaker %}
+          {% when northstar_domain::scenarios::Speaker::Caller %}Caller
+          {% when northstar_domain::scenarios::Speaker::Operator %}Operator
+          {% when northstar_domain::scenarios::Speaker::AutomatedService %}Automated service
+          {% endmatch %}
+          {% if let Some(translation) = line.translated %}
+          <p dir="auto">{{ translation }}</p>
+          <details><summary>Original</summary><p lang="{{ line.language.tag() }}" dir="auto">{{ line.original }}</p></details>
+          {% else %}
+          <p lang="{{ line.language.tag() }}" dir="auto">{{ line.original }}</p>
+          {% endif %}
+        </li>
+        {% endfor %}
+      </ol>
+    </details>
+    {% endfor %}
+  </main>
+</body>
+</html>
