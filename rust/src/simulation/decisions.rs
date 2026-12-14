@@ -70,7 +70,7 @@ pub enum RecordField {
 }
 
 impl RecordField {
-    const ALL: [Self; 7] = [
+    pub const ALL: [Self; 7] = [
         Self::Classification,
         Self::Summary,
         Self::Location,
@@ -80,7 +80,7 @@ impl RecordField {
         Self::Response,
     ];
 
-    fn name(self) -> &'static str {
+    pub fn name(self) -> &'static str {
         match self {
             Self::Classification => "classification",
             Self::Summary => "summary",
@@ -92,7 +92,7 @@ impl RecordField {
         }
     }
 
-    fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
             Self::Classification => "Classification",
             Self::Summary => "Summary",
@@ -104,7 +104,7 @@ impl RecordField {
         }
     }
 
-    fn read(self, record: &Record) -> &str {
+    pub fn read(self, record: &Record) -> &str {
         match self {
             Self::Classification => &record.classification,
             Self::Summary => &record.summary,
@@ -211,7 +211,7 @@ impl Record {
 }
 
 impl Session {
-    fn can_decide(&self) -> bool {
+    pub fn can_decide(&self) -> bool {
         !self.manual_mode
             && !self.dispatch_approved
             && !self.dispatch_rejected

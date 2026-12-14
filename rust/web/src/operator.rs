@@ -39,6 +39,12 @@ pub(super) fn routes(api: Arc<ApiState>, origin: String) -> Router {
         .route("/operator/sessions/{id}/note", post(save_note))
         .route("/operator/sessions/{id}/fallback", post(select_fallback))
         .route("/operator/sessions/{id}/audit", get(audit_report))
+        .route("/operator/sessions/{id}/verify-location", post(verify_candidate))
+        .route("/operator/sessions/{id}/approve-response", post(approve_response))
+        .route("/operator/sessions/{id}/reject-response", post(reject_response))
+        .route("/operator/sessions/{id}/confirm-fact", post(review_fact))
+        .route("/operator/sessions/{id}/edit-record", post(save_record_field))
+        .route("/operator/sessions/{id}/approve-record", post(review_record))
         .layer(DefaultBodyLimit::max(16 * 1024))
         .layer(SetResponseHeaderLayer::overriding(header::CACHE_CONTROL, HeaderValue::from_static("no-store")))
         .layer(SetResponseHeaderLayer::overriding(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(
@@ -107,6 +113,16 @@ struct HomePage<'a> {
 struct SessionPage<'a> {
     session: Session,
     scenario: &'a Metadata,
+    roles: Vec<&'static str>,
+    locations: Vec<LocationOption>,
+    record_fields: [RecordField; 7],
+}
+
+#[derive(Deserialize)]
+struct LocationOption {
+    id: String,
+    label: String,
+    verified: bool,
 }
 
 #[derive(Template)]
@@ -132,7 +148,7 @@ impl Operator {
         .into())
     }
 
-    async fn validate_token(&self, token: &str) -> Result<(), PageError> {
+    async fn validate_token(&self, token: &str) -> Result<Identity, PageError> {
         if token.len() > TOKEN_LIMIT
             || token.is_empty()
             || !token
@@ -148,11 +164,10 @@ impl Operator {
             HeaderValue::from_str(&format!("Bearer {token}"))
                 .map_err(|_| ApiError::invalid("Invalid development bearer token."))?,
         );
-        self.api.auth.identity(&headers).await?;
-        Ok(())
+        Ok(self.api.auth.identity(&headers).await?)
     }
 
-    async fn session_auth(&self, headers: &HeaderMap) -> Result<(), PageError> {
+    async fn session_auth(&self, headers: &HeaderMap) -> Result<Identity, PageError> {
         let token = {
             let mut sessions = self.sessions.lock().await;
             sessions.retain(|_, session| session.expires > Instant::now());
@@ -169,7 +184,7 @@ impl Operator {
         self.validate_token(&token).await
     }
 
-    async fn authorize_form(&self, headers: &HeaderMap) -> Result<(), PageError> {
+    async fn authorize_form(&self, headers: &HeaderMap) -> Result<Identity, PageError> {
         self.check_origin(headers)?;
         self.session_auth(headers).await
     }
@@ -323,15 +338,29 @@ async fn session(
     headers: HeaderMap,
     Path(id): Path<String>,
 ) -> Result<Response, PageError> {
-    state.session_auth(&headers).await?;
+    let identity = state.session_auth(&headers).await?;
     preview_id(&id)?;
     let Json(session) = snapshot(State(Arc::clone(&state.api)), Path(id)).await?;
     let metadata = &scenario(&state.api.catalogue, &session)
         .map_err(StoreError::from)?
         .metadata;
+    let roles = [Role::Operator, Role::Dispatcher, Role::Supervisor]
+        .into_iter()
+        .map(Role::claim)
+        .filter(|role| identity.require(role).is_ok())
+        .collect();
+    let locations = session
+        .locations()
+        .iter()
+        .map(LocationOption::deserialize)
+        .collect::<Result<_, _>>()
+        .map_err(StoreError::from)?;
     Ok(page(SessionPage {
         session,
         scenario: metadata,
+        roles,
+        locations,
+        record_fields: RecordField::ALL,
     }))
 }
 
@@ -415,6 +444,245 @@ async fn audit_report(
     preview_id(&id)?;
     let Json(integrity) = verify_integrity(State(Arc::clone(&state.api)), Path(id.clone())).await?;
     Ok(page(AuditPage { id: &id, integrity }))
+}
+
+#[derive(Deserialize)]
+struct LocationForm {
+    role: Role,
+    candidate: String,
+    based_on: String,
+}
+
+fn check_evidence(session: &Session, based_on: &str) -> Result<(), SimulationError> {
+    if session.evidence_revision().as_deref() == Some(based_on) {
+        return Ok(());
+    }
+    Err(SimulationError::Decision {
+        status: 409,
+        message: "The call changed. Review the current evidence before deciding.".to_owned(),
+    })
+}
+
+async fn verify_candidate(
+    State(state): State<Arc<Operator>>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    Form(form): Form<LocationForm>,
+) -> Result<Redirect, PageError> {
+    state
+        .authorize_form(&headers)
+        .await?
+        .require(form.role.claim())?;
+    preview_id(&id)?;
+    text(&form.candidate, 200, false)?;
+    text(&form.based_on, 200, false)?;
+    let Json(_) = state
+        .api
+        .change(&id, |current, timeline| {
+            check_evidence(current, &form.based_on)?;
+            current.verify_location(
+                scenario(&state.api.catalogue, current)?,
+                form.role,
+                &form.candidate,
+                timeline,
+            )
+        })
+        .await?;
+    Ok(redirect_to_session(&id))
+}
+
+#[derive(Deserialize)]
+struct ApproveForm {
+    role: Role,
+    unit: String,
+    reason: String,
+    based_on: String,
+}
+
+async fn approve_response(
+    State(state): State<Arc<Operator>>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    Form(form): Form<ApproveForm>,
+) -> Result<Redirect, PageError> {
+    state
+        .authorize_form(&headers)
+        .await?
+        .require(form.role.claim())?;
+    preview_id(&id)?;
+    text(&form.unit, 200, false)?;
+    text(form.reason.trim(), 500, true)?;
+    text(&form.based_on, 200, false)?;
+    let reason = form.reason.trim();
+    let Json(_) = state
+        .api
+        .change(&id, |current, timeline| {
+            check_evidence(current, &form.based_on)?;
+            current.approve_dispatch(
+                form.role,
+                &form.unit,
+                (!reason.is_empty()).then_some(reason),
+                timeline,
+            )
+        })
+        .await?;
+    Ok(redirect_to_session(&id))
+}
+
+#[derive(Deserialize)]
+struct RejectForm {
+    role: Role,
+    reason: String,
+    based_on: String,
+}
+
+async fn reject_response(
+    State(state): State<Arc<Operator>>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    Form(form): Form<RejectForm>,
+) -> Result<Redirect, PageError> {
+    state
+        .authorize_form(&headers)
+        .await?
+        .require(form.role.claim())?;
+    preview_id(&id)?;
+    text(form.reason.trim(), 500, false)?;
+    text(&form.based_on, 200, false)?;
+    let Json(_) = state
+        .api
+        .change(&id, |current, timeline| {
+            check_evidence(current, &form.based_on)?;
+            current.reject_dispatch(form.role, &form.reason, timeline)
+        })
+        .await?;
+    Ok(redirect_to_session(&id))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum FactAssertion {
+    Unchanged,
+    Present,
+    Absent,
+}
+
+#[derive(Deserialize)]
+struct FactForm {
+    role: Role,
+    key: String,
+    value: String,
+    source: String,
+    assertion: FactAssertion,
+}
+
+async fn review_fact(
+    State(state): State<Arc<Operator>>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    Form(form): Form<FactForm>,
+) -> Result<Redirect, PageError> {
+    let identity = state.authorize_form(&headers).await?;
+    preview_id(&id)?;
+    let Json(_) = confirm_fact(
+        State(Arc::clone(&state.api)),
+        Extension(Arc::new(identity)),
+        Path((id.clone(), form.key)),
+        Input(Fact {
+            role: form.role,
+            value: form.value,
+            expected_source_line_id: Some(form.source),
+            assertion: match form.assertion {
+                FactAssertion::Unchanged => None,
+                FactAssertion::Present => Some(ReviewedAssertion::Present),
+                FactAssertion::Absent => Some(ReviewedAssertion::Absent),
+            },
+        }),
+    )
+    .await?;
+    Ok(redirect_to_session(&id))
+}
+
+#[derive(Deserialize)]
+struct FieldForm {
+    role: Role,
+    field: RecordField,
+    value: String,
+    revision: u32,
+}
+
+async fn save_record_field(
+    State(state): State<Arc<Operator>>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    Form(form): Form<FieldForm>,
+) -> Result<Redirect, PageError> {
+    let identity = state.authorize_form(&headers).await?;
+    preview_id(&id)?;
+    let Json(_) = edit_record(
+        State(Arc::clone(&state.api)),
+        Extension(Arc::new(identity)),
+        Path(id.clone()),
+        Input(Edit {
+            role: form.role,
+            expected_revision: form.revision,
+            changes: Map::from_iter([(form.field.name().to_owned(), Value::String(form.value))]),
+        }),
+    )
+    .await?;
+    Ok(redirect_to_session(&id))
+}
+
+#[derive(Deserialize)]
+struct RecordForm {
+    role: Role,
+    note: String,
+    revision: u32,
+    based_on: String,
+    reviewed: Option<bool>,
+}
+
+async fn review_record(
+    State(state): State<Arc<Operator>>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    Form(form): Form<RecordForm>,
+) -> Result<Redirect, PageError> {
+    state
+        .authorize_form(&headers)
+        .await?
+        .require(form.role.claim())?;
+    preview_id(&id)?;
+    text(form.note.trim(), 2000, true)?;
+    text(&form.based_on, 200, false)?;
+    if form.reviewed != Some(true) {
+        return Err(ApiError::invalid(
+            "Explicit acknowledgement of the record and any remaining uncertainties is required.",
+        )
+        .into());
+    }
+    let Json(_) = state
+        .api
+        .change(&id, |current, timeline| {
+            check_evidence(current, &form.based_on)?;
+            check_revision(current, form.revision, "approval")?;
+            let fields = current
+                .record()
+                .into_iter()
+                .flat_map(|record| record.unconfirmed_fields().iter().cloned())
+                .collect::<Vec<_>>();
+            let acknowledged = fields.iter().map(String::as_str).collect::<Vec<_>>();
+            current.approve_record(
+                Some(RecordReview {
+                    role: form.role,
+                    acknowledged_fields: &acknowledged,
+                    note: &form.note,
+                }),
+                timeline,
+            )
+        })
+        .await?;
+    Ok(redirect_to_session(&id))
 }
 
 #[cfg(test)]
@@ -584,6 +852,109 @@ mod tests {
         assert!(std::str::from_utf8(&html)
             .unwrap()
             .contains("The saved audit chain verified."));
+        assert_eq!(
+            form(&format!("{url}/manual"), "enabled=false").await,
+            StatusCode::SEE_OTHER
+        );
+        for _ in 0..15 {
+            let current = SessionStore::get(&connection, id).await.unwrap();
+            if current.can_decide() && !current.locations().is_empty() {
+                break;
+            }
+            assert_eq!(form(&next, "").await, StatusCode::SEE_OTHER);
+        }
+        let current = SessionStore::get(&connection, id).await.unwrap();
+        assert!(current.can_decide());
+        let candidate = current.locations()[0]["id"].as_str().unwrap();
+        let revision = current.evidence_revision().unwrap();
+        let verify_path = format!("{url}/verify-location");
+        assert_eq!(
+            form(
+                &verify_path,
+                &format!("role=supervisor&candidate={candidate}&based_on={revision}")
+            )
+            .await,
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            form(
+                &verify_path,
+                &format!("role=operator&candidate={candidate}&based_on={revision}")
+            )
+            .await,
+            StatusCode::SEE_OTHER
+        );
+        let approve_path = format!("{url}/approve-response");
+        let approval =
+            |revision: &str| format!("role=operator&unit=MED-214&reason=&based_on={revision}");
+        assert_eq!(
+            form(&approve_path, &approval(&revision)).await,
+            StatusCode::CONFLICT
+        );
+        let current = SessionStore::get(&connection, id).await.unwrap();
+        assert_eq!(
+            form(
+                &approve_path,
+                &approval(&current.evidence_revision().unwrap())
+            )
+            .await,
+            StatusCode::SEE_OTHER
+        );
+        let approved = request("GET", url, None, Some(cookie), String::new()).await;
+        let html = to_bytes(approved.into_body(), 65536).await.unwrap();
+        assert!(std::str::from_utf8(&html)
+            .unwrap()
+            .contains("Synthetic response approved."));
+        let current = SessionStore::get(&connection, id).await.unwrap();
+        let fact = current
+            .facts()
+            .iter()
+            .find(|fact| fact.key() == "incident")
+            .unwrap();
+        let confirm_path = format!("{url}/confirm-fact");
+        let confirmation = |source: &str| {
+            format!(
+            "role=operator&key=incident&assertion=unchanged&source={source}&value=Reviewed+synthetic+incident",
+        )
+        };
+        assert_eq!(
+            form(&confirm_path, &confirmation("stale")).await,
+            StatusCode::CONFLICT
+        );
+        assert_eq!(
+            form(&confirm_path, &confirmation(fact.source_line_id())).await,
+            StatusCode::SEE_OTHER
+        );
+        let current = SessionStore::get(&connection, id).await.unwrap();
+        let revision = current.record_revision();
+        let edit_path = format!("{url}/edit-record");
+        let edit = format!(
+            "role=operator&field=summary&revision={revision}&value=Reviewed+synthetic+summary"
+        );
+        assert_eq!(form(&edit_path, &edit).await, StatusCode::SEE_OTHER);
+        assert_eq!(form(&edit_path, &edit).await, StatusCode::CONFLICT);
+        let current = SessionStore::get(&connection, id).await.unwrap();
+        let review_path = format!("{url}/approve-record");
+        let review = format!(
+            "role=operator&revision={}&based_on={}&note=Unknowns+checked+in+synthetic+review",
+            current.record_revision(),
+            current.evidence_revision().unwrap(),
+        );
+        assert_eq!(form(&review_path, &review).await, StatusCode::BAD_REQUEST);
+        assert_eq!(
+            form(&review_path, &format!("{review}&reviewed=true")).await,
+            StatusCode::SEE_OTHER
+        );
+        let current = SessionStore::get(&connection, id).await.unwrap();
+        assert!(current.record().unwrap().approved());
+        assert_eq!(
+            RecordField::Summary.read(current.record().unwrap()),
+            "Reviewed synthetic summary"
+        );
+        let rendered = request("GET", url, None, Some(cookie), String::new()).await;
+        let html = to_bytes(rendered.into_body(), 65536).await.unwrap();
+        let html = std::str::from_utf8(&html).unwrap();
+        assert!(html.contains("Approved record.") && html.contains("Reviewed synthetic incident"));
         let exit = request(
             "POST",
             "/operator/sign-out",

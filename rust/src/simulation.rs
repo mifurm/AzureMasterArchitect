@@ -38,6 +38,24 @@ pub struct Fact {
     extra: HashMap<String, Value>,
 }
 
+impl Fact {
+    pub fn key(&self) -> &str {
+        &self.key
+    }
+    pub fn label(&self) -> &str {
+        &self.label
+    }
+    pub fn value(&self) -> &str {
+        &self.observation.value
+    }
+    pub fn status(&self) -> &str {
+        &self.observation.status
+    }
+    pub fn source_line_id(&self) -> &str {
+        &self.observation.source_line_id
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Unit {
@@ -56,6 +74,21 @@ pub struct Unit {
     rank: Option<usize>,
     #[serde(flatten)]
     extra: HashMap<String, Value>,
+}
+
+impl Unit {
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+    pub fn recommended(&self) -> bool {
+        self.recommended
+    }
+    pub fn selectable(&self) -> bool {
+        self.available && self.eligible != Some(false)
+    }
+    pub fn reason(&self) -> &str {
+        &self.reason
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -80,6 +113,15 @@ pub struct Record {
     operator_edited_fields: Option<Vec<String>>,
     #[serde(flatten)]
     extra: HashMap<String, Value>,
+}
+
+impl Record {
+    pub fn unconfirmed_fields(&self) -> &[String] {
+        &self.unconfirmed_fields
+    }
+    pub fn approved(&self) -> bool {
+        matches!(self.status, RecordStatus::Approved)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize)]
@@ -342,6 +384,36 @@ impl Session {
 
     pub fn warning(&self) -> Option<&str> {
         self.warning.as_deref()
+    }
+
+    pub fn locations(&self) -> &[Value] {
+        &self.locations
+    }
+
+    pub fn facts(&self) -> &[Fact] {
+        &self.facts
+    }
+
+    pub fn record(&self) -> Option<&Record> {
+        self.record.as_ref()
+    }
+
+    pub fn units(&self) -> &[Unit] {
+        &self.resources
+    }
+
+    pub fn evidence_revision(&self) -> Option<String> {
+        self.audit
+            .last()
+            .map(|event| format!("{}:{}", self.step_index, event.id))
+    }
+
+    pub fn response_approved(&self) -> bool {
+        self.dispatch_approved
+    }
+
+    pub fn response_rejected(&self) -> bool {
+        self.dispatch_rejected
     }
 
     pub fn record_revision(&self) -> u32 {

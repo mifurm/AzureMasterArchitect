@@ -1,5 +1,14 @@
 {% extends "operator-base.html" %}
 {% block title %}{{ scenario.title }}{% endblock %}
+{% macro choose_role(roles) %}
+<label>Acting role
+  <select name="role" required>
+    {% for role in roles %}
+    <option value="{{ role }}">{{ role }}</option>
+    {% endfor %}
+  </select>
+</label>
+{% endmacro %}
 {% block main %}
 <h1>{{ scenario.title }}</h1>
 <p>{{ scenario.description }}</p>
@@ -40,6 +49,30 @@
       <button type="submit">Add operator note</button>
     </form>
   </section>
+  {% if !session.facts().is_empty() %}
+  <section aria-labelledby="fact-review">
+    <h2 id="fact-review">Fact review</h2>
+    {% for fact in session.facts() %}
+    <details>
+      <summary>{{ fact.label() }}: {{ fact.value() }} ({{ fact.status() }})</summary>
+      <form class="operator-form" action="/operator/sessions/{{ session.id() }}/confirm-fact" method="post">
+        <input type="hidden" name="key" value="{{ fact.key() }}">
+        <input type="hidden" name="source" value="{{ fact.source_line_id() }}">
+        {% call choose_role(roles) %}{% endcall %}
+        <label>Reviewed value <input name="value" value="{{ fact.value() }}" maxlength="1000" required></label>
+        <label>Finding
+          <select name="assertion">
+            <option value="unchanged">Keep current interpretation</option>
+            <option value="present">Present</option>
+            <option value="absent">Absent</option>
+          </select>
+        </label>
+        <button type="submit">Confirm fact</button>
+      </form>
+    </details>
+    {% endfor %}
+  </section>
+  {% endif %}
 <section aria-labelledby="transcript">
   <h2 id="transcript">Transcript</h2>
   {% if session.transcript().is_empty() %}
@@ -64,6 +97,119 @@
   </ol>
   {% endif %}
 </section>
+{% if session.response_approved() %}
+<p><strong>Synthetic response approved.</strong></p>
+{% else if session.response_rejected() %}
+<p><strong>Synthetic response rejected.</strong></p>
+{% endif %}
+{% if let Some(based_on) = session.evidence_revision() %}
+{% if !locations.is_empty() %}
+<section aria-labelledby="location-review">
+  <h2 id="location-review">Location review</h2>
+  <ul>
+    {% for location in locations %}
+    <li>{{ location.label }}{% if location.verified %} (verified){% endif %}</li>
+    {% endfor %}
+  </ul>
+  {% if !session.response_approved() %}
+  <form action="/operator/sessions/{{ session.id() }}/verify-location" method="post">
+    <input type="hidden" name="based_on" value="{{ based_on }}">
+    {% call choose_role(roles) %}{% endcall %}
+    <label>Confirmed location
+      <select name="candidate" required>
+        <option value="">Select a candidate</option>
+        {% for location in locations %}
+        <option value="{{ location.id }}">{{ location.label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <button type="submit">Verify location</button>
+  </form>
+  {% endif %}
+</section>
+{% endif %}
+{% if session.can_decide() && !session.units().is_empty() %}
+<section aria-labelledby="response-review">
+  <h2 id="response-review">Review synthetic response</h2>
+  <ul>
+    {% for unit in session.units() %}
+    <li>{{ unit.id() }} · {{ unit.reason() }}{% if unit.recommended() %} (recommended){% endif %}</li>
+    {% endfor %}
+  </ul>
+  <form class="operator-form" action="/operator/sessions/{{ session.id() }}/approve-response" method="post">
+    <input type="hidden" name="based_on" value="{{ based_on }}">
+    {% call choose_role(roles) %}{% endcall %}
+    <label>Response unit
+      <select name="unit" required>
+        <option value="">Select an eligible unit</option>
+        {% for unit in session.units() %}
+        {% if unit.selectable() %}
+        <option value="{{ unit.id() }}">{{ unit.id() }}</option>
+        {% endif %}
+        {% endfor %}
+      </select>
+    </label>
+    <label for="override">Reason (required for an alternative unit)</label>
+    <textarea id="override" name="reason" maxlength="500" rows="2"></textarea>
+    <button type="submit">Approve synthetic response</button>
+  </form>
+  <form class="operator-form" action="/operator/sessions/{{ session.id() }}/reject-response" method="post">
+    <input type="hidden" name="based_on" value="{{ based_on }}">
+    {% call choose_role(roles) %}{% endcall %}
+    <label for="rejection">Reason for rejection</label>
+    <textarea id="rejection" name="reason" maxlength="500" rows="2" required></textarea>
+    <button type="submit">Reject synthetic response</button>
+  </form>
+</section>
+{% endif %}
+{% endif %}
+{% if let Some(record) = session.record() %}
+<section aria-labelledby="record-review">
+  <h2 id="record-review">Incident record</h2>
+  {% if record.approved() %}<p><strong>Approved record.</strong></p>{% else %}<p><strong>Draft — requires human review.</strong></p>{% endif %}
+  <dl>
+    {% for field in record_fields %}
+    <dt>{{ field.label() }}</dt>
+    <dd dir="auto">{{ field.read(record) }}</dd>
+    {% endfor %}
+  </dl>
+  {% if !record.unconfirmed_fields().is_empty() %}
+  <p>Unconfirmed fields:</p>
+  <ul>
+    {% for field in record.unconfirmed_fields() %}
+    <li>{{ field }}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  <form class="operator-form" action="/operator/sessions/{{ session.id() }}/edit-record" method="post">
+    <input type="hidden" name="revision" value="{{ session.record_revision() }}">
+    {% call choose_role(roles) %}{% endcall %}
+    <label>Field to edit
+      <select name="field" required>
+        {% for field in record_fields %}
+        <option value="{{ field.name() }}">{{ field.label() }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label for="record-value">Replacement text</label>
+    <textarea id="record-value" name="value" maxlength="4000" rows="3" required></textarea>
+    <button type="submit">Save record edit</button>
+  </form>
+  {% if !record.approved() %}
+  {% if let Some(based_on) = session.evidence_revision() %}
+  <form class="operator-form" action="/operator/sessions/{{ session.id() }}/approve-record" method="post">
+    <input type="hidden" name="revision" value="{{ session.record_revision() }}">
+    <input type="hidden" name="based_on" value="{{ based_on }}">
+    {% call choose_role(roles) %}{% endcall %}
+    <label for="review-note">Review note (required if any uncertainties remain)</label>
+    <textarea id="review-note" name="note" maxlength="2000" rows="3"></textarea>
+    <label><input type="checkbox" name="reviewed" value="true" required> I reviewed every field and acknowledge all listed uncertainties.</label>
+    <button type="submit">Approve incident record</button>
+  </form>
+  {% endif %}
+  {% endif %}
+</section>
+{% endif %}
 <section aria-labelledby="audit">
   <h2 id="audit">Audit trail</h2>
   <p><a href="/operator/sessions/{{ session.id() }}/audit">Verify saved audit chain</a></p>
