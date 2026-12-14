@@ -62,7 +62,7 @@
     "@types/react-dom": "^19.1.9",
     "@types/supertest": "^6.0.3",
     "@vitejs/plugin-react": "^5.0.2",
-    "jsdom": "^26.1.0",
+    "jsdom": "^31.0.1",
     "mongodb-memory-server": "^11.3.0",
     "supertest": "^7.1.4",
     "tsx": "^4.20.5",
