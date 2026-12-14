@@ -9,12 +9,12 @@ OpenID Connect, and every third-party tool it runs is pinned to a commit or a ch
 | Workflow | Runs on | What it does |
 |---|---|---|
 | [CI](../.github/workflows/ci.yml) | pull requests, called by Deploy, manual | Types, unit tests and production build on Node 22 and 24; the DocumentDB integration tests (pull requests and manual runs only); Bicep lint, parameter build and formatting. |
-| [Security](../.github/workflows/security.yml) | pull requests, **weekly (Mon 04:17 UTC)**, called by Deploy, manual | The shift-left gates below. The weekly run re-checks unchanged code against newly published advisories. |
+| [Security](../.github/workflows/security.yml) | pull requests, **every two hours (:37 UTC, even hours)**, **weekly (Mon 04:17 UTC)**, called by Deploy, manual | Two-hour runs check dependencies and rebuild, boot and scan the container; weekly and non-scheduled runs execute every shift-left gate below. |
 | [Deploy](../.github/workflows/cd.yml) | push to `main` (documentation-only pushes are ignored), manual | CI and Security, then build and verify the image, then the AI evaluation and red team, then deploy to Azure. |
 | [AI assurance](../.github/workflows/ai-assurance.yml) | pull requests that touch the AI code, **weekly (Mon 05:43 UTC)**, called by Deploy, manual | Attacks and evaluates the AI parts of the assistant; an optional step with the modes `gate`, `report` and `off` ([ai-assurance.md](./ai-assurance.md)). In a release it attacks the image that is about to be deployed. |
 | [Infrastructure](../.github/workflows/infrastructure.yml) | manual | `plan` shows what the template would change (nothing is changed); `apply` provisions without releasing an image. |
 | [Start database](../.github/workflows/start-database.yml) | manual | Starts the PostgreSQL server after the tenant's nightly stop, then waits until the application reports the database as ok. [start-database.sh](../scripts/ci/start-database.sh) does the work and also runs from a shell. |
-| [Dependabot](../.github/dependabot.yml) | weekly | Pull requests for npm packages, the base image digest and the pinned actions, with a 7-day cooldown. |
+| [Dependabot](../.github/dependabot.yml) | every two hours | Native update jobs in GitHub Actions: npm at :07, Docker at :27, actions at :47 UTC, even hours. Version-update PRs have a 7-day cooldown; advisory-driven security PRs do not. |
 
 ```text
 pull request ──► CI ┐
@@ -165,7 +165,7 @@ run compares against the last recorded `deployed-commit`, so an infrastructure c
 
 ## Supply-chain controls
 
-- **Actions** are pinned to full commit SHAs, kept current by Dependabot (7-day cooldown), and `--enforce-sha-pinning`
+- **Actions** are pinned to full commit SHAs, checked every two hours by Dependabot (7-day version-update cooldown), and `--enforce-sha-pinning`
   makes GitHub reject an unpinned one. The default token has no permissions; each job declares its own.
 - **Scanners** are not installed through third-party actions. [tools.lock](../scripts/ci/tools.lock) pins each release
   artifact to a SHA-256 that [install-tools.sh](../scripts/ci/install-tools.sh) verifies, so a re-tagged or replaced upstream
@@ -178,6 +178,64 @@ run compares against the last recorded `deployed-commit`, so an infrastructure c
   release (the scan blocks a fixable HIGH finding).
 - **Azure access** uses OpenID Connect with a federated credential scoped to one repository, one environment and one branch,
   and a delegated role-assignment condition. `scripts/ci/bootstrap-azure.sh` is the only place that grants it.
+
+## Scheduled stack maintenance
+
+The application uses TypeScript, React and Vite, an Express server on Node 22/Alpine, Azure identity/Key Vault/Speech/Maps
+SDKs, and PostgreSQL, MongoDB, Redis and embedded PGlite clients. The update surface is the npm manifest and lockfile, both
+Dockerfile base-image digests, and SHA-pinned GitHub Actions. Azure Container Apps, PostgreSQL and AI services are managed
+resources defined in Bicep, not packages an npm update can patch.
+
+The maintenance plan deliberately separates **finding**, **proposing** and **releasing**:
+
+1. **Find:** every two hours Security audits production npm dependencies, reports development advisories, scans the lockfile,
+   and rebuilds, boots and scans the image against current vulnerability data. Rebuilding also picks up Alpine fixes through
+   `apk upgrade`. Full SAST, secret, infrastructure and workflow checks remain weekly and run on every PR and deployment.
+2. **Propose:** native Dependabot checks npm, Docker and actions every two hours. It groups npm minor/patch version updates
+   separately from security updates and leaves npm major upgrades as individual PRs. Docker updates stay on the current Node
+   major; moving to a newer LTS needs a deliberate Dockerfile/CI change. Routine releases wait seven days to reduce
+   newly-published-release risk; security fixes bypass that version-update cooldown. Native security updates require
+   dependency alerts and automatic security fixes to be enabled in the repository settings.
+3. **Validate and release:** Dependabot-authored PRs trigger the existing CI and Security workflows, including the Node 22/24
+   test matrix, DocumentDB integration tests and container scan. A reviewer merges passing PRs; merging to `main` invokes the
+   normal gated Azure deployment with smoke tests and rollback. Nothing force-installs a breaking dependency, auto-merges,
+   or gives scheduled jobs write or Azure permissions. A scheduled rebuild alone does **not** release a new image.
+
+This uses GitHub's built-in updater rather than a custom write-enabled action: no PAT, GitHub App secret or bot approval is
+needed, and there is no `GITHUB_TOKEN`-created-PR trigger suppression to work around. The recurring scan retains the existing
+SBOM artifact. Failed scans fail the Actions run; enable notifications for failed Actions and Dependabot alerts. GitHub
+schedules are best effort, run on the default branch and can be delayed; two hours is a cadence, not a remediation SLA.
+The two-hour container builds consume Actions minutes, so monitor usage, especially on the private free plan.
+The anonymous Microsoft npm mirror is declared explicitly in Dependabot's registry list: its egress proxy otherwise blocks
+the lockfile's host with `private_source_authentication_failure`, even though the feed itself requires no credentials.
+The test server's transitive MongoDB driver is overridden to the application's patched driver range: its older tilde pin
+otherwise retains an advisory-affected 7.5 release. The upstream test-server 12 release fixes that range but is not yet
+available from the mirror. Remove the override when upgrading to a test-server release whose driver range includes the
+patched version; the DocumentDB integration suite validates both clients against the same driver in the meantime.
+
+### Enable and operate
+
+After merging the configuration to the default branch, enable the native security features once as a repository admin:
+
+```bash
+gh api --method PUT repos/mifurm/AzureMasterArchitect/vulnerability-alerts
+gh api --method PUT repos/mifurm/AzureMasterArchitect/automated-security-fixes
+gh api repos/mifurm/AzureMasterArchitect/automated-security-fixes  # enabled: true, paused: false
+gh workflow run security.yml --ref main
+gh run list --workflow security.yml --limit 5
+gh run list --workflow "Dependabot Updates" --limit 5
+```
+
+In Settings, Code security, keep the dependency graph and Dependabot alerts/security updates enabled. In Actions,
+**Dependabot Updates** shows each ecosystem's logs and provides **Check for updates** in the dependency graph's Dependabot
+view when a run needs retrying. Review both the updater logs and Security: a green scan does not prove that an updater
+successfully opened a PR, and no known advisory does not mean every dependency is current.
+
+**Boundaries:** scanner binaries in [tools.lock](../scripts/ci/tools.lock), Semgrep/PSRule pins and Azure CLI extensions
+are not automatically rewritten. Update their versions and verified checksums in reviewed PRs; Dependabot cannot maintain
+arbitrary shell lockfiles. Review managed database engine support and Azure maintenance settings separately. Advisories
+with no fix, incompatible majors, failed updater jobs and rejected PRs need an owner; this automation does not silently
+waive them. In particular, an Alpine-only fix found during a scheduled rebuild needs a normal deployment to reach Azure.
 
 ## Infrastructure risk register
 
