@@ -16,6 +16,30 @@
   <button type="submit" name="enabled" value="true">Pause for manual mode</button>
   {% endif %}
 </form>
+  <section aria-labelledby="fallback">
+    <h2 id="fallback">Manual fallback</h2>
+    <form action="/operator/sessions/{{ session.id() }}/fallback" method="post">
+      <label for="fallback-action">Fallback action</label>
+      <select name="action" id="fallback-action">
+        <option value="request-repeat">Ask the caller to repeat</option>
+        <option value="interpreter">Request a human interpreter</option>
+        <option value="text-channel">Select the approved text channel</option>
+      </select>
+      <button type="submit">Record fallback action</button>
+    </form>
+    {% if session.manual_mode() %}
+    <form class="operator-form" action="/operator/sessions/{{ session.id() }}/manual-note" method="post">
+      <label for="manual-note">Manual transcript note</label>
+      <textarea id="manual-note" name="text" maxlength="2000" rows="3" required></textarea>
+      <button type="submit">Add manual transcript note</button>
+    </form>
+    {% endif %}
+    <form class="operator-form" action="/operator/sessions/{{ session.id() }}/note" method="post">
+      <label for="operator-note">Operator note</label>
+      <textarea id="operator-note" name="text" maxlength="500" rows="3" required></textarea>
+      <button type="submit">Add operator note</button>
+    </form>
+  </section>
 <section aria-labelledby="transcript">
   <h2 id="transcript">Transcript</h2>
   {% if session.transcript().is_empty() %}
@@ -39,5 +63,18 @@
     {% endfor %}
   </ol>
   {% endif %}
+</section>
+<section aria-labelledby="audit">
+  <h2 id="audit">Audit trail</h2>
+  <p><a href="/operator/sessions/{{ session.id() }}/audit">Verify saved audit chain</a></p>
+  <ol>
+    {% for event in session.audit_events() %}
+    <li>
+      <strong>{{ event.action }}</strong> · {{ event.actor }}
+      <p dir="auto">{{ event.detail }}</p>
+      <time datetime="{{ event.timestamp }}">{{ event.timestamp }}</time>
+    </li>
+    {% endfor %}
+  </ol>
 </section>
 {% endblock %}

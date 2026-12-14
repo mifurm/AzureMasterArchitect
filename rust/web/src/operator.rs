@@ -35,6 +35,10 @@ pub(super) fn routes(api: Arc<ApiState>, origin: String) -> Router {
         .route("/operator/sessions/{id}", get(session))
         .route("/operator/sessions/{id}/advance", post(advance_turn))
         .route("/operator/sessions/{id}/manual", post(set_manual))
+        .route("/operator/sessions/{id}/manual-note", post(save_manual_note))
+        .route("/operator/sessions/{id}/note", post(save_note))
+        .route("/operator/sessions/{id}/fallback", post(select_fallback))
+        .route("/operator/sessions/{id}/audit", get(audit_report))
         .layer(DefaultBodyLimit::max(16 * 1024))
         .layer(SetResponseHeaderLayer::overriding(header::CACHE_CONTROL, HeaderValue::from_static("no-store")))
         .layer(SetResponseHeaderLayer::overriding(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(
@@ -103,6 +107,13 @@ struct HomePage<'a> {
 struct SessionPage<'a> {
     session: Session,
     scenario: &'a Metadata,
+}
+
+#[derive(Template)]
+#[template(path = "operator-audit.html")]
+struct AuditPage<'a> {
+    id: &'a str,
+    integrity: Integrity,
 }
 
 impl Operator {
@@ -352,6 +363,60 @@ async fn set_manual(
     Ok(redirect_to_session(&id))
 }
 
+async fn save_note(
+    State(state): State<Arc<Operator>>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    Form(note): Form<Note>,
+) -> Result<Redirect, PageError> {
+    state.authorize_form(&headers).await?;
+    preview_id(&id)?;
+    let Json(_) =
+        operator_note(State(Arc::clone(&state.api)), Path(id.clone()), Input(note)).await?;
+    Ok(redirect_to_session(&id))
+}
+
+async fn save_manual_note(
+    State(state): State<Arc<Operator>>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    Form(note): Form<Note>,
+) -> Result<Redirect, PageError> {
+    state.authorize_form(&headers).await?;
+    preview_id(&id)?;
+    let Json(_) =
+        manual_transcript(State(Arc::clone(&state.api)), Path(id.clone()), Input(note)).await?;
+    Ok(redirect_to_session(&id))
+}
+
+async fn select_fallback(
+    State(state): State<Arc<Operator>>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    Form(choice): Form<Fallback>,
+) -> Result<Redirect, PageError> {
+    state.authorize_form(&headers).await?;
+    preview_id(&id)?;
+    let Json(_) = fallback(
+        State(Arc::clone(&state.api)),
+        Path(id.clone()),
+        Input(choice),
+    )
+    .await?;
+    Ok(redirect_to_session(&id))
+}
+
+async fn audit_report(
+    State(state): State<Arc<Operator>>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Result<Response, PageError> {
+    state.session_auth(&headers).await?;
+    preview_id(&id)?;
+    let Json(integrity) = verify_integrity(State(Arc::clone(&state.api)), Path(id.clone())).await?;
+    Ok(page(AuditPage { id: &id, integrity }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -475,6 +540,50 @@ mod tests {
         let html = to_bytes(session.into_body(), 65536).await.unwrap();
         let html = std::str::from_utf8(&html).unwrap();
         assert!(html.contains("Next scripted turn") && html.contains("lang=\"fi\""));
+        let manual_note = format!("{url}/manual-note");
+        let form = async |url: &str, body: &str| {
+            request("POST", url, Some(origin), Some(cookie), body.to_owned())
+                .await
+                .status()
+        };
+        assert_eq!(
+            form(&manual_note, "text=Not+manual+yet").await,
+            StatusCode::BAD_REQUEST
+        );
+        assert_eq!(
+            form(&format!("{url}/fallback"), "action=interpreter").await,
+            StatusCode::SEE_OTHER
+        );
+        assert_eq!(
+            form(&manual_note, "text=Synthetic+manual+note").await,
+            StatusCode::SEE_OTHER
+        );
+        assert_eq!(
+            form(
+                &format!("{url}/note"),
+                "text=%3Cimg+src%3D%2Foperator+alt%3Dcanary%3E"
+            )
+            .await,
+            StatusCode::SEE_OTHER
+        );
+        let manual = request("GET", url, None, Some(cookie), String::new()).await;
+        let html = to_bytes(manual.into_body(), 65536).await.unwrap();
+        let html = std::str::from_utf8(&html).unwrap();
+        assert!(html.contains("Synthetic manual note"));
+        assert!(html.contains("Fallback action: interpreter"));
+        assert!(!html.contains("<img") && html.contains("alt=canary"));
+        let report = request(
+            "GET",
+            &format!("{url}/audit"),
+            None,
+            Some(cookie),
+            String::new(),
+        )
+        .await;
+        let html = to_bytes(report.into_body(), 65536).await.unwrap();
+        assert!(std::str::from_utf8(&html)
+            .unwrap()
+            .contains("The saved audit chain verified."));
         let exit = request(
             "POST",
             "/operator/sign-out",

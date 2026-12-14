@@ -1,0 +1,12 @@
+{% extends "operator-base.html" %}
+{% block title %}Audit verification{% endblock %}
+{% block main %}
+<h1>Audit verification</h1>
+{% if integrity.verified %}
+<p>The saved audit chain verified.</p>
+{% else %}
+<p><strong>The saved audit chain did not verify.</strong></p>
+{% endif %}
+<p>Saved events checked: {{ integrity.event_count }}.</p>
+<p><a href="/operator/sessions/{{ id }}">Return to scripted call</a></p>
+{% endblock %}

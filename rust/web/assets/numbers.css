@@ -78,3 +78,14 @@ th, td {
 a {
   overflow-wrap: anywhere;
 }
+
+.operator-form {
+  margin-block: 1rem;
+}
+
+.operator-form textarea {
+  display: block;
+  box-sizing: border-box;
+  inline-size: min(100%, 32rem);
+  font: inherit;
+}
