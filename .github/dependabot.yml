@@ -1,12 +1,5 @@
 version: 2
 
-registries:
-  # Anonymous public mirror used by package-lock.json; declaring it allows Dependabot's egress proxy to reach it.
-  public-npm-mirror:
-    type: npm-registry
-    url: https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/
-    token: "" # Explicit anonymous access; GitHub's config validator requires an authentication field.
-
 # GitHub requires at least 24 hours between native version checks; use daily cron (including weekends), staggered by
 # ecosystem. Security-fix PRs are advisory-driven, independent of this schedule and the seven-day version-update cooldown.
 updates:
@@ -26,7 +19,6 @@ updates:
 
   - package-ecosystem: npm
     directory: /
-    registries: [public-npm-mirror]
     schedule:
       interval: cron
       cronjob: "7 4 * * *"
