@@ -60,10 +60,12 @@ impl RankedUnit<'_, '_> {
 }
 
 fn normalize(value: &str) -> String {
+    value.trim_matches(js_whitespace).to_lowercase()
+}
+
+pub(crate) fn js_whitespace(c: char) -> bool {
     // ECMAScript whitespace differs from Rust's Unicode whitespace at U+0085 and U+FEFF.
-    value
-        .trim_matches(|c: char| (c.is_whitespace() && c != '\u{85}') || c == '\u{feff}')
-        .to_lowercase()
+    (c.is_whitespace() && c != '\u{85}') || c == '\u{feff}'
 }
 
 fn sort_metric(a: f64, b: f64) -> Ordering {

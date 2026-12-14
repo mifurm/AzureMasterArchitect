@@ -7,6 +7,9 @@ use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::Value;
 use std::{collections::HashMap, error::Error, fmt};
 
+mod decisions;
+pub use decisions::{FactReview, FallbackAction, RecordField, RecordReview, Role};
+
 pub trait Timeline {
     fn now(&mut self) -> String;
     fn new_id(&mut self) -> String;
@@ -135,6 +138,10 @@ pub enum SimulationError {
     Paused,
     WrongScenario,
     Completed,
+    Decision {
+        status: u16,
+        message: String,
+    },
     InvalidCatalogue {
         step_id: String,
         field: String,
@@ -151,6 +158,7 @@ impl fmt::Display for SimulationError {
             ),
             Self::WrongScenario => write!(out, "Scenario does not match the session."),
             Self::Completed => write!(out, "The simulation has already completed."),
+            Self::Decision { message, .. } => out.write_str(message),
             Self::InvalidCatalogue {
                 step_id,
                 field,
@@ -357,13 +365,7 @@ impl Session {
             && !self.dispatch_rejected
         {
             if let Some(record) = &mut self.record {
-                if !record
-                    .unconfirmed_fields
-                    .iter()
-                    .any(|field| field == "Response")
-                {
-                    record.unconfirmed_fields.push("Response".to_owned());
-                }
+                record.hold_response_open();
             }
         }
         Ok(())
@@ -657,5 +659,132 @@ mod tests {
             Err(SimulationError::InvalidCatalogue { .. })
         ));
         assert_eq!(to_value(&session).unwrap(), original);
+    }
+
+    fn played(scenario: &Scenario, clock: &mut TestTimeline) -> Session {
+        let mut session = Session::new(scenario, clock);
+        for _ in &scenario.steps {
+            session.advance(scenario, clock).unwrap();
+        }
+        session
+    }
+
+    #[test]
+    fn location_confirmation_releases_only_a_proposal_for_explicit_human_approval() {
+        let catalogue = Catalogue::load().unwrap();
+        let scenario = catalogue.get("ru-ambiguous-location").unwrap();
+        let mut clock = TestTimeline::default();
+        let mut session = played(scenario, &mut clock);
+        let undecided = to_value(&session).unwrap();
+        assert!(session
+            .approve_dispatch(Role::Operator, "MED-214", None, &mut clock)
+            .is_err());
+        assert_eq!(to_value(&session).unwrap(), undecided);
+        let location = session.locations[0]["id"].as_str().unwrap().to_owned();
+        session
+            .verify_location(scenario, Role::Dispatcher, &location, &mut clock)
+            .unwrap();
+        assert_eq!(session.resources.first().unwrap().id, "MED-214");
+        assert!(!session.dispatch_approved);
+        let before = to_value(&session).unwrap();
+        assert!(matches!(
+            session.approve_dispatch(Role::Quality, "MED-214", None, &mut clock),
+            Err(SimulationError::Decision { status: 403, .. })
+        ));
+        assert_eq!(to_value(&session).unwrap(), before);
+        session
+            .approve_dispatch(Role::Dispatcher, "MED-214", None, &mut clock)
+            .unwrap();
+        assert!(session.dispatch_approved);
+        assert!(matches!(
+            session.record.as_ref().unwrap().status,
+            RecordStatus::Draft
+        ));
+        assert!(session
+            .audit
+            .iter()
+            .any(|entry| entry.event.evidence.as_deref() == Some("human-approval-event")));
+    }
+
+    #[test]
+    fn unsuitable_units_cannot_be_overridden_and_eligible_alternatives_require_a_reason() {
+        let catalogue = Catalogue::load().unwrap();
+        let scenario = catalogue.get("fi-chest-pain").unwrap();
+        let mut clock = TestTimeline::default();
+        let mut session = played(scenario, &mut clock);
+        let mut alternative = session
+            .resources
+            .iter()
+            .find(|unit| unit.id == "MED-214")
+            .unwrap()
+            .clone();
+        alternative.id = "SYNTHETIC-ALTERNATIVE".to_owned();
+        alternative.eta_minutes += 10.0;
+        session.resources.push(alternative);
+        assert!(session
+            .approve_dispatch(
+                Role::Supervisor,
+                "MED-107",
+                Some("Human rationale recorded."),
+                &mut clock
+            )
+            .is_err());
+        assert!(session
+            .approve_dispatch(
+                Role::Supervisor,
+                "SYNTHETIC-ALTERNATIVE",
+                Some("insufficient"),
+                &mut clock
+            )
+            .is_err());
+        assert!(!session.dispatch_approved);
+        session
+            .approve_dispatch(
+                Role::Supervisor,
+                "SYNTHETIC-ALTERNATIVE",
+                Some("Synthetic access constraints reviewed."),
+                &mut clock,
+            )
+            .unwrap();
+        assert!(session
+            .audit
+            .iter()
+            .any(|entry| entry.event.evidence.as_deref() == Some("human-dispatch-override-event")));
+    }
+
+    #[test]
+    fn new_manual_evidence_reopens_record_review_without_changing_dispatch_decision() {
+        let catalogue = Catalogue::load().unwrap();
+        let scenario = catalogue.get("fi-chest-pain").unwrap();
+        let mut clock = TestTimeline::default();
+        let mut session = played(scenario, &mut clock);
+        session
+            .approve_dispatch(Role::Dispatcher, "MED-214", None, &mut clock)
+            .unwrap();
+        let fields = session.record.as_ref().unwrap().unconfirmed_fields.clone();
+        let acknowledged = fields.iter().map(String::as_str).collect::<Vec<_>>();
+        let review = RecordReview {
+            role: Role::Dispatcher,
+            acknowledged_fields: &acknowledged,
+            note: "Retained unknowns for synthetic review.",
+        };
+        session.approve_record(Some(review), &mut clock).unwrap();
+        assert!(session
+            .add_manual_transcript("Manual note without fallback", &mut clock)
+            .is_err());
+        session.set_manual_mode(true, &mut clock);
+        let reviewed_revision = session.record.as_ref().unwrap().revision;
+        session
+            .add_manual_transcript(" Additional synthetic information. ", &mut clock)
+            .unwrap();
+        let record = session.record.as_ref().unwrap();
+        assert_eq!(record.revision, Some(reviewed_revision.unwrap() + 1));
+        assert!(!record.extra.contains_key("reviewedBy"));
+        assert!(matches!(record.status, RecordStatus::Draft));
+        assert!(session.dispatch_approved && !session.dispatch_rejected);
+        assert_eq!(
+            session.transcript.last().unwrap().original,
+            "[Manual fallback note] Additional synthetic information."
+        );
     }
 }

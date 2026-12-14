@@ -4,6 +4,7 @@ import { expandedScenarioRecipes } from "../../src/server/data/expanded-scenario
 import { accidentScenarios, evaluationScenarios, polishScenarios, scenarios } from "../../src/server/data/scenarios.js";
 import { advanceSession, createSession, SimulationError } from "../../src/server/domain/simulation.js";
 import type { SimulationSession } from "../../src/shared/types.js";
+import { normalizeReplay } from "./replay-normalize.js";
 
 const authored = [...evaluationScenarios, ...polishScenarios, ...accidentScenarios];
 
@@ -29,15 +30,6 @@ const verify = async (port: string) => {
   }
   deepStrictEqual(await get("/api/scenarios/not-a-scenario", 404), { error: "Scenario not found." });
   console.log(`Rust and TypeScript catalogues match for all ${scenarios.length} scenarios.`);
-};
-
-const normalizeReplay = ({ id, createdAt, updatedAt, audit, record, ...session }: SimulationSession) => {
-  const generatedRecordId = `INC-DRAFT-${id.slice(0, 4).toUpperCase()}`;
-  return JSON.parse(JSON.stringify({
-    ...session,
-    record: record && { ...record, id: record.id === generatedRecordId ? "generated-draft" : record.id },
-    audit: audit.map(({ id: _id, timestamp: _timestamp, ...event }) => event)
-  }));
 };
 
 function* legacyFrames() {
