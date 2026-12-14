@@ -20,7 +20,7 @@ pub struct Metadata {
     pub units_after_location: Option<Vec<Value>>,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
 pub enum Kind {
     Emergency,
@@ -82,7 +82,7 @@ pub struct Step {
     pub evidence: HashMap<String, Value>,
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Line {
     pub id: String,

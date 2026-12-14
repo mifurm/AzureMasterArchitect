@@ -3,7 +3,7 @@ use sha2::{Digest, Sha256};
 
 pub const GENESIS_HASH: &str = "0000000000000000000000000000000000000000000000000000000000000000";
 
-#[derive(Clone, Copy, Serialize)]
+#[derive(Clone, Copy, Debug, serde::Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Level {
     Info,

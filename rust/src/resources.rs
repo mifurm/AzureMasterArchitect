@@ -1,5 +1,7 @@
 use std::{cmp::Ordering, collections::HashSet};
 
+use serde::{Deserialize, Serialize};
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Assertion {
     Present,
@@ -41,6 +43,7 @@ pub struct ResponseUnit<'a> {
 }
 
 pub struct RankedUnit<'unit, 'data> {
+    pub source_index: usize,
     pub unit: &'unit ResponseUnit<'data>,
     pub rank: Option<usize>,
     pub exclusion_reason: Option<String>,
@@ -83,7 +86,8 @@ pub fn rank_response_units<'unit, 'data>(
         .collect::<Vec<_>>();
     let mut ranked = units
         .iter()
-        .map(|unit| {
+        .enumerate()
+        .map(|(source_index, unit)| {
             let capabilities = unit
                 .capabilities
                 .iter()
@@ -111,6 +115,7 @@ pub fn rank_response_units<'unit, 'data>(
                 exclusions.push("Invalid ETA or distance".to_owned());
             }
             RankedUnit {
+                source_index,
                 unit,
                 rank: None,
                 exclusion_reason: (!exclusions.is_empty()).then(|| exclusions.join("; ")),
@@ -134,7 +139,8 @@ pub fn rank_response_units<'unit, 'data>(
     ranked
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
 pub enum SessionStatus {
     Ready,
     Active,

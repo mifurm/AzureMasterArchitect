@@ -1,0 +1,661 @@
+use crate::{
+    audit::Level,
+    resources::{rank_response_units, ResponseUnit, SessionStatus},
+    scenarios::{Kind, Line, Scenario, Speaker, Step},
+};
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
+use serde_json::Value;
+use std::{collections::HashMap, error::Error, fmt};
+
+pub trait Timeline {
+    fn now(&mut self) -> String;
+    fn new_id(&mut self) -> String;
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FactObservation {
+    value: String,
+    confidence: f64,
+    status: String,
+    source_line_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    assertion: Option<String>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct Fact {
+    key: String,
+    label: String,
+    #[serde(flatten)]
+    observation: FactObservation,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    history: Option<Vec<FactObservation>>,
+    #[serde(flatten)]
+    extra: HashMap<String, Value>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Unit {
+    id: String,
+    eta_minutes: f64,
+    distance_km: f64,
+    available: bool,
+    capabilities: Vec<String>,
+    recommended: bool,
+    reason: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    eligible: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    exclusion_reason: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    rank: Option<usize>,
+    #[serde(flatten)]
+    extra: HashMap<String, Value>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Record {
+    id: String,
+    classification: String,
+    summary: String,
+    location: String,
+    caller: String,
+    people: String,
+    hazards: String,
+    response: String,
+    completeness: u32,
+    status: RecordStatus,
+    unconfirmed_fields: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    revision: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    field_sources: Option<HashMap<String, Vec<String>>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    operator_edited_fields: Option<Vec<String>>,
+    #[serde(flatten)]
+    extra: HashMap<String, Value>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum RecordStatus {
+    Draft,
+    Approved,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+struct EventDraft {
+    actor: String,
+    action: String,
+    detail: String,
+    level: Level,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    evidence: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+struct SessionEvent {
+    id: String,
+    timestamp: String,
+    #[serde(flatten)]
+    event: EventDraft,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Session {
+    id: String,
+    scenario_id: String,
+    workflow_mode: &'static str,
+    required_capabilities: Vec<String>,
+    created_at: String,
+    updated_at: String,
+    status: SessionStatus,
+    step_index: i32,
+    transcript: Vec<Line>,
+    facts: Vec<Fact>,
+    guidance: Vec<Value>,
+    locations: Vec<Value>,
+    resources: Vec<Unit>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    record: Option<Record>,
+    audit: Vec<SessionEvent>,
+    manual_mode: bool,
+    dispatch_approved: bool,
+    dispatch_rejected: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    warning: Option<String>,
+}
+
+#[derive(Debug)]
+pub enum SimulationError {
+    Paused,
+    WrongScenario,
+    Completed,
+    InvalidCatalogue {
+        step_id: String,
+        field: String,
+        source: serde_json::Error,
+    },
+}
+
+impl fmt::Display for SimulationError {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Paused => write!(
+                out,
+                "Scenario advancement is paused in live, manual, or escalated workflows."
+            ),
+            Self::WrongScenario => write!(out, "Scenario does not match the session."),
+            Self::Completed => write!(out, "The simulation has already completed."),
+            Self::InvalidCatalogue {
+                step_id,
+                field,
+                source,
+            } => write!(out, "Invalid scenario {step_id} {field}: {source}"),
+        }
+    }
+}
+
+impl Error for SimulationError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::InvalidCatalogue { source, .. } => Some(source),
+            _ => None,
+        }
+    }
+}
+
+fn evidence<T: DeserializeOwned>(step: &Step, field: &str) -> Result<Option<T>, SimulationError> {
+    step.evidence
+        .get(field)
+        .cloned()
+        .map(serde_json::from_value)
+        .transpose()
+        .map_err(|source| SimulationError::InvalidCatalogue {
+            step_id: step.id.clone(),
+            field: field.to_owned(),
+            source,
+        })
+}
+
+fn audit_event(
+    actor: &str,
+    action: &str,
+    detail: impl Into<String>,
+    level: Level,
+    evidence: Option<&str>,
+) -> EventDraft {
+    EventDraft {
+        actor: actor.to_owned(),
+        action: action.to_owned(),
+        detail: detail.into(),
+        level,
+        evidence: evidence.map(str::to_owned),
+    }
+}
+
+impl Session {
+    pub fn new(scenario: &Scenario, timeline: &mut impl Timeline) -> Self {
+        let timestamp = timeline.now();
+        let mut session = Self {
+            id: timeline.new_id(),
+            scenario_id: scenario.metadata.id.clone(),
+            workflow_mode: "scenario",
+            required_capabilities: scenario
+                .metadata
+                .required_capabilities
+                .clone()
+                .unwrap_or_default(),
+            created_at: timestamp.clone(),
+            updated_at: timestamp,
+            status: SessionStatus::Ready,
+            step_index: -1,
+            transcript: Vec::new(),
+            facts: Vec::new(),
+            guidance: Vec::new(),
+            locations: Vec::new(),
+            resources: Vec::new(),
+            record: None,
+            audit: Vec::new(),
+            manual_mode: false,
+            dispatch_approved: false,
+            dispatch_rejected: false,
+            warning: None,
+        };
+        session.append(
+            timeline,
+            audit_event(
+                "System",
+                "Simulation session created",
+                format!(
+                    "{} loaded with synthetic data only.",
+                    scenario.metadata.title
+                ),
+                Level::Info,
+                Some("scenario-catalog-2026.10"),
+            ),
+        );
+        session
+    }
+
+    fn append(&mut self, timeline: &mut impl Timeline, event: EventDraft) {
+        self.audit.push(SessionEvent {
+            id: timeline.new_id(),
+            timestamp: timeline.now(),
+            event,
+        });
+    }
+
+    pub fn advance(
+        &mut self,
+        scenario: &Scenario,
+        timeline: &mut impl Timeline,
+    ) -> Result<(), SimulationError> {
+        if self.manual_mode
+            || matches!(
+                self.status,
+                SessionStatus::Manual | SessionStatus::Escalated
+            )
+        {
+            return Err(SimulationError::Paused);
+        }
+        if self.scenario_id != scenario.metadata.id {
+            return Err(SimulationError::WrongScenario);
+        }
+        if self.status == SessionStatus::Completed || self.dispatch_approved {
+            return Err(SimulationError::Completed);
+        }
+        let next = self.step_index + 1;
+        let Some(step) = scenario.steps.get(next as usize) else {
+            if scenario.metadata.kind == Kind::NonUrgent {
+                self.status = SessionStatus::Completed;
+            }
+            self.updated_at = timeline.now();
+            return Ok(());
+        };
+        let last = next as usize + 1 == scenario.steps.len();
+        let status = evidence(step, "status")?.unwrap_or_else(|| {
+            if !last {
+                SessionStatus::Active
+            } else if scenario.metadata.kind == Kind::Emergency {
+                SessionStatus::AwaitingApproval
+            } else {
+                SessionStatus::Completed
+            }
+        });
+        let facts: Option<Vec<Fact>> = evidence(step, "facts")?;
+        let guidance = evidence(step, "guidance")?;
+        let locations = evidence(step, "locations")?;
+        let resources: Option<Vec<Unit>> = evidence(step, "resources")?;
+        let record = if self.record.is_none() {
+            evidence(step, "record")?
+        } else {
+            None
+        };
+        let warning = evidence(step, "warning")?;
+        let events: Vec<EventDraft> = step
+            .events
+            .iter()
+            .cloned()
+            .map(serde_json::from_value)
+            .collect::<Result<_, _>>()
+            .map_err(|source| SimulationError::InvalidCatalogue {
+                step_id: step.id.clone(),
+                field: "events".to_owned(),
+                source,
+            })?;
+
+        self.updated_at = timeline.now();
+        self.step_index = next;
+        self.status = status;
+        self.transcript.extend(step.transcript.iter().cloned());
+        merge_facts(&mut self.facts, facts.unwrap_or_default());
+        if let Some(guidance) = guidance {
+            self.guidance = guidance;
+        }
+        if let Some(locations) = locations {
+            if !self
+                .audit
+                .iter()
+                .any(|entry| entry.event.action == "Location explicitly verified")
+            {
+                self.locations = locations;
+            }
+        }
+        if let Some(resources) = resources {
+            self.resources = resources;
+        }
+        self.resources = rank_units(&self.resources, &self.required_capabilities);
+        if let Some(record) = record {
+            self.record = Some(record);
+        }
+        self.warning = warning;
+        self.manual_mode |= status == SessionStatus::Manual;
+        self.append(
+            timeline,
+            audit_event(
+                "System",
+                &format!("Step {}: {}", next + 1, step.label),
+                format!("Scenario advanced to \"{}\".", step.label),
+                Level::Info,
+                None,
+            ),
+        );
+        for event in events {
+            self.append(timeline, event);
+        }
+
+        if self.record.is_none() && last {
+            self.record = Some(self.draft());
+        }
+        if status == SessionStatus::AwaitingApproval
+            && !self.dispatch_approved
+            && !self.dispatch_rejected
+        {
+            if let Some(record) = &mut self.record {
+                if !record
+                    .unconfirmed_fields
+                    .iter()
+                    .any(|field| field == "Response")
+                {
+                    record.unconfirmed_fields.push("Response".to_owned());
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub fn set_manual_mode(&mut self, enabled: bool, timeline: &mut impl Timeline) {
+        self.updated_at = timeline.now();
+        self.manual_mode = enabled;
+        if !matches!(
+            self.status,
+            SessionStatus::Escalated | SessionStatus::AwaitingApproval | SessionStatus::Completed
+        ) {
+            if enabled {
+                self.status = SessionStatus::Manual;
+            } else if self.status == SessionStatus::Manual {
+                self.status = SessionStatus::Active;
+            }
+        }
+        let (action, detail, level) = if enabled {
+            (
+                "Manual mode enabled",
+                "AI recommendations are paused. The operator retains the call workspace.",
+                Level::Warning,
+            )
+        } else {
+            (
+                "AI assistance resumed",
+                "Bounded assistive capabilities are available again.",
+                Level::Success,
+            )
+        };
+        self.append(
+            timeline,
+            audit_event("Operator", action, detail, level, Some("POL-FALLBACK-007")),
+        );
+    }
+
+    fn draft(&self) -> Record {
+        let get = |key| {
+            self.facts
+                .iter()
+                .find(|fact| fact.key == key)
+                .map(|fact| &fact.observation)
+        };
+        let value = |key| get(key).map(|fact| fact.value.as_str());
+        let ids = |key| {
+            get(key)
+                .map(|fact| vec![fact.source_line_id.clone()])
+                .unwrap_or_default()
+        };
+        let caller_lines: Vec<_> = self
+            .transcript
+            .iter()
+            .filter(|line| line.speaker == Speaker::Caller)
+            .collect();
+        let transcript = caller_lines
+            .iter()
+            .map(|line| {
+                line.translated
+                    .as_deref()
+                    .filter(|text| !text.is_empty())
+                    .unwrap_or(&line.original)
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        let caller = [value("caller"), value("callback")]
+            .into_iter()
+            .flatten()
+            .filter(|entry| !entry.is_empty())
+            .collect::<Vec<_>>()
+            .join("; ");
+        let verified_location = self
+            .locations
+            .iter()
+            .find(|location| location["verified"] == true)
+            .and_then(|location| location["label"].as_str());
+        let classification = value("incident").unwrap_or("Not confirmed");
+        let summary = if transcript.is_empty() {
+            "No caller statements yet"
+        } else {
+            &transcript
+        };
+        let location = verified_location
+            .or_else(|| value("location"))
+            .unwrap_or("Not confirmed");
+        let caller = if caller.is_empty() {
+            "Not confirmed"
+        } else {
+            &caller
+        };
+        let people = value("people")
+            .or_else(|| value("patient"))
+            .unwrap_or("Not confirmed");
+        let hazards = value("hazards").unwrap_or("Not asked");
+        let response = "No dispatch decision has been made";
+        let placeholders = [
+            "Not confirmed",
+            "Not asked",
+            "No caller statements yet",
+            response,
+        ];
+        let unknowns = [
+            ("Classification", classification),
+            ("Summary", summary),
+            ("Location", location),
+            ("Caller", caller),
+            ("People", people),
+            ("Scene hazards", hazards),
+            ("Response", response),
+        ]
+        .into_iter()
+        .filter_map(|(label, value)| placeholders.contains(&value).then_some(label))
+        .collect::<Vec<_>>();
+        let completeness = (((7 - unknowns.len()) as f64 / 7.0) * 100.0).round() as u32;
+        let mut unconfirmed_fields = Vec::new();
+        for field in self
+            .facts
+            .iter()
+            .filter(|fact| fact.observation.status != "confirmed")
+            .map(|fact| fact.label.as_str())
+            .chain(unknowns)
+        {
+            if !unconfirmed_fields.iter().any(|known| known == field) {
+                unconfirmed_fields.push(field.to_owned());
+            }
+        }
+        let field_sources = HashMap::from([
+            (
+                "summary".to_owned(),
+                caller_lines.iter().map(|line| line.id.clone()).collect(),
+            ),
+            ("location".to_owned(), ids("location")),
+            ("caller".to_owned(), ids("caller")),
+            ("people".to_owned(), ids("people")),
+        ]);
+        Record {
+            id: format!(
+                "INC-DRAFT-{}",
+                self.id.chars().take(4).collect::<String>().to_uppercase()
+            ),
+            classification: classification.to_owned(),
+            summary: summary.to_owned(),
+            location: location.to_owned(),
+            caller: caller.to_owned(),
+            people: people.to_owned(),
+            hazards: hazards.to_owned(),
+            response: response.to_owned(),
+            completeness,
+            status: RecordStatus::Draft,
+            unconfirmed_fields,
+            revision: Some(0),
+            field_sources: Some(field_sources),
+            operator_edited_fields: Some(Vec::new()),
+            extra: HashMap::new(),
+        }
+    }
+}
+
+fn merge_facts(current: &mut Vec<Fact>, incoming: Vec<Fact>) {
+    for mut fact in incoming {
+        if let Some(previous) = current.iter_mut().find(|previous| previous.key == fact.key) {
+            if previous.observation.status == "confirmed"
+                && previous.observation.source_line_id.starts_with("operator-")
+            {
+                continue;
+            }
+            let mut history = previous.history.take().unwrap_or_default();
+            history.push(previous.observation.clone());
+            history.extend(fact.history.take().unwrap_or_default());
+            fact.history = Some(history);
+            *previous = fact;
+        } else {
+            current.push(fact);
+        }
+    }
+}
+
+fn rank_units(units: &[Unit], required: &[String]) -> Vec<Unit> {
+    let capabilities: Vec<Vec<_>> = units
+        .iter()
+        .map(|unit| unit.capabilities.iter().map(String::as_str).collect())
+        .collect();
+    let inputs: Vec<_> = units
+        .iter()
+        .enumerate()
+        .map(|(index, unit)| ResponseUnit {
+            id: &unit.id,
+            eta_minutes: unit.eta_minutes,
+            distance_km: unit.distance_km,
+            capabilities: &capabilities[index],
+            available: unit.available,
+        })
+        .collect();
+    let required = required.iter().map(String::as_str).collect::<Vec<_>>();
+    rank_response_units(&inputs, &required)
+        .into_iter()
+        .map(|ranked| {
+            let mut unit = units[ranked.source_index].clone();
+            unit.eligible = Some(ranked.eligible());
+            unit.recommended = ranked.recommended();
+            unit.rank = ranked.rank;
+            unit.exclusion_reason = ranked.exclusion_reason;
+            unit.reason = unit.exclusion_reason.clone().unwrap_or_else(|| {
+                format!(
+                    "Eligible response option; ETA {} min, distance {} km",
+                    unit.eta_minutes, unit.distance_km
+                )
+            });
+            unit
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scenarios::Catalogue;
+    use serde_json::to_value;
+
+    #[derive(Default)]
+    struct TestTimeline(u32);
+
+    impl Timeline for TestTimeline {
+        fn new_id(&mut self) -> String {
+            self.0 += 1;
+            format!("synthetic-{}", self.0)
+        }
+
+        fn now(&mut self) -> String {
+            "2026-01-01T00:00:00.000Z".to_owned()
+        }
+    }
+
+    #[test]
+    fn manual_mode_pauses_replay_without_changes_and_resumes_from_same_step() {
+        let catalogue = Catalogue::load().unwrap();
+        let scenario = catalogue.get("fi-chest-pain").unwrap();
+        let mut clock = TestTimeline::default();
+        let mut session = Session::new(scenario, &mut clock);
+        session.advance(scenario, &mut clock).unwrap();
+        session.set_manual_mode(true, &mut clock);
+        let paused = to_value(&session).unwrap();
+        assert!(matches!(
+            session.advance(scenario, &mut clock),
+            Err(SimulationError::Paused)
+        ));
+        assert_eq!(to_value(&session).unwrap(), paused);
+        session.set_manual_mode(false, &mut clock);
+        session.advance(scenario, &mut clock).unwrap();
+        assert_eq!(session.step_index, 1);
+        assert_eq!(session.status, SessionStatus::Active);
+        let audit = to_value(&session.audit).unwrap();
+        let events = audit.as_array().unwrap();
+        let previous = paused["audit"].as_array().unwrap();
+        assert_eq!(&events[..previous.len()], previous.as_slice());
+    }
+
+    #[test]
+    fn emergency_replay_never_approves_a_response_or_draft() {
+        let catalogue = Catalogue::load().unwrap();
+        let scenario = catalogue.get("fi-chest-pain").unwrap();
+        let mut clock = TestTimeline::default();
+        let mut session = Session::new(scenario, &mut clock);
+        for _ in &scenario.steps {
+            session.advance(scenario, &mut clock).unwrap();
+        }
+        assert_eq!(session.status, SessionStatus::AwaitingApproval);
+        assert!(!session.dispatch_approved && !session.dispatch_rejected);
+        let record = session.record.unwrap();
+        assert!(matches!(record.status, RecordStatus::Draft));
+        assert!(record
+            .unconfirmed_fields
+            .iter()
+            .any(|field| field == "Response"));
+    }
+
+    #[test]
+    fn malformed_catalogue_step_does_not_apply_partial_changes() {
+        let catalogue = Catalogue::load().unwrap();
+        let scenario = catalogue.get("fi-chest-pain").unwrap();
+        let mut corrupted: Scenario = serde_json::from_value(to_value(scenario).unwrap()).unwrap();
+        corrupted.steps[0].evidence.insert(
+            "facts".to_owned(),
+            Value::String("invalid facts".to_owned()),
+        );
+        let mut clock = TestTimeline::default();
+        let mut session = Session::new(scenario, &mut clock);
+        let original = to_value(&session).unwrap();
+        assert!(matches!(
+            session.advance(&corrupted, &mut clock),
+            Err(SimulationError::InvalidCatalogue { .. })
+        ));
+        assert_eq!(to_value(&session).unwrap(), original);
+    }
+}

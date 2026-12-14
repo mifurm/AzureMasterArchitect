@@ -16,7 +16,7 @@ set `PORT` to choose another local port.
 
 | Area | Implemented | Not yet migrated |
 |---|---|---|
-| Domain | Seeded random/statistical helpers, geographic calculations, showcase arithmetic, synthetic response-unit ranking and decision eligibility, compatible audit hash chaining, authored and expanded scenario catalogue | Session state, call simulation, incident records, approval and persisted audit workflows |
+| Domain | Seeded random/statistical helpers, geographic calculations, showcase arithmetic, synthetic response-unit ranking and decision eligibility, compatible audit hash chaining, authored and expanded scenario catalogue, scripted session progression and manual pause/resume | Live call simulation, persistence, approval, record editing and review workflows |
 | HTTP | `GET /api/health/live`, `GET /api/scenarios` and `GET /api/scenarios/:id` with the existing JSON bodies | Deep health, auth, sessions, reporting, voice and all other application APIs |
 | UI | English read-only **Your numbers** showcase, synthetic scenario browser and transcript viewer as Rust-rendered HTML | Original styling and localisation; other showcase chapters; interactive operator, administrative and executive interfaces |
 | Integrations and delivery | Local Cargo build and tests | Databases, resilience, Azure providers, assurance, container and Azure deployment |
@@ -36,6 +36,15 @@ catalogue change and compare every response with the legacy catalogue:
 npm exec -- tsx rust/tools/scenarios.ts export > rust/scenario-catalogue.json
 # With the Rust preview running on port 3102:
 npm exec -- tsx rust/tools/scenarios.ts verify 3102
+```
+
+For scripted session parity, run the replay example against the legacy state
+machine. It compares all snapshots, excluding generated identifiers and
+timestamps. The Rust session state machine is not exposed over HTTP.
+
+```sh
+cargo run --locked --release --manifest-path rust/Cargo.toml --example replay \
+  | npm exec -- tsx rust/tools/scenarios.ts verify-replay
 ```
 
 Before any cutover, run parity checks against the existing API and all supported
