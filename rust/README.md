@@ -18,7 +18,7 @@ set `PORT` to choose another local port.
 | Area | Implemented | Not yet migrated |
 |---|---|---|
 | Domain | Seeded random/statistical helpers, geographic calculations, showcase arithmetic, compatible audit hash chaining, authored and expanded scenario catalogue, scripted session progression, manual fallback, fact and location confirmation, simulated response decisions, record editing and review | Live call state and evidence workflows |
-| HTTP | `GET /api/health/live`, authenticated deep database health when enabled, scenario list/detail, authenticated scripted session list/create/read, advance, manual mode and fallback, evidence and record review, simulated decisions, audit verification, session export and deletion | Live sessions, recording capture and playback, reporting, voice and other application APIs |
+| HTTP | `GET /api/health/live`, authenticated deep database health when enabled, scenario list/detail, authenticated scripted session list/create/read, advance, manual mode and fallback, evidence and record review, simulated decisions, audit verification, session export and deletion, opt-in synthetic recording upload and playback APIs | Live sessions, reporting, voice and other application APIs |
 | UI | English read-only **Your numbers** showcase, synthetic scenario browser and transcript viewer as Rust-rendered HTML | Original styling and localisation; other showcase chapters; interactive operator, administrative and executive interfaces |
 | Integrations and delivery | Local Cargo build and tests; bounded PostgreSQL connection pool over a private Unix socket; scripted snapshots, revisions and audit events | Cloud database TLS, recordings, analytics and DocumentDB; resilience, Azure providers, assurance, container and Azure deployment |
 
@@ -76,7 +76,11 @@ Sessions require an `operator`, `dispatcher`, or `supervisor` role. Actions
 that take a role require the token to grant that exact role. Live capture is
 not accepted. Exports include the saved revisions and any existing recording
 metadata, not audio bytes. All session routes, including deletion, exclude
-non-scripted rows. The storage crate uses the existing PostgreSQL table and
+non-scripted rows. New recordings require `ENABLE_SYNTHETIC_RECORDING=true`
+and an explicit `syntheticOnly: true` on creation. Only approved synthetic
+demo audio belongs in this preview. Upload chunks as `application/octet-stream`
+(up to 1 MiB per chunk and 20 MiB per recording). Repeating an identical chunk
+or the completion request is safe. The storage crate uses the existing PostgreSQL table and
 audit hash formats. To exercise the database-backed tests, set `NORTHSTAR_TEST_PG`
 to a disposable database connection string:
 

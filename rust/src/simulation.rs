@@ -328,6 +328,30 @@ impl Session {
         })
     }
 
+    pub fn record_audio_event(
+        &mut self,
+        completed: bool,
+        detail: String,
+        evidence: &str,
+        timeline: &mut impl Timeline,
+    ) {
+        self.updated_at = timeline.now();
+        self.append(
+            timeline,
+            audit_event(
+                "System",
+                if completed {
+                    "Recording completed"
+                } else {
+                    "Recording started"
+                },
+                detail,
+                Level::Info,
+                Some(evidence),
+            ),
+        );
+    }
+
     pub fn advance(
         &mut self,
         scenario: &Scenario,

@@ -38,3 +38,13 @@ CREATE TABLE IF NOT EXISTS session_recordings (
   summary JSONB NOT NULL,
   PRIMARY KEY (session_id, id)
 );
+
+CREATE TABLE IF NOT EXISTS session_recording_chunks (
+  session_id TEXT NOT NULL,
+  recording_id TEXT NOT NULL,
+  sequence INTEGER NOT NULL CHECK (sequence >= 0 AND sequence < 1000),
+  data BYTEA NOT NULL CHECK (octet_length(data) > 0 AND octet_length(data) <= 1048576),
+  PRIMARY KEY (session_id, recording_id, sequence),
+  FOREIGN KEY (session_id, recording_id)
+    REFERENCES session_recordings(session_id, id) ON DELETE CASCADE
+);

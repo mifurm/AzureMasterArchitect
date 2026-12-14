@@ -1,5 +1,7 @@
 #![forbid(unsafe_code)]
 
+pub mod recordings;
+
 use northstar_domain::{
     audit::{verify_chain, Chain, Event, Integrity, Level, GENESIS_HASH},
     simulation::{Session, SessionSummary, SimulationError},
@@ -25,6 +27,8 @@ pub enum StoreError {
     #[error("Session JSON is invalid: {0}")]
     Json(#[from] serde_json::Error),
     #[error(transparent)]
+    Recording(#[from] recordings::RecordingError),
+    #[error(transparent)]
     Simulation(#[from] SimulationError),
 }
 
@@ -32,7 +36,7 @@ pub struct SessionStore;
 
 pub struct SessionHistory {
     pub revisions: Vec<Session>,
-    pub recordings: Vec<Value>,
+    pub recordings: Vec<recordings::Summary>,
 }
 
 impl SessionStore {
@@ -114,16 +118,7 @@ impl SessionStore {
         let previous = read(&transaction, id, true).await?;
         let mut next = previous.clone();
         change(&mut next)?;
-        if !next.preserves_history_of(&previous) {
-            return Err(StoreError::ChangedHistory);
-        }
-        let snapshot = serde_json::to_value(&next)?;
-        append_events(&transaction, &next, previous.audit_events().len()).await?;
-        transaction.execute(
-            "UPDATE sessions SET snapshot = $2, updated_at = $3::text::timestamptz WHERE id = $1",
-            &[&id, &snapshot, &next.updated_at()],
-        ).await?;
-        append_revision(&transaction, id, &snapshot).await?;
+        Self::write_revision(&transaction, &previous, &next).await?;
         transaction.commit().await?;
         Ok(next)
     }
@@ -140,21 +135,31 @@ impl SessionStore {
         let transaction = client.transaction().await?;
         read(&transaction, id, true).await?;
         let revisions = read_revisions(&transaction, id).await?;
-        let recordings = transaction
-            .query(
-                "SELECT summary FROM session_recordings WHERE session_id = $1
-                 ORDER BY summary->>'createdAt', id",
-                &[&id],
-            )
-            .await?
-            .into_iter()
-            .map(|row| row.get(0))
-            .collect();
+        let recordings = recordings::list(&transaction, id).await?;
         transaction.commit().await?;
         Ok(SessionHistory {
             revisions,
             recordings,
         })
+    }
+
+    async fn write_revision(
+        transaction: &tokio_postgres::Transaction<'_>,
+        previous: &Session,
+        next: &Session,
+    ) -> Result<(), StoreError> {
+        if !next.preserves_history_of(previous) {
+            return Err(StoreError::ChangedHistory);
+        }
+        let id = next.id();
+        let snapshot = serde_json::to_value(next)?;
+        append_events(transaction, next, previous.audit_events().len()).await?;
+        transaction.execute(
+            "UPDATE sessions SET snapshot = $2, updated_at = $3::text::timestamptz WHERE id = $1",
+            &[&id, &snapshot, &next.updated_at()],
+        ).await?;
+        append_revision(transaction, id, &snapshot).await?;
+        Ok(())
     }
 
     pub async fn verify_integrity(client: &mut Client, id: &str) -> Result<Integrity, StoreError> {

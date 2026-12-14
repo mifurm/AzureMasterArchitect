@@ -23,7 +23,10 @@ use northstar_domain::{
         SimulationError, Timeline,
     },
 };
-use northstar_store::{SessionStore, StoreError};
+use northstar_store::{
+    recordings::{RecordingError, RecordingStore, Summary as RecordingSummary, CHUNK_LIMIT},
+    SessionStore, StoreError,
+};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::{error::Error, os::unix::fs::PermissionsExt, path::PathBuf, sync::Arc, time::Duration};
@@ -111,6 +114,23 @@ impl From<StoreError> for ApiError {
                 | SimulationError::Completed),
             ) => Self::invalid(error.to_string()),
             StoreError::Database(error) => Self::database(&error),
+            StoreError::Recording(error) => match error {
+                RecordingError::NotFound => Self::new(StatusCode::NOT_FOUND, error.to_string()),
+                RecordingError::ContentType
+                | RecordingError::ChunkSize
+                | RecordingError::Sequence => Self::invalid(error.to_string()),
+                RecordingError::RetryConflict | RecordingError::Completed | RecordingError::Gap => {
+                    Self::new(StatusCode::CONFLICT, error.to_string())
+                }
+                RecordingError::Size => Self::new(StatusCode::PAYLOAD_TOO_LARGE, error.to_string()),
+                RecordingError::Metadata => {
+                    eprintln!("Scripted session recording metadata does not match stored chunks or identity.");
+                    Self::new(
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        "Could not read the scripted recording.",
+                    )
+                }
+            },
             other => {
                 let category = match other {
                     StoreError::Json(_) => "invalid session JSON",
@@ -179,6 +199,7 @@ struct ApiState {
     initialized: OnceCell<()>,
     catalogue: Arc<Catalogue>,
     auth: Auth,
+    recording_enabled: bool,
 }
 
 impl ApiState {
@@ -233,6 +254,7 @@ pub fn configure(catalogue: Arc<Catalogue>) -> Result<Router, Box<dyn std::error
         return Err("Scripted Rust sessions only support POC_DATA_MODE=synthetic-only.".into());
     }
     let auth = Auth::from_env()?;
+    let recording_enabled = env_value("ENABLE_SYNTHETIC_RECORDING")?.as_deref() == Some("true");
     let socket = PathBuf::from(socket);
     let metadata = socket.metadata()?;
     if !socket.is_absolute() || !metadata.is_dir() || metadata.permissions().mode() & 0o777 != 0o700
@@ -264,6 +286,7 @@ pub fn configure(catalogue: Arc<Catalogue>) -> Result<Router, Box<dyn std::error
         initialized: OnceCell::new(),
         catalogue,
         auth,
+        recording_enabled,
     })))
 }
 
@@ -273,6 +296,7 @@ fn routes(state: Arc<ApiState>) -> Router {
         .route("/api/sessions", get(list).post(create))
         .route("/api/sessions/{id}", get(snapshot).delete(delete_session))
         .route("/api/sessions/{id}/export", get(export))
+        .merge(recording_routes())
         .route("/api/sessions/{id}/advance", post(advance))
         .route("/api/sessions/{id}/manual", post(manual))
         .route("/api/sessions/{id}/fallback", post(fallback))
@@ -426,7 +450,7 @@ struct SessionExport {
     exported_at: String,
     session: Session,
     revisions: Vec<Session>,
-    recordings: Vec<Value>,
+    recordings: Vec<RecordingSummary>,
 }
 
 async fn export(
@@ -473,6 +497,10 @@ async fn delete_session(
     SessionStore::delete(&connection, &id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
+
+#[path = "session_recordings.rs"]
+mod session_recordings;
+use session_recordings::recording_routes;
 
 async fn advance(
     State(state): State<Arc<ApiState>>,
@@ -890,6 +918,7 @@ mod tests {
                 initialized: OnceCell::new(),
                 catalogue,
                 auth,
+                recording_enabled: false,
             })),
         );
         let token = token(&key, &["operator"]);
@@ -932,6 +961,15 @@ mod tests {
             StatusCode::SERVICE_UNAVAILABLE,
         )
         .await;
+        request(
+            &router,
+            "POST",
+            "/api/sessions/unused/recordings",
+            Some(&token),
+            Some(json!({"syntheticOnly":true,"contentType":"audio/wav"})),
+            StatusCode::SERVICE_UNAVAILABLE,
+        )
+        .await;
     }
 
     #[tokio::test]
@@ -949,6 +987,7 @@ mod tests {
             initialized: OnceCell::new(),
             catalogue,
             auth,
+            recording_enabled: true,
         }));
         let operator_token = token(&key, &["operator"]);
         let operator = Some(operator_token.as_str());
@@ -1091,17 +1130,131 @@ mod tests {
         )
         .await;
         assert_eq!(audit["verified"], true);
-        let recording = json!({
-            "id": "test-recording", "sessionId": id, "createdAt": approved["createdAt"],
-            "status": "complete", "contentType": "audio/wav", "byteLength": 44, "chunks": 1,
-        });
-        connection
-            .execute(
-                "INSERT INTO session_recordings (session_id, id, summary) VALUES ($1, $2, $3)",
-                &[&id, &"test-recording", &recording],
+        let recording_path = format!("{path}/recordings");
+        request(
+            &router,
+            "POST",
+            &recording_path,
+            operator,
+            Some(json!({"syntheticOnly":false,"contentType":"audio/wav"})),
+            StatusCode::BAD_REQUEST,
+        )
+        .await;
+        let started = request(
+            &router,
+            "POST",
+            &recording_path,
+            operator,
+            Some(json!({"syntheticOnly":true,"contentType":"audio/wav"})),
+            StatusCode::CREATED,
+        )
+        .await;
+        let recording_id = started["id"].as_str().unwrap();
+        let chunk_path = format!("{recording_path}/{recording_id}/chunks");
+        let chunk = axum::body::Bytes::from(vec![42; CHUNK_LIMIT]);
+        let upload = async |sequence: u32, bytes: axum::body::Bytes, expected| {
+            let response = router
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method("PUT")
+                        .uri(format!("{chunk_path}/{sequence}"))
+                        .header(header::AUTHORIZATION, format!("Bearer {operator_token}"))
+                        .header(header::CONTENT_TYPE, "application/octet-stream")
+                        .body(Body::from(bytes))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+            let status = response.status();
+            let bytes = to_bytes(response.into_body(), 4096).await.unwrap();
+            assert_eq!(status, expected, "{}", String::from_utf8_lossy(&bytes));
+        };
+        upload(1, chunk.clone(), StatusCode::CONFLICT).await;
+        upload(
+            0,
+            axum::body::Bytes::from(vec![42; CHUNK_LIMIT + 1]),
+            StatusCode::PAYLOAD_TOO_LARGE,
+        )
+        .await;
+        upload(0, chunk.clone(), StatusCode::OK).await;
+        upload(0, chunk.clone(), StatusCode::OK).await;
+        upload(
+            0,
+            axum::body::Bytes::from_static(b"different"),
+            StatusCode::CONFLICT,
+        )
+        .await;
+        let next_chunk = axum::body::Bytes::from(vec![43; CHUNK_LIMIT]);
+        for sequence in 1..20 {
+            upload(sequence, next_chunk.clone(), StatusCode::OK).await;
+        }
+        upload(
+            20,
+            axum::body::Bytes::from_static(b"+"),
+            StatusCode::PAYLOAD_TOO_LARGE,
+        )
+        .await;
+        let complete_path = format!("{recording_path}/{recording_id}/complete");
+        let recording = request(
+            &router,
+            "POST",
+            &complete_path,
+            operator,
+            None,
+            StatusCode::OK,
+        )
+        .await;
+        assert_eq!(recording["status"], "completed");
+        assert_eq!(recording["byteLength"], 20 * CHUNK_LIMIT);
+        assert_eq!(recording["chunks"], 20);
+        assert_eq!(
+            request(
+                &router,
+                "POST",
+                &complete_path,
+                operator,
+                None,
+                StatusCode::OK
+            )
+            .await,
+            recording
+        );
+        upload(20, chunk.clone(), StatusCode::CONFLICT).await;
+        let audio = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri(format!("{recording_path}/{recording_id}/audio"))
+                    .header(header::AUTHORIZATION, format!("Bearer {operator_token}"))
+                    .body(Body::empty())
+                    .unwrap(),
             )
             .await
             .unwrap();
+        assert_eq!(audio.status(), StatusCode::OK);
+        assert_eq!(audio.headers()[header::CACHE_CONTROL], "no-store");
+        assert_eq!(audio.headers()[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
+        assert_eq!(audio.headers()[header::CONTENT_TYPE], "audio/wav");
+        let bytes = to_bytes(audio.into_body(), 20 * CHUNK_LIMIT).await.unwrap();
+        assert_eq!(bytes.len(), 20 * CHUNK_LIMIT);
+        assert_eq!(&bytes[..CHUNK_LIMIT], chunk.as_ref());
+        assert!(bytes[CHUNK_LIMIT..].iter().all(|byte| *byte == 43));
+        let recording_audit = request(
+            &router,
+            "GET",
+            &format!("{path}/audit/verify"),
+            operator,
+            None,
+            StatusCode::OK,
+        )
+        .await;
+        assert_eq!(recording_audit["verified"], true);
+        assert_eq!(
+            recording_audit["eventCount"].as_u64().unwrap(),
+            audit["eventCount"].as_u64().unwrap() + 2
+        );
         let export = request(
             &router,
             "GET",
@@ -1113,10 +1266,10 @@ mod tests {
         .await;
         assert_eq!(export["schemaVersion"], 1);
         assert_eq!(export["dataMode"], "synthetic");
-        assert_eq!(export["session"], approved);
+        assert_eq!(export["session"]["dispatchApproved"], true);
         let revisions = export["revisions"].as_array().unwrap();
         assert_eq!(revisions[0]["transcript"], json!([]));
-        assert_eq!(revisions.last(), Some(&approved));
+        assert_eq!(revisions.last(), Some(&export["session"]));
         assert_eq!(export["recordings"], json!([recording]));
         request(
             &router,
