@@ -59,7 +59,7 @@ describe("flood assumptions", () => {
     expect(changed.find((row) => row.label === "Genuine callers who share the campaign's origin")?.value).toBe("10 %");
   });
 
-  it("covers every number the profiles hold, so that a value added to a profile without a row in the table fails here", () => {
+  it("RF-36: covers every number the profiles hold, so that a value added to a profile without a row in the table fails here", () => {
     const profiles = { genuine: defaultGenuine, archetypes: archetypeProfiles, ...defaultOperations } as Record<string, unknown>;
     const leaves: string[] = [];
     const walk = (value: unknown, path: string): void => {

@@ -2,6 +2,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider, languageStorageKey, localise, translate, type UiLanguage } from "../../i18n";
 import { runStudy, defaultStudySettings } from "../../../shared/ministry/flood/study";
+import { describeAssumptions } from "../../../shared/ministry/flood/profiles";
+import { defaultProfiles } from "../../../shared/ministry/flood/traffic";
 import { createFormat } from "../capacity/format";
 import { RogueFloodLab, rogueFloodMeta } from "./index";
 import { describeOutcome, type Words } from "./outcome";
@@ -79,10 +81,14 @@ describe("rogue flood lab", () => {
     expect(within(legend).getByText(/Recorded once by npm run flood:record/)).toBeInTheDocument();
   });
 
-  it("always shows the share who never got through beside the time to reach, and says why", async () => {
+  it("shows, for every rung, the share who never got through and the count of callers who needed a unit and never did, and says what that count is", async () => {
     await mounted();
-    expect(screen.getAllByText("Never reached").length).toBeGreaterThanOrEqual(6);
-    expect(screen.getByText("Read time-to-reach with the share who never got through")).toBeInTheDocument();
+    expect(screen.getAllByText("Never reached")).toHaveLength(6);
+    expect(screen.getAllByText("Needed a unit, never reached")).toHaveLength(6);
+    expect(screen.getByText(/The count of callers who needed a unit is of the callers whose call would have become a task for an authority/)).toBeInTheDocument();
+    // What the lab calls an emergency is not what it counts: the count is of callers who needed a unit.
+    expect(document.body.textContent).not.toMatch(/emergenc(y|ies) never reached/i);
+    expect(screen.queryByText("Read time-to-reach with the share who never got through")).not.toBeInTheDocument();
   });
 
   it("runs a new attack when one is chosen, a day at a time, and names it in the headline", async () => {
@@ -96,10 +102,11 @@ describe("rogue flood lab", () => {
   it("describes the chosen rung and what it costs, against the rung before it, and changes when another rung is chosen", async () => {
     await mounted();
     fireEvent.click(screen.getByRole("button", { name: /No extra defence/ }));
-    expect(screen.getByText(/never reached a person\./)).toBeInTheDocument();
+    expect(screen.getByText(/who never reached a person: \d+\./)).toBeInTheDocument();
     expect(screen.getByText(/Nothing is sorted, so nobody pays more than anybody else/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Located-first lane/ }));
-    expect(screen.getByText(/With "Located-first lane" \d+% got through within 30 seconds \([+−±]\d+ points against the rung before it\)/)).toBeInTheDocument();
+    expect(screen.getByText(/With "Located-first lane" \d+% got through within 30 seconds \([+−±]\d+ points? against the rung before it\)\. Genuine callers who needed a unit and never reached a person: \d+, against \d+ with no extra defence\./)).toBeInTheDocument();
+    expect(screen.getByText(/The price: genuine callers held in a slow lane: \d+/)).toBeInTheDocument();
     const cost = card("What it cost, and who it hurt");
     expect(cost.getByText("Genuine callers who cannot be located and never got through")).toBeInTheDocument();
     expect(cost.getByText("Genuine callers cut off by a carrier's block")).toBeInTheDocument();
@@ -201,34 +208,50 @@ describe("rogue flood lab", () => {
   });
 
   it("states where the model is weak, what a pilot must measure, and every assumption with its reason, status and who sets it", async () => {
-    const { container } = await mounted();
+    await mounted();
     expect(screen.getByText("Where this model is weak")).toBeInTheDocument();
     for (const weakness of weaknesses) expect(screen.getByText(weakness)).toBeInTheDocument();
     for (const question of pilotQuestions) expect(screen.getByText(question)).toBeInTheDocument();
-    expect(screen.getByText(/Show the \d+ assumptions/)).toBeInTheDocument();
     expect(card("What a pilot must measure first").getByText("PILOT WILL MEASURE")).toBeInTheDocument();
-    const rows = container.querySelectorAll(".fl-details tbody tr");
-    expect(rows.length).toBeGreaterThanOrEqual(35);
-    const controls = [...rows].filter((row) => row.textContent?.includes("A control"));
+    // The table has a row for every assumption the code makes, and says which of them are controls on this page.
+    const expected = describeAssumptions(defaultProfiles.genuine, defaultProfiles.archetypes, defaultProfiles.operations);
+    const summary = screen.getByText(/Show the \d+ assumptions/);
+    expect(summary).toHaveTextContent(`Show the ${expected.length} assumptions`);
+    const details = summary.closest("details") as HTMLElement;
+    const rows = [...details.querySelectorAll("tbody tr")];
+    expect(rows).toHaveLength(expected.length);
+    const controls = rows.filter((row) => row.children[3]?.textContent === "A control");
+    expect(controls).toHaveLength(expected.filter((row) => row.slider).length);
     expect(controls.length).toBeGreaterThanOrEqual(8);
-    expect(container.querySelector(".fl-details")?.textContent).toMatch(/The table is in English in every language/);
+    expect(details.textContent).toMatch(/The table is in English in every language/);
   });
 
-  it("gives the words of the page in plain language", async () => {
-    await mounted();
-    const glossary = card("Words used on this page");
-    for (const term of ["Fake call", "Signature", "Rung", "Overload", "AI plane", "Flag", "Campaign lane", "Located-first lane", "Carrier block"]) {
-      expect(glossary.getByText(term, { selector: "dt" })).toBeInTheDocument();
+  it("RF-42: gives the words of the page in plain language, folded away under the answer and with no figure of its own", async () => {
+    const { container } = await mounted();
+    const summary = screen.getByText("Words used on this page");
+    const glossary = summary.closest("details") as HTMLElement;
+    expect(glossary).not.toBeNull();
+    expect(glossary).not.toHaveAttribute("open");
+    for (const term of ["Fake call", "Signature", "Rung", "Overload", "AI plane", "Flag", "Campaign lane", "Located-first lane", "Carrier block", "Needed a unit"]) {
+      expect(within(glossary).getByText(term, { selector: "dt" })).toBeInTheDocument();
     }
-    expect(glossary.getByText(/fewer than 70 % of calls have been answered in time for 10 minutes/)).toBeInTheDocument();
+    expect(within(glossary).getByText(/while many more calls than usual are coming in/)).toBeInTheDocument();
+    expect(within(glossary).getByText(/listens to a copy of the calls a person has answered/)).toBeInTheDocument();
+    // The thresholds are in the table of assumptions, with their reasons and tags, and not repeated here without them: the only
+    // number is the emergency number itself.
+    expect(glossary.textContent?.replace(/112/g, "")).not.toMatch(/\d/);
     expect(document.body.textContent).not.toMatch(/bulkhead/i);
+    // It sits with the answer, before the controls that change it.
+    const controls = screen.getByRole("heading", { name: "Choose the flood" });
+    expect(summary.compareDocumentPosition(controls) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(container.querySelectorAll("details.fl-glossary-box")).toHaveLength(1);
   });
 
   it("tags every card with where its numbers come from: no card shows figures without a provenance badge", async () => {
     const { container } = await mounted();
     await screen.findByText("Units approved from the flood", {}, { timeout: 10_000 });
-    // Cards that carry no figure of their own: the list of sources and the glossary.
-    const withoutFigures = new Set(["Sources", "Words used on this page"]);
+    // The card that carries no figure of its own: the list of sources.
+    const withoutFigures = new Set(["Sources"]);
     const cards = [...container.querySelectorAll("article.k-card")];
     expect(cards.length).toBeGreaterThanOrEqual(12);
     for (const article of cards) {
@@ -240,12 +263,15 @@ describe("rogue flood lab", () => {
     expect(container.querySelector(".k-callout .k-badge")).not.toBeNull();
   });
 
-  it("is listed with the other showcase labs as a deep dive, with presenter notes", () => {
+  it("is listed with the other showcase labs as a deep dive, with presenter notes that call the carrier's block a third party's act", () => {
     expect(rogueFloodMeta.chapter).toBeNull();
-    expect(rogueFloodMeta.notes.message).toMatch(/never dismisses a call/);
+    expect(rogueFloodMeta.notes.message).toMatch(/never dismisses a call on its own judgement/);
+    expect(rogueFloodMeta.notes.message).toMatch(/a carrier's block, which is a third party's act/);
+    expect(rogueFloodMeta.notes.message).not.toMatch(/nobody is attacking/);
+    expect(localise("fi", rogueFloodMeta.notes.message)).toMatch(/Avustaja ei koskaan hylkää puhelua oman harkintansa mukaan/);
   });
 
-  it("translates the headings, the sentences built from numbers, the events of the day and the caveats, and leaves the probes of the recording in English", async () => {
+  it("RF-39: translates the headings, the sentences built from numbers, the events of the day and the caveats, and leaves the probes of the recording in English", async () => {
     localStorage.setItem(languageStorageKey, "fi");
     mount();
     await screen.findByRole("list", { name: "Puolustusportaat" }, { timeout: 20_000 });
@@ -256,8 +282,18 @@ describe("rogue flood lab", () => {
     expect(screen.getAllByText("Kuka päättää:", { selector: "dt" })).toHaveLength(6);
     // The caveats are read in the language of the screen: they are the part that must not be missed.
     expect(screen.getByText(/Jokaisen tulvan koko on havainnollinen/)).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Sivulla käytetyt sanat" })).toBeInTheDocument();
+    expect(screen.getByText("Sivulla käytetyt sanat")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Miksi paikannus on vaikein osa" })).toBeInTheDocument();
+    expect(screen.getByText(/Havainnollinen: \d+(,\d)? kertaa iltapäivän tavallinen määrä\./)).toBeInTheDocument();
+    // The recording's own caveats are translated too, and only the wording of its probes stays as recorded.
+    await screen.findByText("Tulvasta hyväksytyt yksiköt", {}, { timeout: 10_000 });
+    const legend = screen.getByRole("list", { name: "Näin luet lukuja" });
+    expect(within(legend).getByText(/Tallennettu kerran komennolla npm run flood:record/)).toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "Tallenteen olosuhteet" })).toHaveTextContent(/Tunnistautuminen oli pois päältä/);
+    expect(screen.getByText(/Ihminen varmistaa puhelun paikan ja tosiasiat/)).toBeInTheDocument();
+    expect(screen.getByText(/Oikea Express-sovellus ja oikea istuntotalletus/)).toBeInTheDocument();
+    expect(screen.getByText("Kokeiden sanamuoto kuuluu tallenteelle ja pysyy englanniksi.")).toBeInTheDocument();
+    expect(screen.getByText("A call whose location nobody has verified cannot reach a unit, however convincing it is.")).toBeInTheDocument();
   });
 });
 
@@ -271,8 +307,8 @@ describe("outcome sentence", () => {
     const outcome = describeOutcome(study, 4, fmt, english);
     expect(outcome.headline).toMatch(/AI-voice hoax wave: with no extra defence \d+% of genuine callers got a person within 30 seconds, against (>)?\d+(\.\d)?% on a quiet day/);
     expect(outcome.headline).not.toMatch(/today/);
-    expect(outcome.verdict).toMatch(/With "Located-first lane" \d+% got through within 30 seconds \([+−±]\d+ points against the rung before it\)/);
-    expect(outcome.price).toMatch(/The price: \d+ genuine callers were held in a slow lane \(\d+ on the rung before\) and \d+% of them never reached a person/);
+    expect(outcome.verdict).toMatch(/With "Located-first lane" \d+% got through within 30 seconds \([+−±]\d+ points? against the rung before it\)\. Genuine callers who needed a unit and never reached a person: \d+, against \d+ with no extra defence\./);
+    expect(outcome.price).toMatch(/The price: genuine callers held in a slow lane: \d+ \(\d+ on the rung before\), of whom \d+% never reached a person\./);
     expect(outcome.tone).toBe(study.rungs[4].within30.mean >= 0.95 ? "good" : study.rungs[4].within30.mean >= 0.7 ? "warn" : "bad");
   });
 
@@ -281,19 +317,26 @@ describe("outcome sentence", () => {
     expect(describeOutcome(study, 1, fmt, english).price).toMatch(/holds no genuine caller back: it has no lane and no block/);
     const down = runStudy({ ...defaultStudySettings, reps: 2, aiPlaneUp: false });
     expect(describeOutcome(down, 2, fmt, english).verdict).toMatch(/The AI plane is down\./);
+    // A lane that needs the detector is not set up when the detector is down, and the sentence says so instead of calling the price small.
+    const price = describeOutcome(down, 3, fmt, english).price;
+    expect(price).toMatch(/No lane was set up: with the AI plane down nothing was detected, so nothing was held back and the rung did nothing\./);
+    expect(price).not.toMatch(/The price here is small/);
   });
 
-  it("prices a carrier's block in the callers it cut off, and says when a higher share left more emergencies unanswered", () => {
+  it("RF-37: prices a carrier's block in the callers it cut off, and says more callers went unanswered only when the paired difference is above zero", () => {
     const changed = structuredClone(study);
     changed.rungs[5].throttled.persons.mean = 18;
     changed.rungs[5].throttled.notReached.mean = 0.8;
     changed.rungs[5].emergenciesNotReached.mean = changed.rungs[4].emergenciesNotReached.mean + 7;
+    changed.rungs[5].gain.needingUnitOverPrevious = { mean: 7, low: 3, high: 11, sd: 4, n: 2 };
     const price = describeOutcome(changed, 5, fmt, english).price;
-    expect(price).toMatch(/A carrier's block cut off 18 genuine callers who shared the blocked origin, and 80% of them never reached a person/);
-    expect(price).toMatch(/More genuine emergencies went unanswered than on the rung before it \(\d+ against \d+\): a higher share is not always fewer people hurt/);
-    // And it says nothing of the kind when the emergencies did not rise.
-    changed.rungs[5].emergenciesNotReached.mean = changed.rungs[4].emergenciesNotReached.mean;
-    expect(describeOutcome(changed, 5, fmt, english).price).not.toMatch(/More genuine emergencies/);
+    expect(price).toMatch(/Genuine callers cut off by a carrier's block, because they shared the blocked origin: 18, of whom 80% never reached a person\./);
+    expect(price).toMatch(/More genuine callers who needed a unit went unanswered than on the rung before it \(\d+ against \d+\): a higher share is not always fewer people hurt\./);
+    // Two means that differ by chance are not enough: the day-by-day difference on the same calls has to be above zero.
+    changed.rungs[5].gain.needingUnitOverPrevious = { mean: 7, low: -1, high: 15, sd: 8, n: 2 };
+    expect(describeOutcome(changed, 5, fmt, english).price).not.toMatch(/More genuine callers/);
+    changed.rungs[5].gain.needingUnitOverPrevious = { mean: -2, low: -5, high: 1, sd: 2, n: 2 };
+    expect(describeOutcome(changed, 5, fmt, english).price).not.toMatch(/More genuine callers/);
   });
 
   it("never claims a share of 100 %: a day of the model does not prove that nobody is ever left out", () => {

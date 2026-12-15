@@ -55,7 +55,7 @@ export function MatrixCard({ settings, fmt }: MatrixCardProps) {
   return (
     <Card title="Which defence works against which attack" aside={<ProvenanceBadge kind="modelled" />}>
       <p className="fl-note">
-        {t("Every attack against every rung at the flood size you set, {reps} simulated days each: the same days as the ladder above. Each cell is the share of genuine callers who got a person within 30 seconds, and, below it, how many genuine emergencies never did.", { reps: settings.reps })}
+        {t("Every attack against every rung at the flood size you set, {reps} simulated days each: the same days as the ladder above. Each cell is the share of genuine callers who got a person within 30 seconds, and, below it, how many genuine callers who needed a unit never did.", { reps: settings.reps })}
       </p>
       <div className="fl-actions">
         <button type="button" className="fl-btn" onClick={run} disabled={running}>

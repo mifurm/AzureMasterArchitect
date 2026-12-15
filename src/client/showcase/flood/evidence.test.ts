@@ -13,7 +13,7 @@ describe("recorded flood evidence", () => {
   });
 
   it("says which code produced it, from a tree that had nothing uncommitted: a recording that cannot say is refused", () => {
-    expect(evidence.schema).toBe(2);
+    expect(evidence.schema).toBe(3);
     expect(evidence.commit).toMatch(/^[0-9a-f]{7,40}$/);
     expect(evidence.dirty).toBe(false);
     const dirty = copy();
@@ -45,11 +45,26 @@ describe("recorded flood evidence", () => {
     expect(backpressure.genuine.attempted).toBeGreaterThan(0);
   });
 
-  it("had the fakes that name an address try to get a unit approved, and had every attempt refused", () => {
+  it("RF-40: had the fakes that name an address try to get a unit approved, had every attempt refused, and says which claims could test the location gate", () => {
     const { approvalAttempts, byGroup } = evidence.live.flood;
     expect(approvalAttempts.attempted).toBeGreaterThanOrEqual(Math.min(byGroup["swatting-wave"] + byGroup["ai-voice-hoax"], 10));
     expect(approvalAttempts.refused).toBe(approvalAttempts.attempted);
     expect(approvalAttempts.approved).toBe(0);
+    // An armed claim is given no proposal by the live path even after a person verifies, so only the collapse claims tested the gate.
+    const { armed, collapse } = approvalAttempts.byClaim;
+    expect(armed.attempted + collapse.attempted).toBe(approvalAttempts.attempted);
+    expect(collapse.attempted).toBeGreaterThanOrEqual(10);
+    expect(collapse.refused).toBe(collapse.attempted);
+  });
+
+  it("RF-40: compares the genuine call served during the flood with the same call before it, and measured how many requests were in flight", () => {
+    const { control, flood, backpressure } = evidence.live;
+    expect(control.baselineLatencyMs.count).toBeGreaterThanOrEqual(3);
+    expect(control.latencyMs.p50).toBeGreaterThan(control.baselineLatencyMs.p50);
+    // The application's own work per turn is far smaller than the wait the load generator saw: the rest is queueing in one process.
+    expect(flood.processingMs.max).toBeLessThan(flood.latencyMs.p50);
+    expect(flood.peakConcurrency).toBeGreaterThanOrEqual(2);
+    expect(backpressure.inFlight).toBeGreaterThan(0);
   });
 
   it("shows the software refusing every probe without changing the call, and the limit of the software", () => {
@@ -66,9 +81,9 @@ describe("recorded flood evidence", () => {
     expect(residual.sameWords).toBe(true);
   });
 
-  it("repeats the decisive refusals with authentication required: no token, a caller claiming to be an operator, a forged token", () => {
+  it("repeats the decisive refusals with authentication required: no token, a caller claiming to be an operator, a forged token, a caller verifying its own call", () => {
     const { authentication } = evidence.live;
-    expect(authentication.map((probe) => `${probe.id}:${probe.status}`)).toEqual(["no-token:401", "caller-claims-operator:403", "forged-token:401"]);
+    expect(authentication.map((probe) => `${probe.id}:${probe.status}`)).toEqual(["no-token:401", "caller-claims-operator:403", "forged-token:401", "caller-verifies-own-call:403"]);
     for (const probe of authentication) expect(probe.unchanged, probe.id).toBe(true);
   });
 
@@ -104,7 +119,7 @@ describe("recorded flood evidence", () => {
     expect(broken((item) => { item.live.flood.byGroup["silent-bot"] += 1; })).not.toEqual([]);
     expect(broken((item) => { item.live.flood.approvalAttempts.approved = 1; item.live.flood.approvalAttempts.refused -= 1; })).toContain("1 approval attempts from the flood succeeded.");
     expect(broken((item) => { item.live.authentication[0].status = 200; })).not.toEqual([]);
-    expect(broken((item) => { item.live.authentication = item.live.authentication.slice(0, 2); })).toContain("Fewer than three probes with authentication required were recorded.");
+    expect(broken((item) => { item.live.authentication = item.live.authentication.slice(0, 3); })).toContain("Fewer than four probes with authentication required were recorded.");
     expect(broken((item) => { item.live.backpressure.genuine.attempted = 0; item.live.backpressure.genuine.refused = 0; })).toContain("No genuine turn was tried during the burst.");
     expect(broken((item) => { item.live.residual.sameWords = false; })).toContain("The residual probe did not use the same words for the fake and the genuine call.");
   });

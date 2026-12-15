@@ -118,7 +118,7 @@ describe("flood engine: validity", () => {
     expect(busyShare).toBeLessThan(0.8);
   });
 
-  it("agrees with a queue worked by hand: one seat, six calls a second apart, each taking ten seconds, with and without patience", () => {
+  it("RF-38: agrees with a queue worked by hand: one seat, six calls a second apart, each taking ten seconds, with and without patience", () => {
     // The oracle here is arithmetic, not the engine's own bookkeeping: the six start at 100, 110, ..., 150 s, so they wait 0, 9, 18,
     // 27, 36 and 45 s. A caller who gives up after 20 s leaves at 123, 124 and 125 s, before the seat is free for them.
     const oneSeat: NetworkModel = { ...model, callsPerDay: 1, minSeatsPerCentre: 1, overflowAfterSeconds: 1e12, pickupSeconds: 0 };
@@ -293,13 +293,13 @@ describe("flood engine: what the defences may and may not do", () => {
     }
   });
 
-  it("does not take a thin roster at a shift change for an overload: not one ordinary day in 60 trips it", () => {
+  it("RF-35: does not take a thin roster at a shift change for an overload: not one ordinary day in 60 trips it", () => {
     const days = 60;
     const quiet = [...Array(days).keys()].map((day) => run(scenarioOf(), everything, { seed: `notice:${day}` }));
     expect(quiet.filter((result) => result.mitigation.overloads.length > 0)).toHaveLength(0);
   });
 
-  it("would take it for one if the calls did not have to be above the usual volume: that condition is what keeps the morning dip out", () => {
+  it("RF-35: would take it for one if the calls did not have to be above the usual volume: that condition is what keeps the morning dip out", () => {
     // The model's roster trails the demand profile by an hour, so at the morning ramp the service level dips below the limit on a
     // minority of ordinary days. Take the volume condition away and those days trip the rule.
     const days = 60;
@@ -311,7 +311,7 @@ describe("flood engine: what the defences may and may not do", () => {
     for (const result of tripped) expect(result.mitigation.overloads.every((at) => at < 10 * 3_600)).toBe(true);
   });
 
-  it("counts a caller who dials again once: redials make a dip look like more traffic, and the duty manager is not fooled", () => {
+  it("RF-35: counts a caller who dials again once: redials make a dip look like more traffic, and the duty manager is not fooled", () => {
     // Callers who give up after six seconds on average and dial again up to eight times: the day's calls dialled are about one and
     // a half times the usual, yet the callers are the usual number, so the volume the duty manager reads is the usual one.
     const impatient: FloodProfiles = {
@@ -387,7 +387,7 @@ describe("flood engine: what the defences may and may not do", () => {
     expect(result.attempts.waitingAtEnd).toBe(0);
   });
 
-  it("does not drop a genuine caller in the located-first lane: with callers who never hang up, everyone held is answered in the end", () => {
+  it("RF-38: does not drop a genuine caller in the located-first lane: with callers who never hang up, everyone held is answered in the end", () => {
     // Genuine callers who wait for ever cannot give up, so the callers the lane holds can only be answered or still waiting. A
     // lane that lost one on the way, with the accounting kept consistent, would show here as a caller neither reached nor waiting.
     const patient: FloodProfiles = { ...defaultProfiles, genuine: { ...defaultGenuine, patience: { mean: 1e9, cv: 0.1 } } };
@@ -475,7 +475,7 @@ describe("flood engine: what the defences may and may not do", () => {
     expect(run(scenario, only("assist", "signatureLane"), { profiles: sharing }).genuineThrottled.day.persons).toBe(0);
   });
 
-  it("removes the share of a blocked origin's calls that its efficacy says, from the same draws, and none when the carrier removes none", () => {
+  it("RF-38: removes the share of a blocked origin's calls that its efficacy says, from the same draws, and none when the carrier removes none", () => {
     const scenario = scenarioOf(wave({ initiationsPerHour: 3_000 }));
     const withEfficacy = (efficacy: number): FloodRun => {
       const profiles: FloodProfiles = { ...defaultProfiles, operations: { ...defaultOperations, throttle: { ...defaultOperations.throttle, efficacy } } };
@@ -494,7 +494,7 @@ describe("flood engine: what the defences may and may not do", () => {
     expect(all.attempts.throttled).toBeLessThan(half.attempts.throttled * 6);
   });
 
-  it("lets an operator release a genuine caller who could not speak only on a flagged call, and counts every one", () => {
+  it("RF-38: lets an operator release a genuine caller who could not speak only on a flagged call, and counts every one", () => {
     // Worst case on purpose: every genuine caller is silent, the operator always trusts the flag, and signatures are so coarse
     // that a quarter of genuine callers share the campaign's.
     const profiles: FloodProfiles = {

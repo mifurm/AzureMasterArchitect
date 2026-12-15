@@ -59,7 +59,7 @@ export function CostCard({ study, selected, fmt }: CostCardProps) {
         <Stat
           label="Calls only a person can judge" value={fmt.number(chosen.humanJudgementCalls.mean)} provenance="modelled"
           tone={chosen.humanJudgementCalls.mean > 0 ? "warn" : "plain"}
-          sub="answered calls that claim an emergency at a real address: nothing in the software can tell them from a real one"
+          sub="answered calls that claim an emergency at a real address: with no position to compare, nothing in the software can tell them from a real one"
         />
         <Stat
           label="Genuine silent callers released by mistake" value={fmt.number(chosen.releasedWrongly.mean, 2)} provenance="modelled"

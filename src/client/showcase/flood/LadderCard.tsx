@@ -1,9 +1,9 @@
 import type { RungSummary, Study } from "../../../shared/ministry/flood/study";
 import { actual2025, targets } from "../../../shared/ministry/core/baseline";
 import { useI18n } from "../../i18n";
-import { Bar, Callout, Card, ProvenanceBadge } from "../core";
+import { Bar, Card, ProvenanceBadge } from "../core";
 import type { Format } from "../capacity/format";
-import { pointsText, shareText } from "./show";
+import { pointsLabel, shareText } from "./show";
 
 interface LadderCardProps {
   study: Study;
@@ -29,13 +29,13 @@ function RungResult({ summary, fmt }: { summary: RungSummary; fmt: Format }) {
       />
       <div className="fl-rung-facts">
         {overPrevious && (
-          <span>{tr("Over the rung before")} <b>{pointsText(fmt, overPrevious.mean)} {tr("points")}</b> <small>±{fmt.number((overPrevious.high - overPrevious.mean) * 100, 1)}</small></span>
+          <span>{tr("Over the rung before")} <b>{pointsLabel(fmt, tr, overPrevious.mean)}</b> <small>±{fmt.number((overPrevious.high - overPrevious.mean) * 100, 1)}</small></span>
         )}
         {overPrevious && (
-          <span>{tr("Over no extra defence")} <b>{pointsText(fmt, overNone.mean)} {tr("points")}</b></span>
+          <span>{tr("Over no extra defence")} <b>{pointsLabel(fmt, tr, overNone.mean)}</b></span>
         )}
         <span>{tr("Never reached")} <b>{shareText(fmt, summary.notReached.mean, 1)}</b></span>
-        <span>{tr("Emergencies never reached")} <b>{fmt.number(summary.emergenciesNotReached.mean)}</b></span>
+        <span>{tr("Needed a unit, never reached")} <b>{fmt.number(summary.emergenciesNotReached.mean)}</b></span>
         {lane.persons.mean >= 0.5 && (
           <span>{tr("Held in a slow lane")} <b>{fmt.number(lane.persons.mean)}</b> ({shareText(fmt, lane.notReached.mean, 0)} {tr("never reached")})</span>
         )}
@@ -83,11 +83,9 @@ export function LadderCard({ study, selected, onSelect, fmt }: LadderCardProps) 
         {t("Shares are of the genuine callers whose first call fell in the flood's window, over {reps} simulated days with the 95% interval of the mean. A caller who dials again counts once, from the first dial.", { reps: study.settings.reps })}{" "}
         {t("The window runs from {from} to {to}: the flood and the half hour after it. The gain over the rung before is read day by day on the same calls, so its interval is narrower than the interval of either share.", {
           from: fmt.time(window.startSecond), to: fmt.time(window.endSecond)
-        })}
+        })}{" "}
+        {tr("The count of callers who needed a unit is of the callers whose call would have become a task for an authority, in the same window, per simulated day.")}
       </p>
-      <Callout tone="warn" title="Read time-to-reach with the share who never got through">
-        {tr("A caller who gives up is not in the average time of the callers who were reached, so a lane that loses more callers can look faster. That is why the share who never got a person is always shown beside it.")}
-      </Callout>
     </Card>
   );
 }

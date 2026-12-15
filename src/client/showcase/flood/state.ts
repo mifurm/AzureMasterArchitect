@@ -9,6 +9,8 @@ export interface LabInputs {
   presetId: PresetId;
   /** Multiplies the size of every wave. */
   intensity: number;
+  /** Scales the operator seconds of every fake call, flagged or not: the assumption the answer hangs on most. */
+  operatorTime: number;
   /** When on, `noPositionShare` replaces each attack's own share of fake calls that cannot be placed on a map. */
   setNoPosition: boolean;
   noPositionShare: number;
@@ -27,6 +29,7 @@ export interface LabInputs {
 export const defaultInputs: LabInputs = {
   presetId: "ai-voice",
   intensity: 1,
+  operatorTime: 1,
   setNoPosition: false,
   noPositionShare: 0.9,
   setEvasion: false,
@@ -41,7 +44,12 @@ export const defaultInputs: LabInputs = {
 export const settingsFromInputs = (inputs: LabInputs, reps: number = defaultStudySettings.reps): StudySettings => {
   const archetypes = Object.fromEntries(archetypeIds.map((id) => {
     const profile: ArchetypeProfile = defaultProfiles.archetypes[id];
-    return [id, inputs.setEvasion ? { ...profile, signatureRecall: 1 - inputs.evasion } : profile];
+    const scaled: ArchetypeProfile = {
+      ...profile,
+      operatorSeconds: { ...profile.operatorSeconds, mean: profile.operatorSeconds.mean * inputs.operatorTime },
+      flaggedSeconds: { ...profile.flaggedSeconds, mean: profile.flaggedSeconds.mean * inputs.operatorTime }
+    };
+    return [id, inputs.setEvasion ? { ...scaled, signatureRecall: 1 - inputs.evasion } : scaled];
   })) as Record<ArchetypeId, ArchetypeProfile>;
   const position = defaultGenuine.position;
   const placed = position.handset + position.network;

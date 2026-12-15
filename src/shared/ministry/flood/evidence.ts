@@ -93,7 +93,7 @@ export interface FloodEvidence {
     /**
      * The same refusals with authentication required: with it on, the person is an identity the server verified and not a
      * role the request declares. The first is a request with no token, the next a caller's token claiming an operator's role,
-     * and the last a forged token.
+     * then a forged token, and the last a caller's token trying to verify the place of its own call.
      */
     authentication: GateProbe[];
     /**

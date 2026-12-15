@@ -1,6 +1,8 @@
 import { presetById, presets } from "../../../shared/ministry/flood/ladder";
 import { useI18n } from "../../i18n";
 import { Card, ProvenanceBadge, Slider, SourceList, Toggle } from "../core";
+import type { Format } from "../capacity/format";
+import { describeBasis } from "./basis";
 import type { LabInputs } from "./state";
 
 interface ControlsProps {
@@ -11,12 +13,13 @@ interface ControlsProps {
   running: boolean;
   /** Simulated days done of the days asked for, while a study runs. */
   progress: { done: number; of: number } | null;
+  fmt: Format;
 }
 
 const percent = (value: number): string => `${Math.round(value * 100)} %`;
 
 /** Which flood, how big, how hard to place on a map, and the few assumptions the answer leans on most. */
-export function Controls({ inputs, onInputs, onRun, stale, running, progress }: ControlsProps) {
+export function Controls({ inputs, onInputs, onRun, stale, running, progress, fmt }: ControlsProps) {
   const { t, tr, locale } = useI18n();
   const preset = presetById(inputs.presetId);
   const set = (change: Partial<LabInputs>) => onInputs({ ...inputs, ...change });
@@ -33,12 +36,15 @@ export function Controls({ inputs, onInputs, onRun, stale, running, progress }: 
           </li>
         ))}
       </ul>
-      <p className="fl-note">{tr(preset.basis)}</p>
+      <p className="fl-note">{describeBasis(preset.basis, { t, tr }, fmt)}</p>
       {preset.source && <SourceList sources={[preset.source]} />}
 
       <div className="fl-controls">
         <Slider label="Flood size" value={inputs.intensity} min={0.25} max={3} step={0.25} format={(value) => `×${value}`}
           hint="multiplies every wave of the attack" provenance="modelled" onChange={(intensity) => set({ intensity })} />
+        <Slider label="What a fake call costs an operator" value={inputs.operatorTime} min={0.5} max={2} step={0.25} format={(value) => `×${value}`}
+          hint="assumed, and the answer hangs on it most: it scales the seconds of every fake call, flagged or not" provenance="modelled"
+          onChange={(operatorTime) => set({ operatorTime })} />
         <div>
           <Toggle label="Set the share of fake calls that cannot be placed on a map" checked={inputs.setNoPosition}
             hint="otherwise each attack uses its own" onChange={(setNoPosition) => set({ setNoPosition })} />

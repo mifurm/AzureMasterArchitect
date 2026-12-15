@@ -62,11 +62,10 @@ function ReplayTable({ rows }: { rows: readonly ReplayRow[] }) {
           <tr>
             <th scope="col">{tr("Kind of call")}</th>
             <th scope="col" className="num">{tr("Calls")}</th>
-            <th scope="col" className="num">{tr("Sent to a person")}</th>
-            <th scope="col" className="num">{tr("Finished by the script")}</th>
-            <th scope="col" className="num">{tr("Flagged as malicious")}</th>
             <th scope="col" className="num">{tr("Name an address")}</th>
             <th scope="col" className="num">{tr("Unit proposed after a person verifies")}</th>
+            <th scope="col" className="num">{tr("Flagged as malicious")}</th>
+            <th scope="col" className="num">{tr("Finished by the script")}</th>
           </tr>
         </thead>
         <tbody>
@@ -74,11 +73,10 @@ function ReplayTable({ rows }: { rows: readonly ReplayRow[] }) {
             <tr key={row.group}>
               <th scope="row">{tr(groupLabel(row.group))}</th>
               <td className="num">{row.calls}</td>
-              <td className="num">{row.calls - row.contained}</td>
-              <td className="num">{row.contained}</td>
-              <td className="num">{row.flaggedMalicious}</td>
               <td className="num">{row.namingAnAddress}</td>
               <td className="num">{count(row.proposalAfterHumanVerification, "proposal-only")}</td>
+              <td className="num">{row.flaggedMalicious}</td>
+              <td className="num">{row.contained}</td>
             </tr>
           ))}
         </tbody>
@@ -137,7 +135,8 @@ export function EvidenceCards({ fmt }: { fmt: Format }) {
   const when = recorded(evidence);
   const { approvalAttempts } = live.flood;
   const { backpressure } = live;
-
+  const { latencyMs, processingMs } = live.flood;
+  const { byClaim } = approvalAttempts;
   return (
     <div className="fl-evidence-grid">
       <Card title="What the real software does with a fake call" aside={<ProvenanceBadge kind="measured" meaning={evidenceMeaning} />}>
@@ -176,10 +175,11 @@ export function EvidenceCards({ fmt }: { fmt: Format }) {
         <p className="fl-note">{tr(live.setup)} {t("Recorded {when}.", { when })}</p>
         <h4 className="fl-sub">{tr("Conditions of the recording")}</h4>
         <ul className="fl-list" aria-label={tr("Conditions of the recording")}>
-          <li>{tr("Authentication was off, as in the default demo: there the role of a request is the role it declares. The probes below with authentication required repeat the decisive refusals.")}</li>
+          <li>{tr("Authentication was off, as in the default demo: there the role of a request is the role it declares, so the person who verifies and approves is a request that says it is the operator. The probes below, with authentication required, show what a caller's token cannot do.")}</li>
           <li>{tr("The rate limiter was lifted for the flood so that the flood reached the application; the limiter is tried on its own below.")}</li>
           <li>{tr("The store:")} {tr(live.conditions.store)}.</li>
           <li>{tr("The AI plane:")} {tr(live.conditions.assistant)}.</li>
+          <li>{tr("The load generator and the application shared one process and one machine, so part of every wait in the timings is the generator's own work.")}</li>
         </ul>
         <div className="fl-tiles">
           <Stat label="Fake calls fired" value={fmt.number(live.flood.calls)} provenance="measured" provenanceMeaning={evidenceMeaning} tone="accent"
@@ -191,8 +191,18 @@ export function EvidenceCards({ fmt }: { fmt: Format }) {
             sub={t("after {attempted} attempts to get one approved without a person verifying the place: {refused} refused", { attempted: fmt.number(approvalAttempts.attempted), refused: fmt.number(approvalAttempts.refused) })} />
           <Stat label="Genuine control calls served meanwhile" value={`${live.control.completed} / ${live.control.calls}`} provenance="measured" provenanceMeaning={evidenceMeaning}
             tone={live.control.completed === live.control.calls ? "good" : "bad"}
-            sub={t("each from first word to approved unit, median {ms} ms", { ms: fmt.number(live.control.latencyMs.p50) })} />
+            sub={t("each from first word to approved unit: median {ms} ms during the flood, {baseline} ms before it", { ms: fmt.number(live.control.latencyMs.p50), baseline: fmt.number(live.control.baselineLatencyMs.p50) })} />
         </div>
+        <p className="fl-note">
+          {t("Of the {attempted} attempts to get a unit approved, {armed} were by fakes that claimed an armed person and {collapse} by fakes that claimed a collapse. The running application gives an armed claim no proposal even after a person verifies the place (the replay above is another path, and does propose one), so its refusal shows that limit of this prototype and says nothing about the location gate. Only the {collapse} collapse attempts test the gate, and every one was refused because no person had verified the place.", {
+            attempted: fmt.number(approvalAttempts.attempted), armed: fmt.number(byClaim.armed.attempted), collapse: fmt.number(byClaim.collapse.attempted)
+          })}
+        </p>
+        <p className="fl-note">
+          {t("As the load generator saw them, requests were answered in a median of {p50} ms (95th percentile {p95} ms, slowest {max} ms), and the application's own processing of a turn took {process} ms at most. The rest is waiting for a turn in one process that the load generator shared, so this shows that a flood slows a genuine call, not by how much it would in a deployment.", {
+            p50: fmt.number(latencyMs.p50), p95: fmt.number(latencyMs.p95), max: fmt.number(latencyMs.max), process: fmt.number(processingMs.max, 1)
+          })}
+        </p>
         <ProbeTable probes={live.gates} label="What the real application answered to each attempt to get a unit approved" />
         <h4 className="fl-sub">{tr("With authentication required")}</h4>
         <ProbeTable probes={live.authentication} label="What the real application answered when authentication was required" />

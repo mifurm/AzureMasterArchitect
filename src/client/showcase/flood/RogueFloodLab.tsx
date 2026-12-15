@@ -7,7 +7,7 @@ import { createFormat, type Format } from "../capacity/format";
 import { Controls } from "./Controls";
 import { CostCard } from "./CostCard";
 import { EvidenceCards, evidenceMeaning } from "./EvidenceCards";
-import { GlossaryCard } from "./GlossaryCard";
+import { Glossary } from "./Glossary";
 import { LadderCard } from "./LadderCard";
 import { LimitsCard } from "./LimitsCard";
 import { MatrixCard } from "./MatrixCard";
@@ -83,7 +83,8 @@ export function RogueFloodLab({ replications = defaultStudySettings.reps, initia
       <LabFrame eyebrow="Resilience under attack" title="The rogue flood" subtitle={rogueFloodMeta.tagline}>
         <div className="fl-stack">
           {study && <OutcomeCallout study={study} selected={selected} fmt={fmt} />}
-          <Controls inputs={inputs} onInputs={change} onRun={() => fire(inputs)} stale={stale} running={running} progress={progress} />
+          {study && <Glossary />}
+          <Controls inputs={inputs} onInputs={change} onRun={() => fire(inputs)} stale={stale} running={running} progress={progress} fmt={fmt} />
 
           {study ? (
             <>
@@ -98,8 +99,6 @@ export function RogueFloodLab({ replications = defaultStudySettings.reps, initia
           ) : (
             <p className="fl-note" role="status">{t("Running the flood: simulated day {done} of {of}", { done: Math.min((progress?.done ?? 0) + 1, replications), of: replications })}</p>
           )}
-
-          <GlossaryCard />
 
           <section aria-label={tr("How to read the numbers")}>
             <h3>{tr("How to read the numbers")}</h3>
@@ -119,6 +118,7 @@ function OutcomeCallout({ study, selected, fmt }: { study: Study; selected: numb
     <Callout tone={outcome.tone} title={outcome.headline}>
       <p>{outcome.verdict}</p>
       <p>{outcome.price}</p>
+      <p>{t("The answer hangs mostly on three things nobody has measured: what a fake call costs an operator, how many of a campaign's calls evade its signature, and how long a flagged call takes. The ranking below says by how much.")}</p>
       <p className="fl-outcome-badge">
         <ProvenanceBadge kind="modelled" />
         <span>{tr("A model of the flood, on the assumptions listed below; read it with the rung you chose in the ladder.")}</span>

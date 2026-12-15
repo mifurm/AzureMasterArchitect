@@ -29,7 +29,7 @@ describe("the flood recorder", () => {
     for (const bad of ["abc", "", "50", "99", "20001", "1e9", "-5", "3.5", "NaN"]) expect(() => parseCalls(bad), bad).toThrow(/--calls/);
   });
 
-  it("records a small flood of every kind against the real application, and what it records passes its own checks", async () => {
+  it("RF-40: records a small flood of every kind against the real application, and what it records passes its own checks", async () => {
     const evidence = await recordFlood({ quick: true });
     expect(validateEvidence(evidence, { allowDirty: true })).toEqual([]);
     const { flood, gates, authentication, backpressure, control } = evidence.live;

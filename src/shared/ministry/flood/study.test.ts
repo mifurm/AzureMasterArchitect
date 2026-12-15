@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { defaultStudySettings, runMatrix, runSensitivity, runStudy, scenarioFor, studySteps, type StudySettings } from "./study.js";
+import { defaultStudySettings, runMatrix, runSensitivity, runStudy, scenarioFor, sensitivityKnobCount, studySteps, type StudySettings } from "./study.js";
 import { presets, rungs } from "./ladder.js";
 import { TIMELINE_STEPS } from "./engine.js";
 
@@ -46,9 +46,11 @@ describe("flood study", () => {
     const study = runStudy(settings());
     const [, , r2, r3, r4] = study.rungs;
     expect(r2.inSlowLane.persons.mean).toBe(0);
-    expect(r3.inSlowLane.persons.mean).toBeGreaterThanOrEqual(0);
-    expect(r4.inSlowLane.persons.mean).toBeGreaterThan(r3.inSlowLane.persons.mean);
-    expect(r4.inSlowLane.notReached.mean).toBeGreaterThan(0);
+    // The campaign lane holds the genuine callers who share the campaign's origin, and the located-first lane adds the ones who cannot be placed.
+    expect(r3.inSlowLane.persons.mean).toBeGreaterThan(5);
+    expect(r4.inSlowLane.persons.mean).toBeGreaterThan(r3.inSlowLane.persons.mean * 1.5);
+    expect(r4.inSlowLane.notReached.mean).toBeGreaterThan(0.1);
+    expect(r4.unlocatable.notReached.mean).toBeGreaterThan(r3.unlocatable.notReached.mean);
   });
 
   it("keeps a timeline of every rung for the representative day, and a quiet day as the reference", () => {
@@ -125,6 +127,18 @@ describe("flood study", () => {
     expect(study.rungs[4].gain.overPrevious!.low).toBeGreaterThan(0);
   });
 
+  it("RF-37: gives, for the callers who needed a unit, the paired difference over the rung before it: the carrier's block does not lower it", () => {
+    const study = runStudy(settings({ reps: 6 }));
+    expect(study.rungs[0].gain.needingUnitOverPrevious).toBeNull();
+    study.rungs.slice(1).forEach((summary, index) => {
+      const before = study.rungs[index];
+      expect(summary.gain.needingUnitOverPrevious?.mean, summary.rung.id).toBeCloseTo(summary.emergenciesNotReached.mean - before.emergenciesNotReached.mean, 10);
+    });
+    // The lanes lower the count, so what they add is below zero; the block raises it, and the difference day by day is above zero.
+    expect(study.rungs[3].gain.needingUnitOverPrevious!.high).toBeLessThan(0);
+    expect(study.rungs[5].gain.needingUnitOverPrevious!.low).toBeGreaterThan(0);
+  });
+
   it("can be run a day at a time, and gives the same study as running it at once", () => {
     const wanted = settings({ presetId: "tarpit", reps: 3 });
     const steps = studySteps(wanted);
@@ -174,51 +188,51 @@ describe("flood matrix", () => {
 });
 
 /**
- * The headline results the documentation quotes (docs/rogue-call-flood.md, section 9.2), at the six days the lab runs. Each
- * is pinned to a band around the number in the table, so that a change to the model that moves a published result has to say
- * so: either the band is widened and the table rewritten, or the change is wrong.
+ * The 36 results the documentation quotes (docs/rogue-call-flood.md §9.2), at the six days the lab runs: for each attack and rung,
+ * the share of genuine callers who got a person within 30 seconds (%), and how many callers who needed a unit never did (a day's
+ * mean). Each is pinned to within half a point and one caller, so that a change to the model that moves a published result has to
+ * say so: either the table in the documentation and these numbers are regenerated together, or the change is wrong.
  */
-describe("the results the documentation quotes", () => {
+const goldens: Record<string, readonly (readonly [number, number])[]> = {
+  "ai-voice": [[20.2, 196], [36.0, 103], [51.1, 70], [71.0, 27], [83.7, 16], [87.1, 23]],
+  "silent": [[13.5, 192], [13.8, 170], [78.1, 18], [98.5, 1], [98.4, 2], [97.3, 9]],
+  "tarpit": [[2.8, 736], [15.3, 559], [90.4, 5], [99.4, 2], [99.2, 3], [98.3, 8]],
+  "autodial": [[57.0, 6], [57.0, 6], [58.8, 4], [61.2, 5], [61.5, 5], [61.5, 5]],
+  "swatting": [[73.0, 17], [83.0, 12], [84.5, 10], [85.4, 9], [87.4, 8], [88.1, 10]],
+  "blended": [[13.5, 361], [16.1, 288], [21.3, 204], [42.6, 102], [76.9, 42], [77.6, 45]]
+};
+
+describe("the results the documentation quotes (RF-38)", () => {
   const six = runMatrix(settings({ reps: 6 }));
-  const share = (preset: string, rung: string): number => six.cells.find((item) => item.preset === preset && item.rung === rung)!.within30.mean * 100;
-  const lost = (preset: string, rung: string): number => six.cells.find((item) => item.preset === preset && item.rung === rung)!.emergenciesNotReached.mean;
-  const within = (value: number, low: number, high: number, label: string) => {
-    expect(value, label).toBeGreaterThanOrEqual(low);
-    expect(value, label).toBeLessThanOrEqual(high);
-  };
+  const found = (preset: string, rung: string) => six.cells.find((item) => item.preset === preset && item.rung === rung)!;
 
-  it("holds for the AI-voice wave: the ladder lifts the share from a fifth to the high eighties, and the last rung raises the share without lowering the emergencies lost", () => {
-    within(share("ai-voice", "r0"), 15, 26, "AI-voice R0");
-    within(share("ai-voice", "r3"), 65, 77, "AI-voice R3");
-    within(share("ai-voice", "r4"), 78, 90, "AI-voice R4");
-    within(share("ai-voice", "r5"), 82, 93, "AI-voice R5");
-    within(lost("ai-voice", "r0"), 150, 250, "AI-voice emergencies at R0");
-    expect(lost("ai-voice", "r5"), "the throttle helps the headline and not the emergencies").toBeGreaterThan(lost("ai-voice", "r4"));
+  it("has a golden for every cell of the matrix", () => {
+    expect(Object.keys(goldens).sort()).toEqual(presets.map((preset) => preset.id).sort());
+    for (const row of Object.values(goldens)) expect(row).toHaveLength(rungs.length);
   });
 
-  it("holds for a flood that only holds the seats: recognised, it is cheap to beat", () => {
-    within(share("silent", "r0"), 9, 20, "silent R0");
-    within(share("silent", "r2"), 70, 88, "silent R2");
-    expect(share("silent", "r3")).toBeGreaterThan(94);
-    expect(share("tarpit", "r0")).toBeLessThan(9);
-    within(share("tarpit", "r2"), 82, 96, "tarpit R2");
-    expect(share("tarpit", "r3")).toBeGreaterThan(94);
-  });
+  for (const preset of presets) {
+    it(`${preset.label}: every rung gives the share and the count in the table, within half a point and one caller`, () => {
+      rungs.forEach((rung, index) => {
+        const [share, count] = goldens[preset.id][index];
+        const cell = found(preset.id, rung.id);
+        expect(Math.abs(cell.within30.mean * 100 - share), `${preset.id} ${rung.id} share ${(cell.within30.mean * 100).toFixed(2)}, table ${share}`).toBeLessThanOrEqual(0.5);
+        expect(Math.abs(cell.emergenciesNotReached.mean - count), `${preset.id} ${rung.id} count ${cell.emergenciesNotReached.mean.toFixed(2)}, table ${count}`).toBeLessThanOrEqual(1);
+      });
+    });
+  }
 
-  it("holds for the attacks no rung beats: real handsets, a hoax that needs a person, and the combined day", () => {
-    for (const rung of rungs) within(share("autodial", rung.id), 52, 67, `autodial ${rung.id}`);
-    for (const rung of rungs) expect(share("swatting", rung.id), `swatting ${rung.id}`).toBeLessThan(93);
-    within(share("swatting", "r0"), 67, 79, "swatting R0");
-    expect(share("blended", "r0")).toBeLessThan(19);
-    within(share("blended", "r3"), 36, 51, "Midsummer R3");
-    within(share("blended", "r4"), 70, 85, "Midsummer R4");
+  it("shows what the table is for: the throttle raises the share and not the callers who needed a unit, and no rung saves real handsets", () => {
+    expect(found("ai-voice", "r5").within30.mean).toBeGreaterThan(found("ai-voice", "r4").within30.mean);
+    expect(found("ai-voice", "r5").emergenciesNotReached.mean).toBeGreaterThan(found("ai-voice", "r4").emergenciesNotReached.mean);
+    for (const rung of rungs) expect(found("autodial", rung.id).within30.mean, `autodial ${rung.id}`).toBeLessThan(0.7);
   });
 });
 
 describe("flood sensitivity", () => {
   it("ranks the unknowns by how far each moves the answer, and says what it moved from", () => {
     const sensitivity = runSensitivity(settings({ presetId: "silent", reps: 2 }), "r3");
-    expect(sensitivity.rows.length).toBeGreaterThanOrEqual(10);
+    expect(sensitivity.rows).toHaveLength(sensitivityKnobCount);
     const swings = sensitivity.rows.map((row) => row.swing);
     expect(swings).toEqual([...swings].sort((a, b) => b - a));
     expect(sensitivity.base.within30).toBeGreaterThan(0);
@@ -233,6 +247,24 @@ describe("flood sensitivity", () => {
     expect(evasion.low.within30).toBeGreaterThan(evasion.high.within30);
   });
 
+  it("starts from the study itself: the base of the ranking is the share and the count the study gives at the same rung on the same days", () => {
+    const wanted = settings({ presetId: "ai-voice", reps: 3 });
+    const sensitivity = runSensitivity(wanted, "r3");
+    const study = runStudy(wanted);
+    expect(sensitivity.base.within30).toBeCloseTo(study.rungs[3].within30.mean, 10);
+    expect(sensitivity.base.emergenciesNotReached).toBeCloseTo(study.rungs[3].emergenciesNotReached.mean, 10);
+  });
+
+  it("names, at the campaign lane against the AI-voice wave, the three unknowns the answer hangs on most: what a fake costs an operator unflagged, how many evade, and what a flagged call costs", () => {
+    const sensitivity = runSensitivity(settings({ presetId: "ai-voice", reps: 6 }), "r3");
+    expect(sensitivity.rows.slice(0, 3).map((row) => row.id)).toEqual(["unflagged-seconds", "evasion", "flagged-seconds"]);
+    // They move the answer by tens of points, where the rest move it by far less.
+    expect(sensitivity.rows[2].swing).toBeGreaterThan(0.2);
+    expect(sensitivity.rows[3].swing).toBeLessThan(sensitivity.rows[2].swing);
+    // The volume that counts as a surge does not move the answer to a flood this size: its price is in the false trips of an ordinary day.
+    expect(sensitivity.rows.find((row) => row.id === "overload-volume")!.swing).toBeLessThan(0.02);
+  });
+
   it("ranks the price as well as the benefit: how many genuine callers share the campaign's origin decides who a lane hurts", () => {
     const sensitivity = runSensitivity(settings({ presetId: "ai-voice", reps: 3 }), "r3");
     const shared = sensitivity.rows.find((row) => row.id === "shared-origin")!;
@@ -240,6 +272,6 @@ describe("flood sensitivity", () => {
     expect(shared.swing).toBeLessThan(0.05);
     expect(shared.high.casualties).toBeGreaterThan(shared.low.casualties + 8);
     const byPrice = [...sensitivity.rows].sort((a, b) => b.priceSwing - a.priceSwing);
-    expect(byPrice.slice(0, 3).map((row) => row.id)).toContain("shared-origin");
+    expect(byPrice[0].id).toBe("shared-origin");
   });
 });
