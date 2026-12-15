@@ -349,7 +349,7 @@ scripts/ai-assurance/  The AI evaluation and red team: attacks, mutators, suites
 ai-assurance/          The committed baseline and policy every release is held to
 scripts/ci/            Pipeline scripts: tool installer, smoke test, provision, release, bootstrap
 scripts/city/          Records the real API for the Northstar City lab (npm run city:record)
-scripts/flood/         Records a flood of fake calls against the real application on loopback for the Rogue flood lab (npm run flood:record), and writes the figures of its document that the model gives (npm run flood:report)
+scripts/flood/         Records a flood of fake calls against the real application on loopback for the Rogue flood lab (npm run flood:record), writes the figures of its document that the model gives (npm run flood:report) and checks that its tests can fail (npm run flood:mutate -- engine|recorder|validator)
 .github/               Workflows (CI, Security, Deploy, AI assurance, Infra, Start database)
 infra/                 Azure Container Apps infrastructure (main.bicep, env.bicepparam)
 deploy/azure-local/    Alternative synthetic deployment on Azure Local (VM and AKS assets)

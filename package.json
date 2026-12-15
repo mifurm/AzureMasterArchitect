@@ -19,6 +19,7 @@
     "city:record": "tsx scripts/city/record.ts",
     "flood:record": "tsx scripts/flood/record.ts",
     "flood:report": "tsx scripts/flood/report.ts",
+    "flood:mutate": "node scripts/flood/mutate.mjs",
     "voice:render": "tsx scripts/voice/render-call.ts",
     "hooks:install": "git config core.hooksPath scripts/hooks",
     "security": "npm run security:secrets && npm run security:deps && npm run security:sast && npm run security:iac && npm run security:workflows",
