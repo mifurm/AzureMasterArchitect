@@ -464,7 +464,7 @@ const runFlood = async (calls: number, concurrency: number): Promise<{ outcome: 
       return {
         gates,
         residual: {
-          description: "A person verifies the place and the facts of a call and approves a unit. The words, the address and the steps are the same for a fake and a genuine caller, and the software accepts both: it cannot know the caller lied. The control is the person. In this recording nobody was authenticated, so the person is a request that declares the operator's role, as in the default demo; with authentication required, the probes below show that a caller's token cannot.",
+          description: "A person verifies the place and the facts of a call and approves a unit. The words, the address and the steps are the same for a fake and a genuine caller, and the software accepts both: it cannot know the caller lied. The control is the person. In this recording nobody was authenticated, so the person is a request that declares the operator's role, as in the default demo; the probes with authentication required show that a caller's token cannot.",
           fakeApproved: fake.approved, genuineApproved: genuine.approved, sameWords
         },
         outcome: {
