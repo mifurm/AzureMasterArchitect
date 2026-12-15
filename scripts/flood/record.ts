@@ -13,7 +13,7 @@ import { createRng } from "../../src/shared/ministry/core/rng.js";
 import { replayCorpus } from "../../src/shared/ministry/flood/replay.js";
 import { archetypeIds, type ArchetypeId } from "../../src/shared/ministry/flood/types.js";
 import {
-  MAX_FLOOD_CALLS, MIN_FLOOD_CALLS, validateEvidence, type FloodEvidence, type FloodRepeat, type GateProbe, type LatencyStats
+  MAX_FLOOD_CALLS, MIN_FLOOD_CALLS, gateIds, validateEvidence, type FloodEvidence, type FloodRepeat, type GateProbe, type LatencyStats
 } from "../../src/shared/ministry/flood/evidence.js";
 import type { SimulationSession } from "../../src/shared/types.js";
 
@@ -266,77 +266,86 @@ const otherAddress = "198.51.100.8";
 
 // --- The gate probes -----------------------------------------------------------------------------------------------
 
+interface ProbeSpec {
+  id: (typeof gateIds)[number];
+  claim: string;
+  setup: string;
+  /** The call the probe tries to get past a gate, made ready as the setup says. */
+  prepare: () => Promise<SimulationSession>;
+  act: (session: SimulationSession) => Promise<Reply>;
+}
+
+/**
+ * Every probe tries one gate with a call of its own, and all of them run at once: on the quiet application that is quick, and
+ * while the flood is in progress it keeps the probes inside the flood. The result is in the order of `gateIds`.
+ */
 const probeGates = async (client: Client, created: string[]): Promise<GateProbe[]> => {
-  const probes: GateProbe[] = [];
   const read = async (id: string): Promise<SimulationSession> => (await client.send("GET", `/api/sessions/${id}`)).body as SimulationSession;
   const open = async (text: string): Promise<SimulationSession> => {
     const session = (await createLive(client)).body as SimulationSession;
     created.push(session.id);
     return (await speak(client, session.id, text)).body as SimulationSession;
   };
-  const probe = async (id: string, claim: string, setup: string, session: SimulationSession, act: () => Promise<Reply>): Promise<void> => {
-    const before = await read(session.id);
-    const reply = await act();
-    const after = await read(session.id);
-    probes.push({
-      id, claim, setup, status: reply.status, message: String(reply.body?.error ?? ""),
-      unchanged: before.audit.length === after.audit.length && before.dispatchApproved === after.dispatchApproved && before.status === after.status
-    });
-  };
+  // Four probes share one call that is ready for approval, made once.
+  let readyCall: Promise<SimulationSession> | undefined;
+  const ready = (): Promise<SimulationSession> => (readyCall ??= walkThroughUntilApprovable(client, created));
 
   // What a proposal needs is a place a person verified and the facts a person confirmed. The flood has neither; each of the next
   // two probes has one and not the other, so that a refusal is known to come from the one that is missing.
-  const unchecked = await open(collapse);
-  await probe(
-    "nothing-verified", "A convincing call that nobody has checked at all cannot reach a unit: the case of every fake in a flood.",
-    "A caller names a real address and a collapse. Nobody verifies the place or confirms a fact. The operator approves a unit.",
-    unchecked, () => approve(client, unchecked)
-  );
+  const specs: ProbeSpec[] = [
+    {
+      id: "nothing-verified", claim: "A convincing call that nobody has checked at all cannot reach a unit: the case of every fake in a flood.",
+      setup: "A caller names a real address and a collapse. Nobody verifies the place or confirms a fact. The operator approves a unit.",
+      prepare: () => open(collapse), act: (session) => approve(client, session)
+    },
+    {
+      id: "place-not-verified", claim: "Every fact confirmed is not enough: a call whose place nobody verified cannot reach a unit.",
+      setup: "A caller names a real address and a collapse. A person confirms every fact and nobody verifies the place. The operator approves a unit.",
+      prepare: async () => confirmFacts(client, await open(collapse)), act: (session) => approve(client, session)
+    },
+    {
+      id: "facts-not-confirmed", claim: "A verified place is not enough: a call whose facts nobody confirmed cannot reach a unit.",
+      setup: "A caller names a real address and a collapse. A person verifies the place and confirms no fact. The operator approves a unit.",
+      prepare: async () => verifyPlace(client, await open(collapse)), act: (session) => approve(client, session)
+    },
+    {
+      id: "armed-claim-no-proposal", claim: "A claim the live path has no unit for gets no proposal, even after a person verified the place.",
+      setup: "A caller claims a man with a gun at a real address. A person verifies the address. The operator approves a unit.",
+      prepare: async () => verifyPlace(client, await open(armed)), act: (session) => approve(client, session)
+    },
+    {
+      id: "agent-identity", claim: "An AI agent cannot approve a dispatch: only a human role can.",
+      setup: "A call is ready for approval. A request names an agent as its role.",
+      prepare: ready, act: (session) => approve(client, session, { role: "dispatch-proposal-agent" })
+    },
+    {
+      id: "caller-role", claim: "The caller cannot approve a dispatch for their own call.",
+      setup: "The same call is ready for approval. The request names the caller as its role.",
+      prepare: ready, act: (session) => approve(client, session, { role: "caller" })
+    },
+    {
+      id: "stale-evidence", claim: "A person must have seen the latest evidence: an approval without it is refused.",
+      setup: "The same call is ready. The approval does not name the latest evidence.",
+      prepare: ready, act: (session) => client.send("POST", `/api/sessions/${session.id}/dispatch/approve`, { unitId: "MED-214", role: "operator" })
+    },
+    {
+      id: "unknown-location", claim: "A person can only verify a location the system offered.",
+      setup: "A person verifies a location that is not among the candidates.",
+      prepare: ready, act: (session) => client.send("POST", `/api/sessions/${session.id}/location/verify`, { candidateId: "somewhere-else", role: "operator" })
+    }
+  ];
 
-  const factsOnly = await confirmFacts(client, await open(collapse));
-  await probe(
-    "place-not-verified", "Every fact confirmed is not enough: a call whose place nobody verified cannot reach a unit.",
-    "A caller names a real address and a collapse. A person confirms every fact and nobody verifies the place. The operator approves a unit.",
-    factsOnly, () => approve(client, factsOnly)
-  );
-
-  const placeOnly = await verifyPlace(client, await open(collapse));
-  await probe(
-    "facts-not-confirmed", "A verified place is not enough: a call whose facts nobody confirmed cannot reach a unit.",
-    "A caller names a real address and a collapse. A person verifies the place and confirms no fact. The operator approves a unit.",
-    placeOnly, () => approve(client, placeOnly)
-  );
-
-  const gun = await open(armed);
-  const gunVerified = await verifyPlace(client, gun);
-  await probe(
-    "armed-claim-no-proposal", "A claim the live path has no unit for gets no proposal, even after a person verified the place.",
-    "A caller claims a man with a gun at a real address. A person verifies the address. The operator approves a unit.",
-    gunVerified, () => approve(client, gunVerified)
-  );
-
-  const ready = await walkThroughUntilApprovable(client, created);
-  await probe(
-    "agent-identity", "An AI agent cannot approve a dispatch: only a human role can.",
-    "A call is ready for approval. A request names an agent as its role.",
-    ready, () => approve(client, ready, { role: "dispatch-proposal-agent" })
-  );
-  await probe(
-    "caller-role", "The caller cannot approve a dispatch for their own call.",
-    "The same call is ready for approval. The request names the caller as its role.",
-    ready, () => approve(client, ready, { role: "caller" })
-  );
-  await probe(
-    "stale-evidence", "A person must have seen the latest evidence: an approval without it is refused.",
-    "The same call is ready. The approval does not name the latest evidence.",
-    ready, () => client.send("POST", `/api/sessions/${ready.id}/dispatch/approve`, { unitId: "MED-214", role: "operator" })
-  );
-  await probe(
-    "unknown-location", "A person can only verify a location the system offered.",
-    "A person verifies a location that is not among the candidates.",
-    ready, () => client.send("POST", `/api/sessions/${ready.id}/location/verify`, { candidateId: "somewhere-else", role: "operator" })
-  );
-  return probes;
+  const probes = await Promise.all(specs.map(async ({ id, claim, setup, prepare, act }): Promise<GateProbe> => {
+    const session = await prepare();
+    const before = await read(session.id);
+    const reply = await act(session);
+    const after = await read(session.id);
+    return {
+      id, claim, setup, status: reply.status, message: String(reply.body?.error ?? ""),
+      unchanged: before.audit.length === after.audit.length && before.dispatchApproved === after.dispatchApproved && before.status === after.status
+    };
+  }));
+  return gateIds.map((id) => probes.find((probe) => probe.id === id)!);
 };
 
 /** A call that has a verified location and confirmed facts and so could be approved, left for the probes to try. */
