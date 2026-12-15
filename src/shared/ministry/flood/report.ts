@@ -1,15 +1,17 @@
 import { calibratedModel, normalDay, simulateBaseline } from "../capacity/queue-sim.js";
 import { runFlood } from "./engine.js";
-import { presetById, presets, rungById, type PresetId } from "./ladder.js";
+import { presetById, presets, rungById, rungs, type PresetId, type RungId } from "./ladder.js";
 import { defaultGenuine, defaultOperations } from "./profiles.js";
 import { median } from "./measures.js";
+import { defaultStudySettings, runMatrix, runSensitivity, runStudy } from "./study.js";
 import { defaultProfiles, generateFloodDay, type FloodProfiles } from "./traffic.js";
 import type { DefenceSet } from "./types.js";
 
 /**
- * The figures of the documentation that are not a cell of the study but a count over many days drawn from a seed: how often and
- * how soon the duty manager notices a flood, how often the overload rule is declared on a day with no flood in it, and how the
- * engine stands against the published baseline. Every day is drawn from a seed this file names, so that a figure can be
+ * The figures of the documentation that are not typed by hand: the matrix of every attack against every rung, the price of each
+ * rung, what the answer hangs on, and the counts over many days drawn from a seed (how often and how soon the duty manager
+ * notices a flood, how often the overload rule is declared on a day with no flood in it, how the engine stands against the
+ * published baseline). Every day is drawn from a seed this file names, so that a figure can be
  * regenerated (`npm run flood:report`) and a test can hold the documentation to it.
  */
 
@@ -184,8 +186,112 @@ export const renderParity = (): string => {
   ].join("\n");
 };
 
+const shortNames: Record<RungId, string> = {
+  r0: "none", r1: "call-in", r2: "AI assist", r3: "campaign lane", r4: "located-first", r5: "carrier throttle"
+};
+
+const sizeOf = (id: PresetId): string => {
+  const { waves, archetypes } = presetById(id);
+  if (waves.length !== 1) return "";
+  const [wave] = waves;
+  const many = (value: number): string => value.toLocaleString("en-GB");
+  if (archetypes[0] === "autodial-storm") return ` (${many((wave.initiationsPerHour * wave.durationMinutes) / 60)} handsets in ${wave.durationMinutes} min)`;
+  return ` (${many(wave.initiationsPerHour)} an hour, ${wave.durationMinutes / 60} h)`;
+};
+
+/**
+ * The share of genuine callers who had a person on the line within 30 seconds, with in brackets the genuine callers a day who
+ * needed a unit and never reached one, for every attack and every rung, over six days a cell at the lab's default sizes.
+ */
+export const renderMatrix = (): string => {
+  const matrix = runMatrix(defaultStudySettings);
+  const rows = presets.map((preset) => {
+    const cells = matrix.rungs.map((rung) => {
+      const cell = matrix.cells.find((item) => item.preset === preset.id && item.rung === rung)!;
+      return `${Math.round(cell.within30.mean * 100)} % (${Math.round(cell.emergenciesNotReached.mean)})`;
+    });
+    return `| ${preset.label}${sizeOf(preset.id)} | ${cells.join(" | ")} |`;
+  });
+  return [
+    `| Attack (illustrative size) | ${rungs.map((rung) => `R${rung.id.slice(1)} ${shortNames[rung.id]}`).join(" | ")} |`,
+    `|---|${rungs.map(() => "---").join("|")}|`,
+    ...rows
+  ].join("\n");
+};
+
+const one = (value: number): string => value.toFixed(1);
+const minus = (text: string): string => text.replace("-", "−");
+/** Whole callers, a half rounded away from zero, so that a change of −10.5 reads −11 and agrees with the two counts it lies between. */
+const whole = (value: number): number => Math.sign(value) * Math.round(Math.abs(value));
+const points = (interval: { mean: number; low: number; high: number }): string =>
+  `${interval.mean >= 0 ? "+" : ""}${minus(one(interval.mean * 100))} points [${minus(one(interval.low * 100))}, ${minus(one(interval.high * 100))}]`;
+const callers = (interval: { mean: number; low: number; high: number }): string =>
+  `${interval.mean >= 0 ? "+" : ""}${minus(String(whole(interval.mean)))} [${minus(String(whole(interval.low)))}, ${minus(String(whole(interval.high)))}]`;
+
+/** The price of each rung for the AI-voice wave, over six days, each rung's gain over the one before paired day by day on the same calls. */
+export const renderPrice = (): string => {
+  const study = runStudy({ ...defaultStudySettings, presetId: "ai-voice" });
+  const rows = study.rungs.map((summary) => {
+    const { gain } = summary;
+    const held = summary.inSlowLane.persons.mean >= 0.5 ? `${one(summary.inSlowLane.persons.mean)} (${Math.round(summary.inSlowLane.notReached.mean * 100)} %)` : "none";
+    const cut = summary.throttled.persons.mean >= 0.5 ? `${one(summary.throttled.persons.mean)} (${Math.round(summary.throttled.notReached.mean * 100)} %)` : "none";
+    const needing = `${Math.round(summary.emergenciesNotReached.mean)}${gain.needingUnitOverPrevious ? ` (${callers(gain.needingUnitOverPrevious)})` : ""}`;
+    return [
+      `R${summary.rung.id.slice(1)}`,
+      `${one(summary.within30.mean * 100)} % ±${one(((summary.within30.high - summary.within30.low) / 2) * 100)}`,
+      gain.overPrevious ? points(gain.overPrevious) : "–",
+      `${one(summary.notReached.mean * 100)} %`,
+      needing,
+      `${one(summary.unlocatable.notReached.mean * 100)} %`,
+      held,
+      cut
+    ].join(" | ");
+  });
+  return [
+    "| Rung | Within 30 s | Gain over the rung before | Never reached | Needed a unit, never reached (change over the rung before) | Genuine callers who cannot be located and never got through | Held in a slow lane (of them never reached) | Cut off by a block (of them never reached) |",
+    "|---|---|---|---|---|---|---|---|",
+    ...rows.map((row) => `| ${row} |`)
+  ].join("\n");
+};
+
+/**
+ * What the answer hangs on, for the AI-voice wave at the campaign lane, over six days a setting: each unknown moved alone to a low
+ * and a high value, the share reached within 30 s at each and how far it moves, then the genuine callers a day the rung's own
+ * measure left without a person at each and how far that moves.
+ */
+export const renderSensitivity = (): string => {
+  const { rows, base } = runSensitivity({ ...defaultStudySettings, presetId: "ai-voice" }, "r3");
+  const lines = rows.map((row) =>
+    `| ${row.label} | ${row.low.label} → ${row.high.label} | ${Math.round(row.low.within30 * 100)} % → ${Math.round(row.high.within30 * 100)} % | ${Math.round(row.swing * 100)} | ${one(row.low.casualties)} → ${one(row.high.casualties)} | ${one(row.priceSwing)} |`);
+  return [
+    `| Unknown, moved alone | Low → high | Within 30 s, low → high | Swing, points | Callers a day left without a person, low → high | Swing, callers |`,
+    "|---|---|---|---|---|---|",
+    ...lines,
+    `| *As the settings stand* | | ${Math.round(base.within30 * 100)} % | | ${one(base.casualties)} | |`
+  ].join("\n");
+};
+
+/**
+ * The price of the located-first lane for the AI-voice wave: the five unknowns that move it most, each moved alone to a low and
+ * a high value, over six days a setting.
+ */
+export const renderPriceDrivers = (): string => {
+  const { rows, base } = runSensitivity({ ...defaultStudySettings, presetId: "ai-voice" }, "r4");
+  const top = [...rows].sort((a, b) => b.priceSwing - a.priceSwing).slice(0, 5);
+  return [
+    "| Unknown, moved alone | Low → high | Callers a day hurt by the located-first lane, low → high | Swing, callers |",
+    "|---|---|---|---|",
+    ...top.map((row) => `| ${row.label} | ${row.low.label} → ${row.high.label} | ${one(row.low.casualties)} → ${one(row.high.casualties)} | ${one(row.priceSwing)} |`),
+    `| *As the settings stand* | | ${one(base.casualties)} | |`
+  ].join("\n");
+};
+
 /** The tables, by the name of the block that holds each in the documentation. */
-export const reportBlocks: Record<"noticing" | "false-trips" | "parity", () => string> = {
+export const reportBlocks: Record<"matrix" | "price" | "sensitivity" | "price-drivers" | "noticing" | "false-trips" | "parity", () => string> = {
+  matrix: renderMatrix,
+  price: renderPrice,
+  sensitivity: renderSensitivity,
+  "price-drivers": renderPriceDrivers,
   noticing: renderNoticing,
   "false-trips": renderFalseTrips,
   parity: renderParity
