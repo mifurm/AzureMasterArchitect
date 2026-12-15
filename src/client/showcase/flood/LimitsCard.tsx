@@ -5,6 +5,7 @@ import { useI18n } from "../../i18n";
 import { Callout, Card, ProvenanceBadge, SourceList } from "../core";
 import { sources } from "../../../shared/ministry/core/baseline";
 import { TableScroll } from "./TableScroll";
+import { assumptionLabel, translateAssumptionValue } from "./values";
 
 export const weaknesses = [
   "The size of every flood is illustrative. Nobody has published how large a real flood in Finland would be: the lab is a stress test of an unreinforced network, not a forecast.",
@@ -92,7 +93,7 @@ function LocationCard() {
 
 /** The honest part: where the model is weak, what the pilot must measure first, and every assumption with the reason for it. */
 export function LimitsCard({ settings }: { settings: StudySettings }) {
-  const { t, tr } = useI18n();
+  const { t, tr, language } = useI18n();
   const rows = describeAssumptions(settings.profiles.genuine, settings.profiles.archetypes, settings.profiles.operations);
   const groups = ["Genuine callers", "Rogue callers", "People and procedures"] as const;
   return (
@@ -112,7 +113,7 @@ export function LimitsCard({ settings }: { settings: StudySettings }) {
       <Card title="Every assumption, with its reason">
         <details className="fl-details">
           <summary>{t("Show the {count} assumptions", { count: rows.length })}</summary>
-          <p className="fl-note">{tr("The table is in English in every language: it is the model's own record, and the same words are in the documentation. A control marks the values you can change here; the rest are values in the code that a pilot would replace.")}</p>
+          <p className="fl-note">{tr("A control marks the values you can change here; the rest are values in the code that a pilot would replace.")}</p>
           {groups.map((group) => (
             <TableScroll key={group} label={tr(group)}>
               <table className="fl-table">
@@ -129,11 +130,11 @@ export function LimitsCard({ settings }: { settings: StudySettings }) {
                 <tbody>
                   {rows.filter((row) => row.group === group).map((row) => (
                     <tr key={`${row.group}-${row.label}`}>
-                      <th scope="row">{row.label}</th>
-                      <td>{row.value}</td>
+                      <th scope="row">{assumptionLabel(row.label, tr)}</th>
+                      <td>{translateAssumptionValue(row.value, language)}</td>
                       <td><ProvenanceBadge kind={row.note.status === "published" ? "published" : "unmeasured"} /></td>
                       <td>{row.slider ? tr("A control") : tr("The code")}</td>
-                      <td>{row.note.why}</td>
+                      <td>{tr(row.note.why)}</td>
                     </tr>
                   ))}
                 </tbody>

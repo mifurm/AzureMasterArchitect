@@ -3,8 +3,9 @@
 // in messages.ts, messages.operator.ts, messages.scenarios.ts or messages.city.ts (the catalogue is checked for it).
 // Terms follow the existing catalogue: caller = soittaja / inringare, operator = päivystäjä / operatör, supervisor = vuoromestari / skiftledare.
 // A carrier is a teleoperaattori / teleoperatör, never an operator, because an operator here is the person who answers.
-// The headings, buttons, sentences built from numbers, the caveats and the presenter's notes of the lab are translated. The only English
-// that stays is what the recording wrote as its own words (the probes), the table of assumptions, and the names of files and commands.
+// The headings, buttons, sentences built from numbers, the caveats, the presenter's notes, what the recording tried and the table of
+// assumptions (its values by the rules of showcase/flood/values.ts) are translated. The only English that stays is what the
+// application itself answered in the recording, and the names of files and commands.
 export const floodMessages = {
   // The lab
   "The rogue flood": ["Valepuheluiden tulva", "Flödet av falska samtal"],
@@ -614,10 +615,6 @@ export const floodMessages = {
   "Set by": ["Asettaja", "Ställs in av"],
   "A control": ["Säädin", "Ett reglage"],
   "The code": ["Koodi", "Koden"],
-  "The table is in English in every language: it is the model's own record, and the same words are in the documentation. A control marks the values you can change here; the rest are values in the code that a pilot would replace.": [
-    "Taulukko on englanniksi kaikilla kielillä: se on mallin oma kirjaus, ja samat sanat ovat dokumentaatiossa. Säädin merkitsee arvot, joita voit muuttaa täällä; loput ovat koodin arvoja, jotka pilotti korvaisi.",
-    "Tabellen är på engelska på alla språk: den är modellens egen journal, och samma ord finns i dokumentationen. Ett reglage markerar de värden du kan ändra här; resten är värden i koden som en pilot skulle ersätta."
-  ],
   "The size of every flood is illustrative. Nobody has published how large a real flood in Finland would be: the lab is a stress test of an unreinforced network, not a forecast.": [
     "Jokaisen tulvan koko on havainnollinen. Kukaan ei ole julkaissut, kuinka suuri todellinen tulva Suomessa olisi: laboratorio on vahvistamattoman verkon stressitesti, ei ennuste.",
     "Storleken på varje flöde är illustrativ. Ingen har publicerat hur stort ett verkligt flöde i Finland skulle vara: labbet är ett stresstest av ett oförstärkt nät, inte en prognos."
@@ -823,6 +820,8 @@ export const floodMessages = {
     "Ett flöde av falska samtal behöver inte lura någon: det räcker att det håller operatörerna sysselsatta medan de som verkligen behöver hjälp väntar. Det här labbet riktar sex sorters flöden, många från linjer som inte går att placera på en karta, mot en modell av de finska nödcentralerna. Det frågar vilka som ändå kommer fram, vad varje försvar kostar de inringare det träffar och vad inget försvar kan lova. Försvaren är ordnade som steg, och varje steg omfattar stegen under det: mer personal inkallad, en assistent som flaggar tveksamma samtal, en långsammare kö för samtal som liknar varandra, en långsammare kö för samtal som inte går att placera och ett block hos teleoperatören."
   ],
   "each attack's own": ["kunkin hyökkäyksen oma", "varje attacks egen"],
+  "How often an operator trusts a wrong flag": ["Kuinka usein päivystäjä luottaa väärään merkintään", "Hur ofta en operatör litar på en felaktig flagga"],
+  "Genuine callers who cannot speak": ["Oikeat soittajat, jotka eivät pysty puhumaan", "Riktiga inringare som inte kan tala"],
   "How many of the texts to 112, which anyone can now send from any number, are fakes, and what would a flood of them cost the people who answer them?": [
     "Kuinka moni numeroon 112 lähetetyistä tekstiviesteistä, joita kuka tahansa voi nyt lähettää mistä numerosta tahansa, on valeviestejä, ja mitä niiden tulva maksaisi niille, jotka niihin vastaavat?",
     "Hur många av textmeddelandena till 112, som vem som helst nu kan skicka från vilket nummer som helst, är falska, och vad skulle ett flöde av dem kosta dem som besvarar dem?"
@@ -968,5 +967,138 @@ export const floodMessages = {
   "A call is waiting for its place to be verified. A request with a caller's token names the operator role and tries to verify the place.": [
     "Puhelu odottaa paikan varmistamista. Soittajan valtuustunnisteella tehty pyyntö nimeää päivystäjän roolin ja yrittää varmistaa paikan.",
     "Ett samtal väntar på att platsen ska verifieras. En begäran med en inringares token anger operatörsrollen och försöker verifiera platsen."
+  ],
+
+  // The table of assumptions: its names, its reasons and, in values.ts, its values
+  "A control marks the values you can change here; the rest are values in the code that a pilot would replace.": [
+    "Säädin merkitsee arvot, joita voit muuttaa tässä; loput ovat koodin arvoja, jotka pilotti korvaisi.",
+    "En reglage markerar de värden du kan ändra här; resten är värden i koden som en pilot skulle ersätta."
+  ],
+  "Share of the calls that belong to 112 and become a task for a unit": ["Puhelujen osuus, jotka kuuluvat numeroon 112 ja joista tulee yksikölle tehtävä", "Andel av samtalen som hör till 112 och blir ett uppdrag för en enhet"],
+  "Dials again after hanging up": ["Soittaa uudelleen katkaistuaan puhelun", "Ringer igen efter att ha lagt på"],
+  "Callers who cannot speak": ["Soittajat, jotka eivät pysty puhumaan", "Inringare som inte kan tala"],
+  "Overload noticed": ["Ylikuormitus huomataan", "Överbelastning upptäcks"],
+  "Overload noticed without the AI plane": ["Ylikuormitus huomataan ilman tekoälytasoa", "Överbelastning upptäcks utan AI-lagret"],
+  "Detector: calls with one signature": ["Tunnistin: puhelut, joilla on sama tunniste", "Detektor: samtal med samma signatur"],
+  "Slow lane guaranteed share of service": ["Hitaan kaistan taattu palveluosuus", "Långsamma filens garanterade andel av tjänsten"],
+  "A lane lapses": ["Kaista raukeaa", "En fil upphör"],
+  "Operator releases a flagged caller who could not speak": ["Päivystäjä päästää menemään merkityn soittajan, joka ei pystynyt puhumaan", "Operatören släpper iväg en flaggad inringare som inte kunde tala"],
+  "The assistant shortens a genuine call": ["Avustaja lyhentää oikeaa puhelua", "Assistenten förkortar ett riktigt samtal"],
+  "operator seconds per call": ["päivystäjän sekunnit puhelua kohti", "operatörssekunder per samtal"],
+  "where the call comes from": ["mistä puhelu tulee", "var samtalet kommer ifrån"],
+  "calls that cannot be placed on a map": ["puhelut, joita ei voi paikantaa kartalle", "samtal som inte går att placera på en karta"],
+  "patience and tries": ["kärsivällisyys ja yritykset", "tålamod och försök"],
+  "calls that name a real address": ["puhelut, jotka nimeävät todellisen osoitteen", "samtal som anger en verklig adress"],
+  "1,384,720 tasks from 2,652,550 notifications in 2025, over the 81 % of notifications that belong to 112.": [
+    "1\u00a0384\u00a0720 tehtävää 2\u00a0652\u00a0550 ilmoituksesta vuonna 2025, laskettuna niistä 81 %:sta ilmoituksista, jotka kuuluvat numeroon 112.",
+    "1\u00a0384\u00a0720 uppdrag av 2\u00a0652\u00a0550 anmälningar under 2025, av de 81 % av anmälningarna som hör till 112."
+  ],
+  "Nobody publishes it, and the surge twin has no abandonment at all. 75 s is long enough that almost nobody hangs up on a normal day and short enough to matter in a flood.": [
+    "Kukaan ei julkaise sitä, eikä ylikuormituskaksosella ole lainkaan puhelun hylkäämistä. 75 s on riittävän pitkä, jotta tavallisena päivänä lähes kukaan ei katkaise puhelua, ja riittävän lyhyt vaikuttaakseen tulvassa.",
+    "Ingen publicerar det, och överbelastningstvillingen har ingen övergivning alls. 75 s är så långt att nästan ingen lägger på en vanlig dag och så kort att det spelar roll i ett flöde."
+  ],
+  "After the last try the lab counts the person as not reached by telephone. In life that person might text or ask a neighbour, so this is the cautious reading.": [
+    "Viimeisen yrityksen jälkeen laboratorio laskee henkilön tavoittamattomaksi puhelimitse. Elämässä hän voisi lähettää tekstiviestin tai pyytää apua naapurilta, joten tämä on varovainen tulkinta.",
+    "Efter sista försöket räknar labbet personen som inte nådd per telefon. I verkligheten kan personen skicka sms eller be en granne, så det här är den försiktiga tolkningen."
+  ],
+  "112.fi says that AML is in every phone sold in Europe since March 2022, that in Finland the AML position of a foreign subscription arrives only from Android phones, that the positioning request can be made to phones on the networks of the mobile operators operating in Finland, and that a flat or a floor cannot be located precisely. What share of genuine calls arrives without a usable position has not been published. It decides who a located-first lane delays.": [
+    "112.fi kertoo, että AML on jokaisessa Euroopassa maaliskuun 2022 jälkeen myydyssä puhelimessa, että Suomessa ulkomaisen liittymän AML-paikannus tulee vain Android-puhelimista, että paikannuspyyntö voidaan tehdä Suomessa toimivien matkaviestinoperaattoreiden verkoissa oleviin puhelimiin ja että asuntoa tai kerrosta ei voi paikantaa tarkasti. Sitä, kuinka suuri osa oikeista puheluista tulee ilman käyttökelpoista paikkatietoa, ei ole julkaistu. Se ratkaisee, ketä paikannetut ensin -kaista viivästyttää.",
+    "112.fi säger att AML finns i varje telefon som sålts i Europa sedan mars 2022, att AML-positionen för ett utländskt abonnemang i Finland bara kommer från Android-telefoner, att positioneringsförfrågan kan göras till telefoner i nät hos de mobiloperatörer som verkar i Finland och att en lägenhet eller en våning inte kan lokaliseras exakt. Vilken andel av de riktiga samtalen som kommer utan användbar position har inte publicerats. Det avgör vem en lokaliserade först-fil fördröjer."
+  ],
+  "No published figure; small and not zero. It is why silence is never treated as safe and why a silent call cannot be released unheard.": [
+    "Julkaistua lukua ei ole; pieni, mutta ei nolla. Siksi hiljaisuutta ei koskaan pidetä turvallisena eikä hiljaista puhelua voi päästää menemään kuuntelematta.",
+    "Ingen publicerad siffra; liten men inte noll. Det är därför tystnad aldrig behandlas som säker och ett tyst samtal inte kan släppas iväg ohört."
+  ],
+  "Nobody publishes how a campaign's origin overlaps with genuine traffic. A campaign from a rarely used range shares it with almost nobody (one in 400 if origins were spread evenly); one that borrows a big carrier's numbers shares it with many. It decides how many genuine callers a signature lane delays.": [
+    "Kukaan ei julkaise, miten kampanjan alkuperä menee päällekkäin oikean liikenteen kanssa. Harvoin käytetystä numerosarjasta tuleva kampanja jakaa sen lähes kenenkään kanssa (yksi 400:sta, jos alkuperät olisivat jakautuneet tasaisesti); suuren teleoperaattorin numeroita lainaava jakaa sen monien kanssa. Se ratkaisee, kuinka monta oikeaa soittajaa tunnistekaista viivästyttää.",
+    "Ingen publicerar hur en kampanjs ursprung överlappar med riktig trafik. En kampanj från en sällan använd serie delar det med nästan ingen (en av 400 om ursprungen vore jämnt fördelade); en som lånar en stor teleoperatörs nummer delar det med många. Det avgör hur många riktiga inringare en signaturfil fördröjer."
+  ],
+  "A person answers, speaks, listens for background sound, repeats once and follows the silent-call routine. Flagged: still listens, then releases.": [
+    "Ihminen vastaa, puhuu, kuuntelee taustaääniä, toistaa kerran ja noudattaa hiljaisen puhelun rutiinia. Merkitty: kuuntelee yhä, päästää sitten menemään.",
+    "En människa svarar, talar, lyssnar efter bakgrundsljud, upprepar en gång och följer rutinen för tysta samtal. Flaggat: lyssnar fortfarande och släpper sedan iväg."
+  ],
+  "The shape of the documented pattern, not a measurement: a campaign that varies its origin is not found by its origin.": [
+    "Dokumentoidun mallin muoto, ei mittaus: kampanjaa, joka vaihtelee alkuperäänsä, ei löydetä sen alkuperästä.",
+    "Formen på det dokumenterade mönstret, inte en mätning: en kampanj som varierar sitt ursprung hittas inte på sitt ursprung."
+  ],
+  "A flood of silent calls from VoIP services, spoofed numbers or compromised exchanges carries no handset position. Assumed, from the sources CISA names for such floods.": [
+    "VoIP-palveluista, väärennetyistä numeroista tai vallatuista vaihteista tulevalla hiljaisten puheluiden tulvalla ei ole puhelimen paikannusta. Oletus, perustuen lähteisiin, jotka CISA mainitsee tällaisille tulville.",
+    "Ett flöde av tysta samtal från VoIP-tjänster, förfalskade nummer eller kapade växlar bär ingen telefonposition. Antaget, utifrån de källor CISA nämner för sådana flöden."
+  ],
+  "Invented from the pattern of the documented case: a tarpit never hangs up, a bot gives up after about a minute and a storm of real handsets keeps dialling.": [
+    "Keksitty dokumentoidun tapauksen mallista: linjaa varaava robotti ei koskaan katkaise, botti luovuttaa noin minuutin jälkeen ja oikeiden puhelimien myrsky jatkaa soittamista.",
+    "Påhittat utifrån mönstret i det dokumenterade fallet: en robot som håller linjen lägger aldrig på, en bot ger upp efter ungefär en minut och en storm av riktiga telefoner fortsätter ringa."
+  ],
+  "The pattern of the documented case: the calls are silent, or the caller says nothing about a place.": [
+    "Dokumentoidun tapauksen malli: puhelut ovat hiljaisia, tai soittaja ei kerro mitään paikasta.",
+    "Mönstret i det dokumenterade fallet: samtalen är tysta, eller så säger den som ringer inget om en plats."
+  ],
+  "The recording or the noise runs on until a person decides it is not a person. Flagged: confirms and releases.": [
+    "Nauhoite tai kohina jatkuu, kunnes ihminen päättää, ettei kyseessä ole ihminen. Merkitty: vahvistaa ja päästää menemään.",
+    "Inspelningen eller bruset fortsätter tills en människa avgör att det inte är en människa. Flaggat: bekräftar och släpper iväg."
+  ],
+  "The same dialers as the silent calls, so the same position. Assumed.": [
+    "Samat soittajat kuin hiljaisissa puheluissa, joten sama paikannus. Oletus.",
+    "Samma uppringare som de tysta samtalen, alltså samma position. Antaget."
+  ],
+  "The owner is asked whether the call was meant. Flagged: the campaign card says what is happening.": [
+    "Omistajalta kysytään, tarkoittiko hän puhelua. Merkitty: kampanjakortti kertoo, mitä tapahtuu.",
+    "Ägaren tillfrågas om samtalet var avsett. Flaggat: kampanjkortet säger vad som händer."
+  ],
+  "Real handsets: the position arrives. This is the one flood whose calls can be placed. Assumed from the Arizona case, where the calls were real phones.": [
+    "Oikeat puhelimet: paikannus tulee perille. Tämä on ainoa tulva, jonka puhelut voi paikantaa. Oletus Arizonan tapauksesta, jossa puhelut tulivat oikeista puhelimista.",
+    "Riktiga telefoner: positionen kommer fram. Det här är det enda flödet vars samtal går att placera. Antaget utifrån Arizona-fallet, där samtalen kom från riktiga telefoner."
+  ],
+  "A person must treat an armed incident as real. A flag adds evidence, many identical calls, that lets a person close it a little sooner (assumed a sixth less), never as soon as a silent call.": [
+    "Ihmisen on käsiteltävä aseellista tapahtumaa todellisena. Merkintä lisää näyttöä, monta samanlaista puhelua, jonka avulla ihminen voi päättää sen hieman aiemmin (oletettu kuudesosa vähemmän), ei koskaan yhtä aikaisin kuin hiljaisen puhelun.",
+    "En människa måste behandla en väpnad händelse som verklig. En flagga tillför underlag, många identiska samtal, som låter en människa avsluta den något tidigare (antaget en sjättedel mindre), aldrig lika snabbt som ett tyst samtal."
+  ],
+  "Callers use voice services and spoofed numbers, so most calls arrive without a handset position and some come from a handset elsewhere. Assumed: nobody has published the shares.": [
+    "Soittajat käyttävät äänipalveluja ja väärennettyjä numeroita, joten useimmat puhelut tulevat ilman puhelimen paikannusta ja osa puhelimesta muualta. Oletus: kukaan ei ole julkaissut osuuksia.",
+    "De som ringer använder röstjänster och förfalskade nummer, så de flesta samtal kommer utan telefonposition och en del från en telefon någon annanstans. Antaget: ingen har publicerat andelarna."
+  ],
+  "The point of a swatting call is to send units to an address that exists. The share is an assumption.": [
+    "Swatting-puhelun tarkoitus on saada yksiköt lähtemään olemassa olevaan osoitteeseen. Osuus on oletus.",
+    "Poängen med ett swatting-samtal är att skicka enheter till en adress som finns. Andelen är ett antagande."
+  ],
+  "Nothing in the words tells it from a real call. A flag adds evidence, many identical calls, that lets a person close it somewhat sooner (assumed a quarter less), never as soon as a silent call.": [
+    "Sanoissa ei ole mitään, mikä erottaisi sen oikeasta puhelusta. Merkintä lisää näyttöä, monta samanlaista puhelua, jonka avulla ihminen voi päättää sen jonkin verran aiemmin (oletettu neljänneksen vähemmän), ei koskaan yhtä aikaisin kuin hiljaisen puhelun.",
+    "Ingenting i orden skiljer det från ett riktigt samtal. En flagga tillför underlag, många identiska samtal, som låter en människa avsluta det något tidigare (antaget en fjärdedel mindre), aldrig lika snabbt som ett tyst samtal."
+  ],
+  "Synthetic voices are placed through voice services, so most calls arrive without a handset position. Assumed: nobody has published the shares.": [
+    "Synteettiset äänet soitetaan äänipalveluiden kautta, joten useimmat puhelut tulevat ilman puhelimen paikannusta. Oletus: kukaan ei ole julkaissut osuuksia.",
+    "Syntetiska röster läggs via röstjänster, så de flesta samtal kommer utan telefonposition. Antaget: ingen har publicerat andelarna."
+  ],
+  "The Agency's own measure, read the way a duty manager reads a wallboard, with the volume of first calls beside it. Nobody publishes the level at which staff are called in. The volume condition is there because the model's roster, which trails the demand profile by an hour, dips below the level at a shift change on 15 of 200 ordinary days and on 43 of 200 Midsummer-baseline days when the condition is taken away, and a duty manager does not treat that as an overload.": [
+    "Viraston oma mittari, luettuna niin kuin päivystävä esimies lukee seinänäyttöä, ensipuheluiden määrä rinnalla. Kukaan ei julkaise tasoa, jolla henkilöstöä kutsutaan töihin. Määräehto on siinä, koska mallin miehitys, joka seuraa kysyntäprofiilia tunnin jäljessä, painuu tason alle vuoronvaihdossa 15 päivänä 200:sta tavallisesta päivästä ja 43 päivänä 200:sta juhannusperustason päivästä, kun ehto otetaan pois, eikä päivystävä esimies pidä sitä ylikuormituksena.",
+    "Myndighetens eget mått, avläst som en jourhavande chef läser en väggskärm, med volymen av första samtal bredvid. Ingen publicerar den nivå där personal kallas in. Volymvillkoret finns eftersom modellens bemanning, som släpar efter efterfrågeprofilen med en timme, hamnar under nivån vid ett skiftbyte under 15 av 200 vanliga dagar och 43 av 200 midsommarbasdagar när villkoret tas bort, och en jourhavande chef ser inte det som en överbelastning."
+  ],
+  "A person reads, checks and decides; nothing here can be automatic.": ["Ihminen lukee, tarkistaa ja päättää; mikään tässä ei voi olla automaattista.", "En människa läser, kontrollerar och beslutar; inget här kan vara automatiskt."],
+  "The wallboard shows the service level at once; saying why takes longer.": ["Seinänäyttö näyttää palvelutason heti; syyn selvittäminen vie pidempään.", "Väggskärmen visar servicenivån direkt; att säga varför tar längre tid."],
+  "Set far above what normal traffic produces: over thirty normal days it never fires (a test). A flood below roughly a hundred calls an hour with one signature is found late or not at all, and a flood spread over many signatures is not found.": [
+    "Asetettu paljon korkeammalle kuin tavallinen liikenne tuottaa: kolmenkymmenen tavallisen päivän aikana se ei laukea kertaakaan (testi). Tulva, jossa on alle noin sata puhelua tunnissa yhdellä tunnisteella, löytyy myöhään tai ei lainkaan, eikä monelle tunnisteelle levinnyttä tulvaa löydetä.",
+    "Satt långt över vad normal trafik ger: under trettio vanliga dagar utlöses den aldrig (ett test). Ett flöde under ungefär hundra samtal i timmen med en signatur upptäcks sent eller inte alls, och ett flöde spritt över många signaturer upptäcks inte."
+  ],
+  "More buckets mean fewer genuine callers share a campaign's signature. Real traffic is skewed (one large carrier is one large bucket), which the lab does not model: a pilot has to give every bucket its own baseline.": [
+    "Mitä enemmän lokeroita, sitä harvemmat oikeat soittajat jakavat kampanjan tunnisteen. Oikea liikenne on vinoutunutta (yksi suuri teleoperaattori on yksi suuri lokero), mitä laboratorio ei mallinna: pilotin on annettava jokaiselle lokerolle oma perustasonsa.",
+    "Fler grupper betyder att färre riktiga inringare delar en kampanjs signatur. Verklig trafik är skev (en stor teleoperatör är en stor grupp), vilket labbet inte modellerar: en pilot måste ge varje grupp sin egen baslinje."
+  ],
+  "A lane may delay a call and may never drop it. This is the price: raise it and the callers caught in the lane are answered sooner, and the flood takes more of the seats.": [
+    "Kaista saa viivästyttää puhelua, mutta ei koskaan pudottaa sitä. Tämä on hinta: nosta sitä, niin kaistalle jääneisiin vastataan aiemmin, ja tulva vie enemmän paikkoja.",
+    "En fil får fördröja ett samtal men aldrig släppa det. Det här är priset: höj det så besvaras de som fastnat i filen tidigare, och flödet tar fler platser."
+  ],
+  "A person would not leave a lane in place all night. The time is an assumption.": ["Ihminen ei jättäisi kaistaa paikalleen koko yöksi. Aika on oletus.", "En människa skulle inte låta en fil ligga kvar hela natten. Tiden är ett antagande."],
+  "Reaching people and travelling takes time; the size is illustrative.": ["Ihmisten tavoittaminen ja matkustaminen vie aikaa; koko on havainnollinen.", "Att nå människor och resa tar tid; storleken är illustrativ."],
+  "Only the delay and the lifting are modelled; it is a request to a third party, and whether a carrier may block an origin that also carries emergency calls is not examined here. The block also removes the calls of genuine callers on the same origin, and the lab counts them.": [
+    "Vain viive ja purkaminen on mallinnettu; kyse on pyynnöstä kolmannelle osapuolelle, eikä tässä tutkita, saako teleoperaattori estää alkuperän, jonka kautta kulkee myös hätäpuheluita. Este poistaa myös saman alkuperän oikeiden soittajien puhelut, ja laboratorio laskee ne.",
+    "Bara fördröjningen och hävandet modelleras; det är en begäran till en tredje part, och om en teleoperatör får blockera ett ursprung som också bär nödsamtal undersöks inte här. Blocket tar också bort samtalen från riktiga inringare på samma ursprung, och labbet räknar dem."
+  ],
+  "The repository's own lab on automation bias measures this on a person, not on a population; this is a placeholder to price the risk.": [
+    "Tämän tietovaraston oma automaatiovinouman laboratorio mittaa tätä yhdellä ihmisellä, ei väestöllä; tämä on paikkamerkki riskin hinnoitteluun.",
+    "Förvarets eget labb om automationsbias mäter detta på en person, inte på en population; detta är en platshållare för att prissätta risken."
+  ],
+  "Zero: the surge twin hypothesises a saving, the flood lab does not, so that no benefit is counted for the assistant on genuine calls and a flood is not made to look better than it is.": [
+    "Nolla: ylikuormituskaksonen olettaa säästön, tulvalaboratorio ei, jotta avustajalle ei lasketa hyötyä oikeissa puheluissa eikä tulvaa saada näyttämään paremmalta kuin se on.",
+    "Noll: överbelastningstvillingen antar en besparing, flödeslabbet gör det inte, så att ingen nytta räknas för assistenten på riktiga samtal och ett flöde inte får se bättre ut än det är."
   ]
 } satisfies Record<string, readonly [string, string]>;

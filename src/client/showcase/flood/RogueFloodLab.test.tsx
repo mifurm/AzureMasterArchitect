@@ -125,12 +125,29 @@ describe("rogue flood lab", () => {
 
   it("lets the share of fake calls with no usable position, and the genuine callers who share a campaign's origin, be set", async () => {
     await mounted();
+    // The slider does nothing until its switch is on: it says so, and cannot be moved.
+    const noPosition = screen.getByLabelText(/Fake calls with no usable position/);
+    expect(noPosition).toBeDisabled();
+    expect(within(noPosition.closest("label") as HTMLElement).getByText("each attack's own")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("checkbox", { name: /Set the share of fake calls that cannot be placed on a map/ }));
+    expect(screen.getByLabelText(/Fake calls with no usable position/)).toBeEnabled();
     fireEvent.change(screen.getByLabelText(/Fake calls with no usable position/), { target: { value: "0.5" } });
-    expect(screen.getByRole("checkbox", { name: /Set the share of fake calls that cannot be placed on a map/ })).toBeChecked();
+    // The label keeps its percent sign on the line of its figure (a no-break space); the matcher reads whitespace as one.
+    expect(within(screen.getByLabelText(/Fake calls with no usable position/).closest("label") as HTMLElement).getByText("50 %")).toBeInTheDocument();
     expect(screen.getByText(/The settings changed: fire the flood again/)).toBeInTheDocument();
     const shared = screen.getByLabelText(/Genuine callers who share the campaign's origin/);
     fireEvent.change(shared, { target: { value: "0.05" } });
     expect(within(shared.closest("label") as HTMLElement).getByText("5 %")).toBeInTheDocument();
+  });
+
+  it("does the same for the share of the flood that hides from the detector", async () => {
+    await mounted();
+    const evasion = screen.getByLabelText(/Calls that evade the signature/);
+    expect(evasion).toBeDisabled();
+    expect(within(evasion.closest("label") as HTMLElement).getByText("each attack's own")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("checkbox", { name: /Set the share of the flood that hides from the detector/ }));
+    expect(screen.getByLabelText(/Calls that evade the signature/)).toBeEnabled();
+    expect(within(screen.getByLabelText(/Calls that evade the signature/).closest("label") as HTMLElement).getByText("30 %")).toBeInTheDocument();
   });
 
   it("draws the day around the flood as charts a screen reader can read, and lists what happened in order", async () => {
@@ -223,7 +240,7 @@ describe("rogue flood lab", () => {
     const controls = rows.filter((row) => row.children[3]?.textContent === "A control");
     expect(controls).toHaveLength(expected.filter((row) => row.slider).length);
     expect(controls.length).toBeGreaterThanOrEqual(8);
-    expect(details.textContent).toMatch(/The table is in English in every language/);
+    expect(details.textContent).toMatch(/A control marks the values you can change here/);
   });
 
   it("RF-42: gives the words of the page in plain language, folded away under the answer and with no figure of its own", async () => {
@@ -271,7 +288,7 @@ describe("rogue flood lab", () => {
     expect(localise("fi", rogueFloodMeta.notes.message)).toMatch(/Avustaja ei koskaan hylkää puhelua oman harkintansa mukaan/);
   });
 
-  it("RF-39: translates the headings, the sentences built from numbers, the events of the day and the caveats, and leaves the probes of the recording in English", async () => {
+  it("RF-39: translates the headings, the sentences built from numbers, the events of the day and the caveats, and the words of what the recording tried; only the application's own answers stay in English", async () => {
     localStorage.setItem(languageStorageKey, "fi");
     mount();
     await screen.findByRole("list", { name: "Puolustusportaat" }, { timeout: 20_000 });
@@ -285,15 +302,18 @@ describe("rogue flood lab", () => {
     expect(screen.getByText("Sivulla käytetyt sanat")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Miksi paikannus on vaikein osa" })).toBeInTheDocument();
     expect(screen.getByText(/Havainnollinen: \d+(,\d)? kertaa iltapäivän tavallinen määrä\./)).toBeInTheDocument();
-    // The recording's own caveats are translated too, and only the wording of its probes stays as recorded.
+    // The recording's own caveats are translated too, and so is what was tried: only what the application answered stays as it said it.
     await screen.findByText("Tulvasta hyväksytyt yksiköt", {}, { timeout: 10_000 });
     const legend = screen.getByRole("list", { name: "Näin luet lukuja" });
     expect(within(legend).getByText(/Tallennettu kerran komennolla npm run flood:record/)).toBeInTheDocument();
     expect(screen.getByRole("list", { name: "Tallenteen olosuhteet" })).toHaveTextContent(/Tunnistautuminen oli pois päältä/);
     expect(screen.getByText(/Ihminen varmistaa puhelun paikan ja tosiasiat/)).toBeInTheDocument();
     expect(screen.getByText(/Oikea Express-sovellus ja oikea istuntotalletus/)).toBeInTheDocument();
-    expect(screen.getByText("Kokeiden sanamuoto kuuluu tallenteelle ja pysyy englanniksi.")).toBeInTheDocument();
-    expect(screen.getByText("A call whose location nobody has verified cannot reach a unit, however convincing it is.")).toBeInTheDocument();
+    expect(screen.getByText("Sovelluksen vastaukset on lainattu sen omilla englanninkielisillä sanoilla; se, mitä yritettiin, on käännetty.")).toBeInTheDocument();
+    expect(screen.getAllByText("Vakuuttava puhelu, jota kukaan ei ole tarkistanut lainkaan, ei pääse yksikölle asti: sellainen on jokainen tulvan valepuhelu.").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText("Tulvan aikana").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText("No dispatch proposal is awaiting approval.", { exact: false }).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText(/koodin versio [0-9a-f]{7}/).length).toBeGreaterThanOrEqual(1);
   });
 });
 

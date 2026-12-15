@@ -4,7 +4,7 @@ import { I18nProvider, languageStorageKey, localise, translate } from "../../i18
 import { messages } from "../../messages";
 import { presets, rungs } from "../../../shared/ministry/flood/ladder";
 import { archetypeProfiles } from "../../../shared/ministry/flood/profiles";
-import { defaultStudySettings, runStudy } from "../../../shared/ministry/flood/study";
+import { defaultStudySettings, runStudy, sensitivitySteps } from "../../../shared/ministry/flood/study";
 import type { FloodEvidence } from "../../../shared/ministry/flood/evidence";
 import evidenceJson from "./evidence.json";
 import { createFormat } from "../capacity/format";
@@ -35,11 +35,10 @@ afterEach(() => {
 
 const evidence = evidenceJson as unknown as FloodEvidence;
 
-/** What the recording wrote as its own words: it stays as recorded, and the page says so. */
-const recordedWords = new Set<string>([
-  ...[...evidence.live.gates, ...evidence.live.authentication].flatMap((probe) => [probe.claim, probe.setup, probe.message]),
-  ...evidence.live.control.steps
-]);
+/** What the application itself answered: it is quoted as it said it, and the page says so. What was tried is translated. */
+const recordedWords = new Set<string>(
+  [...evidence.live.gates, ...evidence.live.gatesUnderLoad.probes, ...evidence.live.authentication].map((probe) => probe.message)
+);
 
 // A text that is only a figure and a unit ("45 s", "×1.2") has nothing to translate, and a sentence that is already Finnish, built
 // from catalogue templates and passed through `tr()` a second time, comes back as it is. Neither is a text left in English.
@@ -80,11 +79,23 @@ describe("the lab in Finnish, Swedish and Polish (RF-39)", () => {
           for (let rung = 0; rung < rungs.length; rung += 1) describeOutcome(study, rung, fmt, words);
         }
       }
+      // Every unknown the ranking can show, whether or not it is in the top of this run: a label is a catalogue key unless it is a figure.
+      const figure = /^[\d\s.,%×+−±<>–-]*(?:min|s|ms|h)?$/;
+      for (const step of sensitivitySteps({ ...defaultStudySettings, reps: 1 }, "r3")) {
+        if (!("row" in step)) continue;
+        for (const text of [step.row.label, step.row.low.label, step.row.high.label]) {
+          if (!figure.test(text)) expect(Object.hasOwn(messages, text), `${language}: ${text}`).toBe(true);
+        }
+      }
       for (const text of [rogueFloodMeta.title, rogueFloodMeta.tagline, rogueFloodMeta.kpi, rogueFloodMeta.notes.message, rogueFloodMeta.notes.transition]) {
         expect(Object.hasOwn(messages, text), `${language}: ${text.slice(0, 80)}`).toBe(true);
       }
       for (const text of [evidence.live.setup, evidence.live.residual.description, evidence.live.conditions.store, evidence.live.conditions.assistant]) {
         expect(Object.hasOwn(messages, text), `${language}: ${text.slice(0, 80)}`).toBe(true);
+      }
+      // What each probe tried, in every probe of the recording, is in the catalogue; only the application's answers are not.
+      for (const probe of [...evidence.live.gates, ...evidence.live.gatesUnderLoad.probes, ...evidence.live.authentication]) {
+        for (const text of [probe.claim, probe.setup]) expect(Object.hasOwn(messages, text), `${language}: ${text.slice(0, 80)}`).toBe(true);
       }
     }
     expect(unexpected()).toEqual([]);

@@ -405,8 +405,6 @@ export default {
   "Set by": "Ustawiane przez",
   "A control": "Suwak",
   "The code": "Kod",
-  "The table is in English in every language: it is the model's own record, and the same words are in the documentation. A control marks the values you can change here; the rest are values in the code that a pilot would replace.":
-    "Tabela jest po angielsku w każdym języku: to własny zapis modelu, a te same słowa są w dokumentacji. Suwak oznacza wartości, które możesz tu zmienić; pozostałe to wartości w kodzie, które zastąpiłby pilotaż.",
   "The size of every flood is illustrative. Nobody has published how large a real flood in Finland would be: the lab is a stress test of an unreinforced network, not a forecast.":
     "Wielkość każdej fali jest ilustracyjna. Nikt nie opublikował, jak duża byłaby prawdziwa fala w Finlandii: laboratorium to test obciążeniowy niewzmocnionej sieci, a nie prognoza.",
   "Everything a rogue caller does, and every operator time, is assumed from the pattern of a documented case, not measured on a real attack. An attacker who adapts to a defence is not modelled.":
@@ -518,6 +516,8 @@ export default {
   "A flood of fake calls does not have to fool anyone: it only has to keep the operators busy while the people who really need help wait. This lab fires six kinds of flood, many of them from lines that cannot be placed on a map, at a model of the Finnish emergency response centres. It asks who still gets through, what each defence costs the callers it catches, and what no defence can promise. The defences are a ladder of steps, called rungs, each including the steps below it: more staff called in, an assistant that flags doubtful calls, a slower queue for calls that look alike, a slower queue for calls that cannot be placed, and a block at the telephone carrier.":
     "Fala fałszywych zgłoszeń nie musi nikogo oszukać: wystarczy, że zajmie operatorów, podczas gdy ci, którzy naprawdę potrzebują pomocy, czekają. To laboratorium kieruje sześć rodzajów fal, w wielu z nich połączenia pochodzą z linii, których nie da się zlokalizować, do modelu fińskich centrów powiadamiania ratunkowego. Pyta, kto mimo to się dodzwoni, ile każda obrona kosztuje dzwoniących, których dotyka, i czego nie obieca żadna obrona. Obrony ułożone są w szczeble, z których każdy obejmuje te poniżej: więcej wezwanego personelu, asystent oznaczający wątpliwe zgłoszenia, wolniejsza kolejka dla zgłoszeń do siebie podobnych, wolniejsza kolejka dla zgłoszeń, których nie da się zlokalizować, i blokada u operatora telekomunikacyjnego.",
   "each attack's own": "własny dla każdego ataku",
+  "How often an operator trusts a wrong flag": "Jak często operator ufa błędnemu oznaczeniu",
+  "Genuine callers who cannot speak": "Prawdziwi dzwoniący, którzy nie mogą mówić",
   "How many of the texts to 112, which anyone can now send from any number, are fakes, and what would a flood of them cost the people who answer them?":
     "Ile z wiadomości tekstowych na 112, które każdy może teraz wysłać z dowolnego numeru, to fałszywki i ile kosztowałaby osoby, które na nie odpowiadają, ich fala?",
   "A flag can cost a caller: a genuine caller who could not speak, released on a flag: {count} a day here.":
@@ -599,5 +599,82 @@ export default {
   "With authentication required, a caller's token cannot verify the place of its own call, so a fake cannot verify itself into an approval.":
     "Gdy wymagane jest uwierzytelnienie, token dzwoniącego nie może zweryfikować miejsca jego własnego zgłoszenia, więc fałszywe zgłoszenie nie może zweryfikować się samo do zatwierdzenia.",
   "A call is waiting for its place to be verified. A request with a caller's token names the operator role and tries to verify the place.":
-    "Zgłoszenie czeka na weryfikację miejsca. Żądanie z tokenem dzwoniącego wpisuje rolę operatora i próbuje zweryfikować miejsce."
+    "Zgłoszenie czeka na weryfikację miejsca. Żądanie z tokenem dzwoniącego wpisuje rolę operatora i próbuje zweryfikować miejsce.",
+
+  // The table of assumptions: its names, its reasons and, in values.ts, its values
+  "A control marks the values you can change here; the rest are values in the code that a pilot would replace.":
+    "Suwak oznacza wartości, które można tu zmienić; pozostałe to wartości w kodzie, które pilotaż by zastąpił.",
+  "Share of the calls that belong to 112 and become a task for a unit": "Odsetek połączeń, które należą do 112 i stają się zadaniem dla jednostki",
+  "Dials again after hanging up": "Dzwoni ponownie po rozłączeniu",
+  "Callers who cannot speak": "Dzwoniący, którzy nie mogą mówić",
+  "Overload noticed": "Przeciążenie zostaje zauważone",
+  "Overload noticed without the AI plane": "Przeciążenie zauważone bez warstwy AI",
+  "Detector: calls with one signature": "Detektor: połączenia z jedną sygnaturą",
+  "Slow lane guaranteed share of service": "Gwarantowany udział w obsłudze wolnego pasa",
+  "A lane lapses": "Pas wygasa",
+  "Operator releases a flagged caller who could not speak": "Operator odprawia oznaczonego dzwoniącego, który nie mógł mówić",
+  "The assistant shortens a genuine call": "Asystent skraca prawdziwe połączenie",
+  "operator seconds per call": "sekundy operatora na połączenie",
+  "where the call comes from": "skąd pochodzi połączenie",
+  "calls that cannot be placed on a map": "połączenia, których nie da się zlokalizować na mapie",
+  "patience and tries": "cierpliwość i próby",
+  "calls that name a real address": "połączenia podające prawdziwy adres",
+  "1,384,720 tasks from 2,652,550 notifications in 2025, over the 81 % of notifications that belong to 112.":
+    "1\u00a0384\u00a0720 zadań z 2\u00a0652\u00a0550 zgłoszeń w 2025 r., w odniesieniu do 81 % zgłoszeń, które należą do 112.",
+  "Nobody publishes it, and the surge twin has no abandonment at all. 75 s is long enough that almost nobody hangs up on a normal day and short enough to matter in a flood.":
+    "Nikt tego nie publikuje, a bliźniak przeciążeń nie ma w ogóle rozłączeń. 75 s to dość długo, by w zwykły dzień prawie nikt się nie rozłączał, i dość krótko, by miało znaczenie w fali.",
+  "After the last try the lab counts the person as not reached by telephone. In life that person might text or ask a neighbour, so this is the cautious reading.":
+    "Po ostatniej próbie laboratorium liczy osobę jako niedostępną telefonicznie. W życiu ta osoba mogłaby wysłać SMS lub poprosić sąsiada, więc to ostrożne odczytanie.",
+  "112.fi says that AML is in every phone sold in Europe since March 2022, that in Finland the AML position of a foreign subscription arrives only from Android phones, that the positioning request can be made to phones on the networks of the mobile operators operating in Finland, and that a flat or a floor cannot be located precisely. What share of genuine calls arrives without a usable position has not been published. It decides who a located-first lane delays.":
+    "112.fi podaje, że AML jest w każdym telefonie sprzedanym w Europie od marca 2022 r., że w Finlandii pozycja AML zagranicznego abonamentu przychodzi tylko z telefonów z Androidem, że żądanie lokalizacji można skierować do telefonów w sieciach operatorów komórkowych działających w Finlandii oraz że mieszkania lub piętra nie da się zlokalizować dokładnie. Jaka część prawdziwych połączeń przychodzi bez użytecznej pozycji, nie została opublikowana. To rozstrzyga, kogo opóźnia pas „zlokalizowane najpierw”.",
+  "No published figure; small and not zero. It is why silence is never treated as safe and why a silent call cannot be released unheard.":
+    "Brak opublikowanej liczby; mała, ale nie zero. Dlatego ciszy nigdy nie uważa się za bezpieczną, a cichego połączenia nie można odprawić niewysłuchanego.",
+  "Nobody publishes how a campaign's origin overlaps with genuine traffic. A campaign from a rarely used range shares it with almost nobody (one in 400 if origins were spread evenly); one that borrows a big carrier's numbers shares it with many. It decides how many genuine callers a signature lane delays.":
+    "Nikt nie publikuje, jak źródło kampanii nakłada się na prawdziwy ruch. Kampania z rzadko używanego zakresu dzieli je z prawie nikim (jeden na 400, gdyby źródła były rozłożone równomiernie); ta, która pożycza numery dużego operatora, dzieli je z wieloma. To rozstrzyga, ilu prawdziwych dzwoniących opóźnia pas sygnatury.",
+  "A person answers, speaks, listens for background sound, repeats once and follows the silent-call routine. Flagged: still listens, then releases.":
+    "Człowiek odbiera, mówi, nasłuchuje dźwięków w tle, powtarza raz i stosuje procedurę dla cichych połączeń. Oznaczone: nadal słucha, potem odprawia.",
+  "The shape of the documented pattern, not a measurement: a campaign that varies its origin is not found by its origin.":
+    "Kształt udokumentowanego wzorca, a nie pomiar: kampanii, która zmienia źródło, nie znajdzie się po źródle.",
+  "A flood of silent calls from VoIP services, spoofed numbers or compromised exchanges carries no handset position. Assumed, from the sources CISA names for such floods.":
+    "Fala cichych połączeń z usług VoIP, sfałszowanych numerów lub przejętych central nie niesie pozycji z telefonu. Założenie, na podstawie źródeł, które CISA podaje dla takich fal.",
+  "Invented from the pattern of the documented case: a tarpit never hangs up, a bot gives up after about a minute and a storm of real handsets keeps dialling.":
+    "Wymyślone na podstawie wzorca udokumentowanego przypadku: bot zajmujący linię nigdy się nie rozłącza, bot rezygnuje po mniej więcej minucie, a burza prawdziwych telefonów dzwoni dalej.",
+  "The pattern of the documented case: the calls are silent, or the caller says nothing about a place.":
+    "Wzorzec udokumentowanego przypadku: połączenia są ciche albo dzwoniący nic nie mówi o miejscu.",
+  "The recording or the noise runs on until a person decides it is not a person. Flagged: confirms and releases.":
+    "Nagranie lub szum trwa, aż człowiek zdecyduje, że to nie człowiek. Oznaczone: potwierdza i odprawia.",
+  "The same dialers as the silent calls, so the same position. Assumed.":
+    "Te same dialery co w cichych połączeniach, więc ta sama pozycja. Założenie.",
+  "The owner is asked whether the call was meant. Flagged: the campaign card says what is happening.":
+    "Właściciela pyta się, czy połączenie było zamierzone. Oznaczone: karta kampanii mówi, co się dzieje.",
+  "Real handsets: the position arrives. This is the one flood whose calls can be placed. Assumed from the Arizona case, where the calls were real phones.":
+    "Prawdziwe telefony: pozycja dociera. To jedyna fala, której połączenia da się zlokalizować. Założenie na podstawie przypadku z Arizony, gdzie połączenia pochodziły z prawdziwych telefonów.",
+  "A person must treat an armed incident as real. A flag adds evidence, many identical calls, that lets a person close it a little sooner (assumed a sixth less), never as soon as a silent call.":
+    "Człowiek musi traktować zdarzenie z bronią jak prawdziwe. Oznaczenie dodaje dowody, wiele identycznych połączeń, które pozwalają zakończyć je nieco szybciej (założono o jedną szóstą mniej), nigdy tak szybko jak ciche połączenie.",
+  "Callers use voice services and spoofed numbers, so most calls arrive without a handset position and some come from a handset elsewhere. Assumed: nobody has published the shares.":
+    "Dzwoniący korzystają z usług głosowych i sfałszowanych numerów, więc większość połączeń przychodzi bez pozycji z telefonu, a część z telefonu gdzie indziej. Założenie: nikt nie opublikował udziałów.",
+  "The point of a swatting call is to send units to an address that exists. The share is an assumption.":
+    "Sens połączenia typu swatting polega na wysłaniu jednostek pod istniejący adres. Udział jest założeniem.",
+  "Nothing in the words tells it from a real call. A flag adds evidence, many identical calls, that lets a person close it somewhat sooner (assumed a quarter less), never as soon as a silent call.":
+    "Nic w słowach nie odróżnia go od prawdziwego połączenia. Oznaczenie dodaje dowody, wiele identycznych połączeń, które pozwalają zakończyć je trochę szybciej (założono o jedną czwartą mniej), nigdy tak szybko jak ciche połączenie.",
+  "Synthetic voices are placed through voice services, so most calls arrive without a handset position. Assumed: nobody has published the shares.":
+    "Syntetyczne głosy są wykonywane przez usługi głosowe, więc większość połączeń przychodzi bez pozycji z telefonu. Założenie: nikt nie opublikował udziałów.",
+  "The Agency's own measure, read the way a duty manager reads a wallboard, with the volume of first calls beside it. Nobody publishes the level at which staff are called in. The volume condition is there because the model's roster, which trails the demand profile by an hour, dips below the level at a shift change on 15 of 200 ordinary days and on 43 of 200 Midsummer-baseline days when the condition is taken away, and a duty manager does not treat that as an overload.":
+    "Własna miara Agencji, odczytywana tak, jak kierownik dyżurny odczytuje tablicę, z natężeniem pierwszych połączeń obok. Nikt nie publikuje poziomu, przy którym wzywa się personel. Warunek natężenia jest po to, że obsada modelu, spóźniona o godzinę za profilem popytu, schodzi poniżej poziomu przy zmianie obsady w 15 z 200 zwykłych dni i w 43 z 200 dni bazowych na Noc Świętojańską, gdy warunek się usunie, a kierownik dyżurny nie uznaje tego za przeciążenie.",
+  "A person reads, checks and decides; nothing here can be automatic.": "Człowiek czyta, sprawdza i decyduje; nic tu nie może być automatyczne.",
+  "The wallboard shows the service level at once; saying why takes longer.": "Tablica pokazuje poziom obsługi od razu; ustalenie przyczyny trwa dłużej.",
+  "Set far above what normal traffic produces: over thirty normal days it never fires (a test). A flood below roughly a hundred calls an hour with one signature is found late or not at all, and a flood spread over many signatures is not found.":
+    "Ustawione znacznie powyżej tego, co daje zwykły ruch: w ciągu trzydziestu zwykłych dni nigdy się nie uruchamia (test). Fala poniżej mniej więcej stu połączeń na godzinę z jedną sygnaturą jest wykrywana późno albo wcale, a fali rozproszonej na wiele sygnatur nie wykrywa się.",
+  "More buckets mean fewer genuine callers share a campaign's signature. Real traffic is skewed (one large carrier is one large bucket), which the lab does not model: a pilot has to give every bucket its own baseline.":
+    "Więcej grup oznacza, że mniej prawdziwych dzwoniących dzieli sygnaturę kampanii. Prawdziwy ruch jest skośny (jeden duży operator to jedna duża grupa), czego laboratorium nie modeluje: pilotaż musi nadać każdej grupie własny poziom odniesienia.",
+  "A lane may delay a call and may never drop it. This is the price: raise it and the callers caught in the lane are answered sooner, and the flood takes more of the seats.":
+    "Pas może opóźnić połączenie, ale nigdy go porzucić. To jest cena: podnieś ją, a dzwoniący uwięzieni w pasie zostaną obsłużeni wcześniej, lecz fala zajmie więcej stanowisk.",
+  "A person would not leave a lane in place all night. The time is an assumption.": "Człowiek nie zostawiłby pasa na całą noc. Czas jest założeniem.",
+  "Reaching people and travelling takes time; the size is illustrative.": "Dotarcie do ludzi i dojazd zajmują czas; wielkość jest ilustracyjna.",
+  "Only the delay and the lifting are modelled; it is a request to a third party, and whether a carrier may block an origin that also carries emergency calls is not examined here. The block also removes the calls of genuine callers on the same origin, and the lab counts them.":
+    "Modelowane są tylko opóźnienie i zdjęcie blokady; to prośba do strony trzeciej, a to, czy operator może zablokować źródło, które przenosi też połączenia alarmowe, nie jest tu badane. Blokada usuwa też połączenia prawdziwych dzwoniących z tego samego źródła, a laboratorium je liczy.",
+  "The repository's own lab on automation bias measures this on a person, not on a population; this is a placeholder to price the risk.":
+    "Własne laboratorium tego repozytorium o błędzie automatyzacji mierzy to na jednej osobie, a nie na populacji; to jest wartość zastępcza do wyceny ryzyka.",
+  "Zero: the surge twin hypothesises a saving, the flood lab does not, so that no benefit is counted for the assistant on genuine calls and a flood is not made to look better than it is.":
+    "Zero: bliźniak przeciążeń zakłada oszczędność, laboratorium fali nie, aby nie liczyć korzyści asystenta w prawdziwych połączeniach i nie sprawić, by fala wyglądała lepiej, niż jest."
 } satisfies Record<string, string>;
