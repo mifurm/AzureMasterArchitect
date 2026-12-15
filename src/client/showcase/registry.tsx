@@ -10,6 +10,7 @@ import {
 } from "./assurance";
 import { AgentTraceLab, LocationLab, agentTraceMeta, locationMeta } from "./agents";
 import { AgentCityLab, agentCityMeta } from "./city";
+import { RogueFloodLab, rogueFloodMeta } from "./flood";
 import { ChannelsLab, NonUrgentLab, channelsMeta, nonUrgentMeta } from "./channels";
 import { InterpreterBridgeLab, interpreterBridgeMeta } from "./language";
 import { TrustCockpitLab, trustCockpitMeta } from "./trust";
@@ -38,6 +39,7 @@ export const labs: LabEntry[] = [
   { meta: locationMeta, Component: LocationLab },
   { meta: agentTraceMeta, Component: AgentTraceLab },
   { meta: agentCityMeta, Component: AgentCityLab },
+  { meta: rogueFloodMeta, Component: RogueFloodLab },
   { meta: nonUrgentMeta, Component: NonUrgentLab },
   { meta: channelsMeta, Component: ChannelsLab }
 ];

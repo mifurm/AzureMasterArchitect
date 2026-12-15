@@ -6,6 +6,7 @@
 //   accident-calls   the same for the two road-accident calls (English and Ukrainian), whose English keys are in messages.scenarios.ts
 //   city   messages.city.ts (Northstar City)
 //   voice  messages.voice.ts (the sound of the calls)
+//   flood  messages.flood.ts (the rogue flood lab)
 // A key added to a source catalogue needs its Polish text here; i18n.test.ts fails on a missing, empty or stale entry,
 // on a changed placeholder and on a key that two files both define.
 import type { MessageKey } from "../messages";
@@ -23,15 +24,16 @@ import accidentCalls from "./accident-calls";
 import database from "./database";
 import city from "./city";
 import voice from "./voice";
+import flood from "./flood";
 
 export const polishParts: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   "general-1": general1, "general-2": general2, "general-3": general3, "general-4": general4, "general-5": general5,
   "operator-1": operator1, "operator-2": operator2, "operator-3": operator3,
-  scenarios, "polish-calls": polishCalls, "accident-calls": accidentCalls, database, city, voice
+  scenarios, "polish-calls": polishCalls, "accident-calls": accidentCalls, database, city, voice, flood
 };
 
 export const polishMessages: Record<MessageKey, string> = {
   ...general1, ...general2, ...general3, ...general4, ...general5,
   ...operator1, ...operator2, ...operator3,
-  ...scenarios, ...polishCalls, ...accidentCalls, ...database, ...city, ...voice
+  ...scenarios, ...polishCalls, ...accidentCalls, ...database, ...city, ...voice, ...flood
 };

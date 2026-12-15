@@ -26,6 +26,11 @@ export const sources = {
     url: "https://112.fi/-/hatatekstiviestien-maara-kasvoi",
     date: "2026-09-03"
   },
+  midsummer2026: {
+    label: "112.fi: Juhannuksena eniten tehtäviä ensihoidolle, hätäilmoituksia yhteensä 28 115 (22 Jun 2026)",
+    url: "https://112.fi/-/juhannuksena-eniten-tehtavia-ensihoidolle-hatailmoituksia-yhteensa-28-115",
+    date: "2026-06-22"
+  },
   budget2027: {
     label: "Talousarvioesitys 2027: Hätäkeskuslaitos (2025 actuals, 2026–2027 targets)",
     url: "https://budjetti.vm.fi/indox/sisalto.jsp?lang=fi&maindoc=/2027/tae/hallituksenEsitys/hallituksenEsitys.xml&id=/2027/tae/hallituksenEsitys/YksityiskohtaisetPerustelut/26/30/02/02.html"
@@ -73,6 +78,25 @@ export const sources = {
     label: "Microsoft Learn: Azure Translator language support (checked 21 Nov 2026)",
     url: "https://learn.microsoft.com/en-us/azure/ai-services/translator/language-support",
     date: "2026-11-21"
+  },
+  callerLocation: {
+    label: "112.fi: Hätäpuhelun paikannus (AML in every phone sold in Europe since March 2022; positioning request in under 10 s; its limits)",
+    url: "https://112.fi/sijaintitieto"
+  },
+  cisaTdos: {
+    label: "CISA: Cyber Risks to 911: Telephony Denial of Service (June 2020)",
+    url: "https://www.cisa.gov/sites/default/files/publications/Cyber%20Risks%20to%20911%20TDoS_6.4.2020%20-%20%28508c%29.pdf",
+    date: "2020-06-04"
+  },
+  arizonaAutodial2016: {
+    label: "Ars Technica: iPhone hack that threatened emergency 911 system lands teen in jail (28 Oct 2016)",
+    url: "https://arstechnica.com/information-technology/2016/10/teen-arrested-for-iphone-hack-that-threatened-emergency-911-system/",
+    date: "2016-10-28"
+  },
+  swattingSurvey2026: {
+    label: "NPR: Swatters are using AI voices to deceive 911 dispatchers (APCO and Public Safety Threat Alliance survey, 766 respondents)",
+    url: "https://www.wqln.org/npr-news/2026-11-11/swatters-are-using-ai-voices-to-deceive-911-dispatchers-and-its-only-getting-worse",
+    date: "2026-11-11"
   }
 } as const satisfies Record<string, SourceRef>;
 
@@ -85,6 +109,7 @@ export const actual2025 = {
   notBelongingToEmergencyNumber: 505_000,
   notBelongingPrevYear: 568_500,
   maliciousOrInappropriate: 29_000,
+  maliciousOrInappropriatePrevYear: 29_680,
   meanAnswerSeconds: 6,
   meanAnswerSecondsPrevYear: 7,
   answeredWithin30sPercent: 98,

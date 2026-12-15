@@ -3,23 +3,30 @@ import { provenanceLabels, type Provenance, type SourceRef } from "../../../shar
 import { useI18n } from "../../i18n";
 import "./kit.css";
 
-export function ProvenanceBadge({ kind, className = "" }: { kind: Provenance; className?: string }) {
+/**
+ * `meaning` replaces the tag's usual explanation where the usual one would say too much or too little: a recording is MEASURED,
+ * but it was not measured in this session, and the tag has to say so.
+ */
+export function ProvenanceBadge({ kind, className = "", meaning }: { kind: Provenance; className?: string; meaning?: string }) {
   const { tr } = useI18n();
   const info = provenanceLabels[kind];
   return (
-    <span className={`k-badge k-badge-${kind} ${className}`} title={tr(info.meaning)}>
+    <span className={`k-badge k-badge-${kind} ${className}`} title={tr(meaning ?? info.meaning)}>
       {tr(info.label)}
     </span>
   );
 }
 
-/** Explains the five provenance tags once, wherever a lab shows mixed numbers. */
-export function ProvenanceLegend({ kinds = ["measured", "modelled", "published", "target", "unmeasured"] as Provenance[] }) {
+/** Explains the provenance tags once, wherever a lab shows mixed numbers; `meanings` says it differently for the tags a lab uses in its own way. */
+export function ProvenanceLegend({ kinds = ["measured", "modelled", "published", "target", "unmeasured"] as Provenance[], meanings = {} }: {
+  kinds?: Provenance[];
+  meanings?: Partial<Record<Provenance, string>>;
+}) {
   const { tr } = useI18n();
   return (
     <ul className="k-legend" aria-label={tr("How to read the numbers")}>
       {kinds.map((kind) => (
-        <li key={kind}><ProvenanceBadge kind={kind} /><span>{tr(provenanceLabels[kind].meaning)}</span></li>
+        <li key={kind}><ProvenanceBadge kind={kind} meaning={meanings[kind]} /><span>{tr(meanings[kind] ?? provenanceLabels[kind].meaning)}</span></li>
       ))}
     </ul>
   );
@@ -68,11 +75,13 @@ export function Card({ title, aside, children, className = "" }: {
   );
 }
 
-export function Stat({ label, value, sub, provenance, tone = "plain", className = "" }: {
+export function Stat({ label, value, sub, provenance, provenanceMeaning, tone = "plain", className = "" }: {
   label: string;
   value: ReactNode;
   sub?: ReactNode;
   provenance?: Provenance;
+  /** Says what the tag means here where the usual explanation would say too much or too little. */
+  provenanceMeaning?: string;
   tone?: "plain" | "good" | "warn" | "bad" | "accent";
   className?: string;
 }) {
@@ -82,12 +91,12 @@ export function Stat({ label, value, sub, provenance, tone = "plain", className 
       <span className="k-stat-label">{tr(label)}</span>
       <strong className="k-stat-value">{value}</strong>
       {sub !== undefined && <small className="k-stat-sub">{typeof sub === "string" ? tr(sub) : sub}</small>}
-      {provenance && <ProvenanceBadge kind={provenance} />}
+      {provenance && <ProvenanceBadge kind={provenance} meaning={provenanceMeaning} />}
     </div>
   );
 }
 
-export function Slider({ label, value, min, max, step = 1, unit = "", onChange, hint, format, provenance, id }: {
+export function Slider({ label, value, min, max, step = 1, unit = "", onChange, hint, format, provenance, id, disabled }: {
   label: string;
   value: number;
   min: number;
@@ -99,16 +108,18 @@ export function Slider({ label, value, min, max, step = 1, unit = "", onChange, 
   format?: (value: number) => string;
   provenance?: Provenance;
   id?: string;
+  /** A slider that does nothing until something else is switched on says so, and cannot be moved. */
+  disabled?: boolean;
 }) {
   const { tr } = useI18n();
   const inputId = id ?? `k-slider-${label.replace(/\W+/g, "-").toLowerCase()}`;
   return (
-    <label className="k-slider" htmlFor={inputId}>
+    <label className={`k-slider${disabled ? " k-slider-off" : ""}`} htmlFor={inputId}>
       <span className="k-slider-top">
         <span>{tr(label)}</span>
         <b>{format ? format(value) : `${value}${unit}`}</b>
       </span>
-      <input id={inputId} type="range" min={min} max={max} step={step} value={value}
+      <input id={inputId} type="range" min={min} max={max} step={step} value={value} disabled={disabled}
         onChange={(event) => onChange(Number(event.target.value))} />
       {(hint || provenance) && (
         <span className="k-slider-hint">{hint && tr(hint)} {provenance && <ProvenanceBadge kind={provenance} />}</span>
