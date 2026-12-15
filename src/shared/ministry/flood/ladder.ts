@@ -70,6 +70,21 @@ export const rungById = (id: RungId): Rung => {
 
 export type PresetId = "silent" | "tarpit" | "autodial" | "swatting" | "ai-voice" | "blended";
 
+/**
+ * What a flood's size rests on, as data, so that the screen can say it in the language of the reader. Every size is
+ * illustrative: nobody has published how large a real flood in Finland would be.
+ */
+export interface PresetBasis {
+  /** At its height, how many times the afternoon's normal volume of calls the flood adds; null when the size does not rest on that. */
+  timesNormal: number | null;
+  /** Each call of the flood is a long one. */
+  longCalls: boolean;
+  /** The documented case the size is set beside, if any. */
+  anchor: "survey" | "arizona" | "midsummer" | null;
+  /** Midsummer only: how many times an average day the published weekend was, and its notifications. */
+  midsummer?: { timesAverageDay: number; notifications: number };
+}
+
 export interface Preset {
   id: PresetId;
   label: string;
@@ -77,7 +92,7 @@ export interface Preset {
   archetypes: readonly ArchetypeId[];
   summary: string;
   /** What anchors the size, or says that it is illustrative. */
-  basis: string;
+  basis: PresetBasis;
   source?: SourceRef;
   baseline: Scenario;
   waves: readonly Wave[];
@@ -89,13 +104,20 @@ export interface Preset {
  */
 const normalAfternoonPerHour = Math.round((actual2025.notificationsPerDay / 24) * 1.38);
 
-const times = (rate: number): string => `${Math.round(rate / normalAfternoonPerHour)} times`;
+/** The published volumes every flood's size is set beside, for the sentence that says what the size rests on. */
+export const normalVolume = {
+  perDay: actual2025.notificationsPerDay,
+  perHour: Math.round(actual2025.notificationsPerDay / 24),
+  afternoonPerHour: normalAfternoonPerHour,
+  maliciousInYear: actual2025.maliciousOrInappropriate,
+  maliciousPerDay: Math.round(actual2025.maliciousOrInappropriate / 365)
+} as const;
 
 const wave = (archetype: ArchetypeId, overrides: Partial<Wave> & Pick<Wave, "initiationsPerHour" | "durationMinutes">): Wave => ({
   archetype, startHour: 14, rampMinutes: 2, ...overrides
 });
 
-const normalBasis = `The published 2025 average is ${actual2025.notificationsPerDay.toLocaleString("en-GB")} notifications a day, about ${Math.round(actual2025.notificationsPerDay / 24)} an hour; the surge twin's assumed day profile puts the afternoon at about ${normalAfternoonPerHour} an hour. The published count of malicious or inappropriate notifications in the whole of 2025 is ${actual2025.maliciousOrInappropriate.toLocaleString("en-GB")} (about ${Math.round(actual2025.maliciousOrInappropriate / 365)} a day).`;
+const timesNormal = (rate: number): number => rate / normalAfternoonPerHour;
 
 /**
  * Where the numbers come from: the size of each flood is illustrative, chosen so that the network is stressed and the
@@ -106,35 +128,35 @@ export const presets: readonly Preset[] = [
   {
     id: "ai-voice", label: "AI-voice hoax wave", archetypes: ["ai-voice-hoax"], baseline: normalDay,
     summary: "800 convincing calls an hour for three hours, in synthetic voices, most of them with no usable position.",
-    basis: `Illustrative: ${times(800)} the afternoon's normal volume. ${normalBasis} In a US survey with 766 responses about 14 % of dispatchers said they had been targeted with AI tools.`,
+    basis: { timesNormal: timesNormal(800), longCalls: false, anchor: "survey" },
     source: sources.swattingSurvey2026,
     waves: [wave("ai-voice-hoax", { initiationsPerHour: 800, durationMinutes: 180, rampMinutes: 5 })]
   },
   {
     id: "silent", label: "Silent-call flood", archetypes: ["silent-bot"], baseline: normalDay,
     summary: "8,000 silent calls an hour for three hours from rotating numbers that cannot be placed on a map.",
-    basis: `Illustrative: ${times(8_000)} the afternoon's normal volume. ${normalBasis}`,
+    basis: { timesNormal: timesNormal(8_000), longCalls: false, anchor: null },
     source: sources.cisaTdos,
     waves: [wave("silent-bot", { initiationsPerHour: 8_000, durationMinutes: 180 })]
   },
   {
     id: "tarpit", label: "Tarpit bots", archetypes: ["tarpit-bot"], baseline: normalDay,
     summary: "4,000 calls an hour for three hours that are never hung up, in the queue or on the seat.",
-    basis: `Illustrative: ${times(4_000)} the afternoon's normal volume. ${normalBasis}`,
+    basis: { timesNormal: timesNormal(4_000), longCalls: false, anchor: null },
     source: sources.cisaTdos,
     waves: [wave("tarpit-bot", { initiationsPerHour: 4_000, durationMinutes: 180 })]
   },
   {
     id: "autodial", label: "Autodial storm", archetypes: ["autodial-storm"], baseline: normalDay,
     summary: "A defect makes 12,000 real handsets dial 112 within twenty minutes, and dial again when nobody answers.",
-    basis: `Illustrative. In Arizona in October 2016 a link clicked 1,849 times put over 100 hang-up calls into one centre within minutes, and researchers estimated that 6,000 infected phones could disturb a whole state. ${normalBasis}`,
+    basis: { timesNormal: null, longCalls: false, anchor: "arizona" },
     source: sources.arizonaAutodial2016,
     waves: [wave("autodial-storm", { initiationsPerHour: 36_000, durationMinutes: 20, rampMinutes: 1 })]
   },
   {
     id: "swatting", label: "Swatting wave", archetypes: ["swatting-wave"], baseline: normalDay,
     summary: "300 scripted callers an hour for three hours, each reporting an armed incident at a real address.",
-    basis: `Illustrative: ${times(300)} the afternoon's normal volume, each call a long one. ${normalBasis}`,
+    basis: { timesNormal: timesNormal(300), longCalls: true, anchor: null },
     source: sources.swattingSurvey2026,
     waves: [wave("swatting-wave", { initiationsPerHour: 300, durationMinutes: 180, rampMinutes: 5 })]
   },
@@ -142,7 +164,10 @@ export const presets: readonly Preset[] = [
     id: "blended", label: "Everything, at Midsummer", archetypes: ["silent-bot", "ai-voice-hoax", "swatting-wave"],
     baseline: { sickLeave: 0, bursts: [], surges: [{ multiplier: 1.3, startHour: 12, durationHours: 12 }] },
     summary: "A Midsummer-style day, 30 % busier, with silent bots, an AI-voice wave and a swatting wave all at once.",
-    basis: `Illustrative. The day is ${(actualH12026.midsummer2026Notifications / (3 * actual2025.notificationsPerDay)).toFixed(2)} times an average day at Midsummer 2026 (published: ${actualH12026.midsummer2026Notifications.toLocaleString("en-GB")} notifications over the weekend), rounded up to ×1.3, with the roster of a normal day. ${normalBasis}`,
+    basis: {
+      timesNormal: null, longCalls: false, anchor: "midsummer",
+      midsummer: { timesAverageDay: actualH12026.midsummer2026Notifications / (3 * actual2025.notificationsPerDay), notifications: actualH12026.midsummer2026Notifications }
+    },
     source: sources.statisticsH12026,
     waves: [
       wave("silent-bot", { initiationsPerHour: 4_000, durationMinutes: 150, startHour: 15 }),

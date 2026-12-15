@@ -58,6 +58,22 @@ describe("flood assumptions", () => {
     const changed = describeAssumptions({ ...defaultGenuine, campaignSignatureShare: 0.1 }, archetypeProfiles, defaultOperations);
     expect(changed.find((row) => row.label === "Genuine callers who share the campaign's origin")?.value).toBe("10 %");
   });
+
+  it("covers every number the profiles hold, so that a value added to a profile without a row in the table fails here", () => {
+    const profiles = { genuine: defaultGenuine, archetypes: archetypeProfiles, ...defaultOperations } as Record<string, unknown>;
+    const leaves: string[] = [];
+    const walk = (value: unknown, path: string): void => {
+      if (typeof value === "number") leaves.push(path);
+      else if (value !== null && typeof value === "object") for (const [key, inner] of Object.entries(value)) walk(inner, path ? `${path}.${key}` : key);
+    };
+    walk(profiles, "");
+    const covers = describeAssumptions().flatMap((row) => row.covers);
+    const uncovered = leaves.filter((leaf) => !covers.some((path) => leaf === path || leaf.startsWith(`${path}.`)));
+    expect(uncovered).toEqual([]);
+    // And every path a row claims to cover names something that is there (a patience of null is there, as "never hangs up").
+    const exists = (path: string): boolean => path.split(".").reduce<unknown>((node, key) => (node !== null && typeof node === "object" ? (node as Record<string, unknown>)[key] : undefined), profiles) !== undefined;
+    expect(covers.filter((path) => !exists(path))).toEqual([]);
+  });
 });
 
 describe("flood profile validation", () => {

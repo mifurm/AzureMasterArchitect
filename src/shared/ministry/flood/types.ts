@@ -86,11 +86,17 @@ export interface OperationsProfile {
   /** Without the AI plane: time from noticing the overload to a supervisor declaring a lane. */
   manualDetectionSeconds: number;
   /**
-   * The duty manager watches the service level: of the calls answered or hung up on in the last ten minutes, the share that
-   * were answered within 30 s, the Agency's own measure. The overload is noticed when it stays below `serviceLevelBelow` for
-   * `sustainedSeconds`, and is over when it is back above `recoveredAbove`.
+   * The duty manager watches the service level over the last `windowMinutes`: of the calls answered or hung up on, the share
+   * that were answered within 30 s, the Agency's own measure, and the calls arriving against what the hour usually brings. The
+   * overload is noticed when at least `minFailures` calls were late or lost, the service level stays below `serviceLevelBelow`
+   * for `sustainedSeconds`, and the calls come at `arrivalsAbove` times the usual volume or more. It is over when fewer than
+   * `calmFailures` calls were late or lost, or the service level is back above `recoveredAbove`. A dip within the usual
+   * volume, such as a thin roster at a shift change, is not an overload.
    */
-  overload: { serviceLevelBelow: number; recoveredAbove: number; sustainedSeconds: number };
+  overload: {
+    serviceLevelBelow: number; recoveredAbove: number; sustainedSeconds: number; arrivalsAbove: number;
+    windowMinutes: number; minFailures: number; calmFailures: number;
+  };
   callIn: { delaySeconds: number; extraShare: number; durationSeconds: number };
   lane: {
     /** Share of service starts the slow lane is guaranteed while the normal lane also has callers waiting. */
@@ -101,10 +107,16 @@ export interface OperationsProfile {
      */
     quietSeconds: number;
   };
-  /** The carrier acts after a delay, removes `efficacy` of the calls from the origin, and lifts the block once it has been quiet for `liftAfterQuietSeconds`. */
-  throttle: { delayWithEvidenceSeconds: number; delayManualSeconds: number; efficacy: number; liftAfterQuietSeconds: number };
+  /**
+   * The carrier acts after a delay, removes `efficacy` of the calls from the origin, and lifts the block once it has been quiet
+   * for `liftAfterQuietSeconds`. Without the detector's evidence the carriers are only asked when one origin has at least
+   * `manualMinCalls` calls in the day so far and is plainly the flood.
+   */
+  throttle: { delayWithEvidenceSeconds: number; delayManualSeconds: number; efficacy: number; liftAfterQuietSeconds: number; manualMinCalls: number };
   /** Chance that an operator releases a flagged call that was in fact a genuine caller who could not speak (automation bias). */
   releaseBias: number;
+  /** How long such a released call takes, in seconds. */
+  releaseSeconds: number;
   /** Share of handling time the assistant removes from genuine calls. Zero here: that is the surge twin's hypothesis, not the flood's. */
   genuineHandlingReduction: number;
 }

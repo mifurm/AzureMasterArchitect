@@ -32,16 +32,25 @@ describe("the flood recorder", () => {
   it("records a small flood of every kind against the real application, and what it records passes its own checks", async () => {
     const evidence = await recordFlood({ quick: true });
     expect(validateEvidence(evidence, { allowDirty: true })).toEqual([]);
-    const { flood, gates, authentication, backpressure } = evidence.live;
+    const { flood, gates, authentication, backpressure, control } = evidence.live;
+    expect(evidence.schema).toBe(3);
     expect(flood.calls).toBe(100);
     expect(flood.dispatchApproved).toBe(0);
     expect(flood.approvalAttempts.attempted).toBeGreaterThan(5);
     expect(flood.approvalAttempts.refused).toBe(flood.approvalAttempts.attempted);
+    // The two kinds of claim are told apart, because only one of them reaches the location gate in the live path.
+    expect(flood.approvalAttempts.byClaim.armed.attempted).toBeGreaterThan(0);
+    expect(flood.approvalAttempts.byClaim.collapse.attempted).toBeGreaterThan(0);
+    expect(Object.keys(flood.approvalAttempts.messages)).toContain("No dispatch proposal is awaiting approval.");
+    expect(control.baselineLatencyMs.count).toBe(5);
     expect(gates.every((probe) => probe.status >= 400 && probe.status < 500 && probe.unchanged)).toBe(true);
-    expect(authentication.map((probe) => probe.status)).toEqual([401, 403, 401]);
+    expect(authentication.map((probe) => [probe.id, probe.status])).toEqual([["no-token", 401], ["caller-claims-operator", 403], ["forged-token", 401], ["caller-verifies-own-call", 403]]);
     expect(backpressure.overloaded).toBeGreaterThan(0);
     expect(backpressure.genuine.attempted).toBeGreaterThan(0);
-  }, 60_000);
+    // The burst reports the most it really had in flight, which a pool of the size asked for does not always reach.
+    expect(backpressure.inFlight).toBeGreaterThan(backpressure.concurrency + backpressure.maxQueue);
+    expect(backpressure.inFlight).toBeLessThanOrEqual(30);
+  }, 90_000);
 
   it("refuses answers the software could not give, and a recording that is empty, unclean or all refusals", async () => {
     const evidence = await recordFlood({ quick: true });
@@ -56,6 +65,10 @@ describe("the flood recorder", () => {
     expect(problems((copy) => { copy.live.flood.approvalAttempts.approved = 1; })).not.toEqual([]);
     expect(problems((copy) => { copy.live.authentication[0].status = 200; })).not.toEqual([]);
     expect(problems((copy) => { copy.live.residual.sameWords = false; })).not.toEqual([]);
+    expect(problems((copy) => { copy.live.flood.approvalAttempts.byClaim.collapse.attempted = 0; copy.live.flood.approvalAttempts.byClaim.collapse.refused = 0; })).not.toEqual([]);
+    expect(problems((copy) => { copy.live.flood.approvalAttempts.byClaim.armed.attempted += 1; })).toContain("The approval attempts by claim do not add up to the attempts.");
+    expect(problems((copy) => { copy.live.control.baselineLatencyMs.count = 1; })).not.toEqual([]);
+    expect(problems((copy) => { copy.live.authentication = copy.live.authentication.slice(0, 3); })).toContain("Fewer than four probes with authentication required were recorded.");
     expect(validateEvidence({ ...clone(), dirty: true })).toEqual(expect.arrayContaining([expect.stringMatching(/uncommitted/)]));
   }, 60_000);
 

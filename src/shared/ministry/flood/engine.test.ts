@@ -118,6 +118,41 @@ describe("flood engine: validity", () => {
     expect(busyShare).toBeLessThan(0.8);
   });
 
+  it("agrees with a queue worked by hand: one seat, six calls a second apart, each taking ten seconds, with and without patience", () => {
+    // The oracle here is arithmetic, not the engine's own bookkeeping: the six start at 100, 110, ..., 150 s, so they wait 0, 9, 18,
+    // 27, 36 and 45 s. A caller who gives up after 20 s leaves at 123, 124 and 125 s, before the seat is free for them.
+    const oneSeat: NetworkModel = { ...model, callsPerDay: 1, minSeatsPerCentre: 1, overflowAfterSeconds: 1e12, pickupSeconds: 0 };
+    expect(plannedSeats(oneSeat)[0].every((seats) => seats === 1)).toBe(true);
+    const times = [100, 101, 102, 103, 104, 105];
+    const callers = (patience: number): FloodDraws => {
+      const count = times.length;
+      return {
+        persons: count, attempts: count,
+        kind: new Uint8Array(count).fill(genuineKind), wave: new Int16Array(count).fill(-1), home: new Uint8Array(count),
+        position: new Uint8Array(count), signature: new Int32Array(count), firstArrival: Float64Array.from(times),
+        serviceSeconds: new Float32Array(count).fill(10), flaggedSeconds: new Float32Array(count).fill(10),
+        needsUnit: new Uint8Array(count), silent: new Uint8Array(count), claimsAddress: new Uint8Array(count), releaseU: new Float32Array(count).fill(0.5),
+        attemptBase: Int32Array.from(times, (_, index) => index), attemptCount: new Uint8Array(count).fill(1),
+        patience: new Float32Array(count).fill(patience), tryAgain: new Uint8Array(count), retryDelay: new Float32Array(count),
+        throttleU: new Float32Array(count).fill(0.5), waveSignature: new Int32Array(0), seatRounding: new Float64Array(6 * 24)
+      };
+    };
+    const play = (patience: number): FloodRun => runFlood({ draws: callers(patience), model: oneSeat, profiles: defaultProfiles, scenario: scenarioOf(), defences: off, aiPlaneUp: false });
+    const patient = play(Infinity).byKind.genuine;
+    expect(patient.reached).toBe(6);
+    expect(patient.timeToReach.mean).toBeCloseTo(22.5, 6);
+    expect(patient.answeredWithin30).toBe(4);
+    const impatient = play(20);
+    const group = impatient.byKind.genuine;
+    expect(group.reached).toBe(3);
+    expect(group.gaveUp).toBe(3);
+    expect(group.stillWaiting).toBe(0);
+    expect(group.timeToReach.mean).toBeCloseTo(9, 6);
+    expect(impatient.attempts.dialled).toBe(6);
+    expect(impatient.attempts.started).toBe(3);
+    expect(impatient.attempts.abandoned).toBe(3);
+  });
+
   it("accounts for every call: each call dialled ends one way, each caller ends one way, and the two counts of who is still waiting agree", () => {
     const scenario = scenarioOf(wave(), wave({ archetype: "ai-voice-hoax", startHour: 15, initiationsPerHour: 600 }));
     const draws = generateFloodDay("books", model, scenario);
@@ -186,7 +221,7 @@ describe("flood engine: validity", () => {
     expect(within30(4_000)).toBeLessThan(within30(1_500));
   });
 
-  it("shortens nothing but the cost of a call the detector has flagged: a convincing hoax costs what it cost", () => {
+  it("makes a call the detector has flagged cheaper only where a person can confirm it quickly: a silent call a good deal, a convincing hoax a little", () => {
     const secondsPerCall = (result: FloodRun, kind: (typeof callerKinds)[number]) =>
       result.operator.seconds[kind] / Math.max(1, result.byKind[kind].answeredAttempts);
     const silent = scenarioOf(wave());
@@ -194,8 +229,9 @@ describe("flood engine: validity", () => {
     const hoax = scenarioOf(wave({ archetype: "swatting-wave", initiationsPerHour: 600, rampMinutes: 0 }));
     const flagged = secondsPerCall(run(hoax, only("assist")), "swatting-wave");
     const unflagged = secondsPerCall(run(hoax, off), "swatting-wave");
+    // A person still has to judge it: a flag saves a sixth or so, never the minute that a silent call is spared.
     expect(flagged).toBeGreaterThan(unflagged * 0.7);
-    expect(flagged).toBeLessThan(unflagged * 1.3);
+    expect(flagged).toBeLessThan(unflagged);
   });
 });
 
@@ -244,30 +280,50 @@ describe("flood engine: what the defences may and may not do", () => {
     expect(seats[step(callIn as number) + 2]).toBeGreaterThan(seats[step(callIn as number) - 2]);
   });
 
-  it("notices a flood within minutes on every day, and cannot be made to miss one by a morning that tripped it earlier", () => {
-    // Over many days, not one lucky seed. In this model an ordinary morning shift change trips the overload on about one day in
-    // five, so the afternoon's flood must be answered whether or not the morning tripped it: either the overload is declared again
-    // within half an hour, or the staff called in for the morning are still there.
+  it("notices a flood within minutes on every day, and cannot be made to miss one by an overload that was declared earlier", () => {
+    // Over many days, not one lucky seed. The afternoon's flood must be answered whether or not something tripped the overload
+    // before it: either the overload is declared again within half an hour, or the staff called in earlier are still there.
     const days = 40;
     const flooded = [...Array(days).keys()].map((day) => run(scenarioOf(wave({ initiationsPerHour: 6_000 })), only("callIn"), { seed: `notice:${day}` }));
-    let tripEarlier = 0;
     for (const result of flooded) {
       const first = result.mitigation.overloads.find((at) => at >= 14 * 3_600);
       const staffStillThere = result.mitigation.callIns.some((at) => at <= 14 * 3_600 && at + defaultOperations.callIn.durationSeconds > 14 * 3_600);
       expect(first !== undefined || staffStillThere).toBe(true);
       if (first !== undefined) expect(first - 14 * 3_600).toBeLessThan(30 * 60);
-      if (result.mitigation.overloads.some((at) => at < 14 * 3_600)) tripEarlier += 1;
     }
-    expect(tripEarlier).toBeLessThanOrEqual(days * 0.35);
   });
 
-  it("trips on an ordinary day only in the morning, on a minority of days", () => {
-    const days = 40;
+  it("does not take a thin roster at a shift change for an overload: not one ordinary day in 60 trips it", () => {
+    const days = 60;
     const quiet = [...Array(days).keys()].map((day) => run(scenarioOf(), everything, { seed: `notice:${day}` }));
+    expect(quiet.filter((result) => result.mitigation.overloads.length > 0)).toHaveLength(0);
+  });
+
+  it("would take it for one if the calls did not have to be above the usual volume: that condition is what keeps the morning dip out", () => {
+    // The model's roster trails the demand profile by an hour, so at the morning ramp the service level dips below the limit on a
+    // minority of ordinary days. Take the volume condition away and those days trip the rule.
+    const days = 60;
+    const profiles: FloodProfiles = { ...defaultProfiles, operations: { ...defaultOperations, overload: { ...defaultOperations.overload, arrivalsAbove: 1 } } };
+    const quiet = [...Array(days).keys()].map((day) => run(scenarioOf(), everything, { seed: `notice:${day}`, profiles }));
     const tripped = quiet.filter((result) => result.mitigation.overloads.length > 0);
     expect(tripped.length).toBeGreaterThan(0);
     expect(tripped.length).toBeLessThanOrEqual(days * 0.35);
     for (const result of tripped) expect(result.mitigation.overloads.every((at) => at < 10 * 3_600)).toBe(true);
+  });
+
+  it("counts a caller who dials again once: redials make a dip look like more traffic, and the duty manager is not fooled", () => {
+    // Callers who give up after six seconds on average and dial again up to eight times: the day's calls dialled are about one and
+    // a half times the usual, yet the callers are the usual number, so the volume the duty manager reads is the usual one.
+    const impatient: FloodProfiles = {
+      ...defaultProfiles,
+      genuine: { ...defaultProfiles.genuine, patience: { mean: 6, cv: 0.5 }, redial: { probabilityUnit: 1, probabilityOther: 1, delay: { mean: 10, cv: 0.3 }, maxRedials: 8 } }
+    };
+    const result = run(scenarioOf(), only("callIn"), { seed: "notice:seed-a", profiles: impatient });
+    expect(result.attempts.dialled).toBeGreaterThan(1.4 * model.callsPerDay);
+    expect(result.mitigation.overloads).toHaveLength(0);
+    // The service level of that day does dip: without the volume condition the same day trips the rule.
+    const withoutVolume: FloodProfiles = { ...impatient, operations: { ...impatient.operations, overload: { ...impatient.operations.overload, arrivalsAbove: 1 } } };
+    expect(run(scenarioOf(), only("callIn"), { seed: "notice:seed-a", profiles: withoutVolume }).mitigation.overloads.length).toBeGreaterThan(0);
   });
 
   it("keeps a morning overload from using up the measures for the afternoon: it can be declared again", () => {
@@ -331,10 +387,24 @@ describe("flood engine: what the defences may and may not do", () => {
     expect(result.attempts.waitingAtEnd).toBe(0);
   });
 
+  it("does not drop a genuine caller in the located-first lane: with callers who never hang up, everyone held is answered in the end", () => {
+    // Genuine callers who wait for ever cannot give up, so the callers the lane holds can only be answered or still waiting. A
+    // lane that lost one on the way, with the accounting kept consistent, would show here as a caller neither reached nor waiting.
+    const patient: FloodProfiles = { ...defaultProfiles, genuine: { ...defaultGenuine, patience: { mean: 1e9, cv: 0.1 } } };
+    const scenario = scenarioOf(wave({ archetype: "ai-voice-hoax", initiationsPerHour: 900, rampMinutes: 0 }));
+    const result = run(scenario, only("unlocatableLane"), { profiles: patient });
+    const held = result.genuineInSlowLane.day;
+    expect(held.persons).toBeGreaterThan(20);
+    expect(held.gaveUp).toBe(0);
+    expect(held.reached + held.stillWaiting).toBe(held.persons);
+    expect(result.genuine.day.gaveUp).toBe(0);
+    expect(result.genuine.day.reached + result.genuine.day.stillWaiting).toBe(result.genuine.day.persons);
+  });
+
   it("gives a caller in the slow lane the guaranteed share of service: a bigger share rescues more of them and costs everybody else", () => {
     const scenario = scenarioOf(wave({ archetype: "ai-voice-hoax", initiationsPerHour: 900, rampMinutes: 0 }));
     // The callers a lane holds are few on one day, so the comparison is over several, on the same days for every share.
-    const days = 6;
+    const days = 12;
     const withShare = (fairShare: number) => {
       const profiles: FloodProfiles = { ...defaultProfiles, operations: { ...defaultOperations, lane: { ...defaultOperations.lane, fairShare } } };
       let lane = 0;
@@ -355,9 +425,11 @@ describe("flood engine: what the defences may and may not do", () => {
     const much = withShare(0.5);
     expect(little.lane).toBeGreaterThan(0);
     // The callers it catches: more of them are reached as the share rises. (Their time to reach is not compared: the callers
-    // who give up are not in it, so it flatters a lane that loses more of them.)
-    expect(some.laneShareReached).toBeGreaterThanOrEqual(little.laneShareReached);
-    expect(much.laneShareReached).toBeGreaterThan(little.laneShareReached);
+    // who give up are not in it, so it flatters a lane that loses more of them.) From 2 % to 10 % the difference is smaller than
+    // the noise of twelve days, so only the large step is asserted to be an improvement.
+    expect(some.laneShareReached).toBeGreaterThan(little.laneShareReached - 0.05);
+    expect(much.laneShareReached).toBeGreaterThan(little.laneShareReached + 0.05);
+    expect(much.laneShareReached).toBeGreaterThan(some.laneShareReached);
     // The price of the share is paid by everybody else.
     expect(much.everyoneWithin30).toBeLessThan(some.everyoneWithin30);
     expect(some.everyoneWithin30).toBeLessThan(little.everyoneWithin30);
@@ -403,6 +475,25 @@ describe("flood engine: what the defences may and may not do", () => {
     expect(run(scenario, only("assist", "signatureLane"), { profiles: sharing }).genuineThrottled.day.persons).toBe(0);
   });
 
+  it("removes the share of a blocked origin's calls that its efficacy says, from the same draws, and none when the carrier removes none", () => {
+    const scenario = scenarioOf(wave({ initiationsPerHour: 3_000 }));
+    const withEfficacy = (efficacy: number): FloodRun => {
+      const profiles: FloodProfiles = { ...defaultProfiles, operations: { ...defaultOperations, throttle: { ...defaultOperations.throttle, efficacy } } };
+      return run(scenario, only("assist", "throttle"), { profiles });
+    };
+    const none = withEfficacy(0);
+    const half = withEfficacy(0.5);
+    const all = withEfficacy(1);
+    // A block that removes nothing is a block in name only, though the carrier was asked and the origin is marked.
+    expect(none.mitigation.throttles).toHaveLength(1);
+    expect(none.attempts.throttled).toBe(0);
+    expect(half.attempts.throttled).toBeGreaterThan(1_000);
+    // A call that is removed is dialled again by a bot, and removed again, so a block that removes every call removes several
+    // times as many attempts as one that removes half: the efficacy is a chance per call, not a switch.
+    expect(all.attempts.throttled).toBeGreaterThan(half.attempts.throttled * 2);
+    expect(all.attempts.throttled).toBeLessThan(half.attempts.throttled * 6);
+  });
+
   it("lets an operator release a genuine caller who could not speak only on a flagged call, and counts every one", () => {
     // Worst case on purpose: every genuine caller is silent, the operator always trusts the flag, and signatures are so coarse
     // that a quarter of genuine callers share the campaign's.
@@ -416,8 +507,20 @@ describe("flood engine: what the defences may and may not do", () => {
     expect(flagged.genuine.day.releasedWrongly).toBeGreaterThan(0);
     expect(flagged.genuine.day.releasedWrongly).toBeLessThan(flagged.genuine.day.persons);
     expect(run(scenario, off, { profiles }).genuine.day.releasedWrongly).toBe(0);
-    // With a realistic bias and signatures the risk is small but it is reported, not hidden.
-    expect(run(scenario, only("assist")).genuine.day.releasedWrongly).toBeGreaterThanOrEqual(0);
+    // Only a caller who could not speak is ever released: let everybody speak, and nobody is, however the operator trusts the flag.
+    const talking: FloodProfiles = { ...profiles, genuine: { ...profiles.genuine, silentShare: 0 } };
+    expect(run(scenario, only("assist"), { profiles: talking }).genuine.day.releasedWrongly).toBe(0);
+    // With half of them silent, about half of those released before are, and the count follows the share.
+    const half: FloodProfiles = { ...profiles, genuine: { ...profiles.genuine, silentShare: 0.5 } };
+    const releasedOfHalf = run(scenario, only("assist"), { profiles: half }).genuine.day.releasedWrongly;
+    expect(releasedOfHalf).toBeGreaterThan(flagged.genuine.day.releasedWrongly * 0.3);
+    expect(releasedOfHalf).toBeLessThan(flagged.genuine.day.releasedWrongly * 0.7);
+    // An operator who never trusts the flag releases nobody, however many could not speak.
+    const careful: FloodProfiles = { ...profiles, operations: { ...profiles.operations, releaseBias: 0 } };
+    expect(run(scenario, only("assist"), { profiles: careful }).genuine.day.releasedWrongly).toBe(0);
+    // With a realistic bias and signatures the risk is small, and it is the lab that says so: the table of assumptions prices it.
+    const realistic = run(scenario, only("assist")).genuine.day.releasedWrongly;
+    expect(realistic).toBeLessThan(flagged.genuine.day.releasedWrongly * 0.1 + 1);
   });
 
   it("counts the answered calls that name a real address and claim an emergency: nothing in the software can tell them apart", () => {

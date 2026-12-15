@@ -51,14 +51,17 @@ export interface RungSummary {
   /**
    * The same share minus the rung before it (none for the first rung) and minus the first rung, day by day on the same draws.
    * Because both are on the same calls, these intervals are far narrower than the intervals of the shares themselves.
+   * `needingUnitOverPrevious` is the same paired difference for the callers who needed a unit and were not reached, in callers
+   * a day: a rung that raises the share and the callers left without a unit together shows here.
    */
-  gain: { overPrevious: Measure | null; overNone: Measure };
+  gain: { overPrevious: Measure | null; overNone: Measure; needingUnitOverPrevious: Measure | null };
   /** The share who never got a person: hung up on their last try, still waiting at the end, or released by mistake. */
   notReached: Measure;
-  /** Genuine callers whose call would have become a task, and who were not reached. A count, not a share. */
+  /**
+   * Genuine callers whose call would have become a task for an authority (a unit needed) and who were not reached, over the
+   * flood's window: a count, not a share. Not every one of them is an emergency, and it is not a count of emergencies.
+   */
   emergenciesNotReached: Measure;
-  /** Seconds from first dial to an answer, 95th percentile, over the callers who were reached. Read it with `notReached`. */
-  p95TimeToReach: Measure;
   /** Genuine callers who cannot be placed on a map. */
   unlocatable: { persons: Measure; notReached: Measure };
   /** Genuine callers who were put in the slow lane: the price of a lane. */
@@ -72,7 +75,6 @@ export interface RungSummary {
   /** Answered rogue calls that name a real address and claim an emergency. */
   humanJudgementCalls: Measure;
   peakAssistedSessions: Measure;
-  peakWaiting: Measure;
   /** Calls dialled in the day, redials included: what the flood and the callers' own tries made of the telephone line. */
   callsDialled: Measure;
   /**
@@ -88,7 +90,7 @@ export interface Study {
   /** Who is in the day, averaged over the replications. */
   callers: { genuine: number; nuisance: number; rogue: number };
   /** The same day without the flood and without any defence, for reference. */
-  quiet: { within30: Measure; p95TimeToReach: Measure };
+  quiet: { within30: Measure };
   rungs: RungSummary[];
   /** The replication with the median share reached within 30 s with no defence, run again with a timeline for every rung. */
   representative: { replication: number; runs: FloodRun[] };
@@ -109,7 +111,6 @@ interface Sample {
   within30: number;
   notReached: number;
   emergenciesNotReached: number;
-  p95TimeToReach: number;
   unlocatablePersons: number;
   unlocatableNotReached: number;
   slowLanePersons: number;
@@ -122,7 +123,6 @@ interface Sample {
   releasedWrongly: number;
   humanJudgementCalls: number;
   peakAssistedSessions: number;
-  peakWaiting: number;
   callsDialled: number;
   overloadDeclaredAt: number | null;
   firstDetectionAt: number | null;
@@ -145,7 +145,6 @@ const sampleOf = (run: FloodRun): Sample => {
     within30: share(window.reachedWithin30, window.persons),
     notReached: share(lost(window), window.persons),
     emergenciesNotReached: lost(run.genuineNeedingUnit.window),
-    p95TimeToReach: window.timeToReach.p95,
     unlocatablePersons: run.genuineNoPosition.window.persons,
     unlocatableNotReached: share(lost(run.genuineNoPosition.window), run.genuineNoPosition.window.persons),
     slowLanePersons: run.genuineInSlowLane.window.persons,
@@ -157,7 +156,6 @@ const sampleOf = (run: FloodRun): Sample => {
     releasedWrongly: run.genuine.day.releasedWrongly,
     humanJudgementCalls: run.humanJudgementCalls,
     peakAssistedSessions: run.peakAssistedSessions,
-    peakWaiting: run.operator.peakWaiting,
     callsDialled: run.attempts.dialled,
     overloadDeclaredAt: firstFrom(mitigation.overloads),
     firstDetectionAt: firstFrom(times(mitigation.detections)),
@@ -169,7 +167,8 @@ const sampleOf = (run: FloodRun): Sample => {
 
 const summarise = (rung: Rung, samples: readonly Sample[], previous: readonly Sample[] | null, none: readonly Sample[]): RungSummary => {
   const interval = (pick: (sample: Sample) => number): Measure => intervalOf(samples.map(pick));
-  const difference = (other: readonly Sample[]): Measure => intervalOf(samples.map((sample, index) => sample.within30 - other[index].within30));
+  const difference = (other: readonly Sample[], pick: (sample: Sample) => number = (sample) => sample.within30): Measure =>
+    intervalOf(samples.map((sample, index) => pick(sample) - pick(other[index])));
   const when = (pick: (sample: Sample) => number | null): number | null => {
     const seen = samples.flatMap((sample) => { const value = pick(sample); return value === null ? [] : [value]; });
     return seen.length * 2 >= samples.length ? median(seen) : null;
@@ -177,10 +176,13 @@ const summarise = (rung: Rung, samples: readonly Sample[], previous: readonly Sa
   return {
     rung,
     within30: interval((sample) => sample.within30),
-    gain: { overPrevious: previous ? difference(previous) : null, overNone: difference(none) },
+    gain: {
+      overPrevious: previous ? difference(previous) : null,
+      overNone: difference(none),
+      needingUnitOverPrevious: previous ? difference(previous, (sample) => sample.emergenciesNotReached) : null
+    },
     notReached: interval((sample) => sample.notReached),
     emergenciesNotReached: interval((sample) => sample.emergenciesNotReached),
-    p95TimeToReach: interval((sample) => sample.p95TimeToReach),
     unlocatable: { persons: interval((sample) => sample.unlocatablePersons), notReached: interval((sample) => sample.unlocatableNotReached) },
     inSlowLane: { persons: interval((sample) => sample.slowLanePersons), notReached: interval((sample) => sample.slowLaneNotReached) },
     throttled: { persons: interval((sample) => sample.throttledPersons), notReached: interval((sample) => sample.throttledNotReached) },
@@ -188,7 +190,6 @@ const summarise = (rung: Rung, samples: readonly Sample[], previous: readonly Sa
     releasedWrongly: interval((sample) => sample.releasedWrongly),
     humanJudgementCalls: interval((sample) => sample.humanJudgementCalls),
     peakAssistedSessions: interval((sample) => sample.peakAssistedSessions),
-    peakWaiting: interval((sample) => sample.peakWaiting),
     callsDialled: interval((sample) => sample.callsDialled),
     timing: {
       overloadDeclaredAt: when((sample) => sample.overloadDeclaredAt),
@@ -259,7 +260,7 @@ export function* studySteps(
     settings,
     scenario,
     callers: { genuine: callers.genuine / reps, nuisance: callers.nuisance / reps, rogue: callers.rogue / reps },
-    quiet: { within30: intervalOf(quiet.map((sample) => sample.within30)), p95TimeToReach: intervalOf(quiet.map((sample) => sample.p95TimeToReach)) },
+    quiet: { within30: intervalOf(quiet.map((sample) => sample.within30)) },
     rungs: rungSet.map((rung, index) => summarise(rung, samples[index], index > 0 ? samples[index - 1] : null, samples[0])),
     representative: { replication: middle, runs }
   };
@@ -404,6 +405,12 @@ const knobs: readonly Knob[] = [
     id: "overload-level", label: "Service level that counts as an overload", lowLabel: "50 %", highLabel: "85 %",
     apply: (profiles, side) => ({
       ...profiles, operations: { ...profiles.operations, overload: { ...profiles.operations.overload, serviceLevelBelow: side === "low" ? 0.5 : 0.85 } }
+    })
+  },
+  {
+    id: "overload-volume", label: "Volume above the usual that counts as a surge", lowLabel: "×1.2", highLabel: "×2",
+    apply: (profiles, side) => ({
+      ...profiles, operations: { ...profiles.operations, overload: { ...profiles.operations.overload, arrivalsAbove: side === "low" ? 1.2 : 2 } }
     })
   },
   {

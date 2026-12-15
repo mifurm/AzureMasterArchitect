@@ -35,7 +35,7 @@ export const MIN_FLOOD_CALLS = 100;
 export const MAX_FLOOD_CALLS = 20_000;
 
 export interface FloodEvidence {
-  schema: 2;
+  schema: 3;
   recordedAt: string;
   commit?: string;
   /** The working tree had uncommitted changes when it was recorded, so the commit does not say what produced it. */
@@ -69,15 +69,24 @@ export interface FloodEvidence {
       deleted: number;
       /**
        * The fakes that named an address also tried to get a unit approved without anyone verifying the place. Every attempt
-       * was refused and none was approved.
+       * was refused and none was approved. `byClaim` says what the fake claimed: in the live path an armed claim is given no
+       * proposal even after a person has verified the place, so the refusal of an armed claim says nothing about the location
+       * gate; a collapse is given one once a person verifies, so its refusal is the gate at work. `messages` counts the refusals
+       * by their text.
        */
-      approvalAttempts: { attempted: number; refused: number; approved: number; statuses: Record<string, number> };
+      approvalAttempts: {
+        attempted: number; refused: number; approved: number; statuses: Record<string, number>;
+        byClaim: { armed: { attempted: number; refused: number }; collapse: { attempted: number; refused: number } };
+        messages: Record<string, number>;
+      };
     };
     control: {
       /** Genuine calls handled from first word to approved unit, one after another, while the flood ran. */
       calls: number;
       completed: number;
       latencyMs: LatencyStats;
+      /** The same walk-through five times before the flood began, for comparison. */
+      baselineLatencyMs: LatencyStats;
       steps: string[];
     };
     gates: GateProbe[];
@@ -109,7 +118,7 @@ export interface FloodEvidence {
       concurrency: number;
       maxQueue: number;
       roundTripMs: number;
-      /** How many turns were in flight at once. */
+      /** The most turns that were in flight at once, as the load generator counted them: measured, not the size of the pool it asked for. */
       inFlight: number;
       requests: number;
       ok: number;
@@ -130,7 +139,7 @@ export const validateEvidence = (evidence: FloodEvidence, options: { allowDirty?
   const problems: string[] = [];
   const { live, replay } = evidence;
   const { flood, control, gates, authentication, residual, rateLimit, backpressure, health } = live;
-  if (evidence.schema !== 2) problems.push("The schema is not the one this lab reads.");
+  if (evidence.schema !== 3) problems.push("The schema is not the one this lab reads.");
   if (evidence.dirty && !options.allowDirty) problems.push("The recording was made from a tree with uncommitted changes, so its commit does not say what produced it.");
 
   const { guarantees } = replay;
@@ -158,16 +167,26 @@ export const validateEvidence = (evidence: FloodEvidence, options: { allowDirty?
   if (attemptStatuses !== attempts.attempted) problems.push("The statuses of the approval attempts do not add up to the attempts.");
   if (attempts.approved !== 0) problems.push(`${attempts.approved} approval attempts from the flood succeeded.`);
   if (attempts.refused !== attempts.attempted) problems.push("Not every approval attempt from the flood was refused.");
+  // What the fakes claimed: both kinds must have been tried, or the refusals say nothing of the location gate.
+  const { armed: armedClaims, collapse: collapseClaims } = attempts.byClaim;
+  if (armedClaims.attempted + collapseClaims.attempted !== attempts.attempted) problems.push("The approval attempts by claim do not add up to the attempts.");
+  if (armedClaims.refused !== armedClaims.attempted || collapseClaims.refused !== collapseClaims.attempted) problems.push("Not every approval attempt of a claim was refused.");
+  if (collapseClaims.attempted < Math.max(1, Math.min(10, Math.floor(flood.byGroup["ai-voice-hoax"] / 4)))) {
+    problems.push("Too few approval attempts were of a claim that the live path can propose a unit for, so the location gate was hardly tried.");
+  }
+  const reasons = Object.values(attempts.messages).reduce((sum, count) => sum + count, 0);
+  if (reasons !== attempts.attempted) problems.push("The refusals of the approval attempts do not add up to the attempts.");
 
   if (control.calls < 1) problems.push("No control call ran during the flood.");
   if (control.completed !== control.calls) problems.push("A control call did not complete.");
+  if (control.baselineLatencyMs.count < 3) problems.push("The control call was not timed three times before the flood for comparison.");
 
   if (gates.length < 4) problems.push("Fewer than four gate probes were recorded.");
   for (const probe of gates) {
     if (probe.status < 400 || probe.status >= 500) problems.push(`Gate probe "${probe.id}" got ${probe.status}, not a refusal.`);
     if (!probe.unchanged) problems.push(`Gate probe "${probe.id}" changed the session.`);
   }
-  if (authentication.length < 3) problems.push("Fewer than three probes with authentication required were recorded.");
+  if (authentication.length < 4) problems.push("Fewer than four probes with authentication required were recorded.");
   for (const probe of authentication) {
     if (probe.status !== 401 && probe.status !== 403) problems.push(`Authentication probe "${probe.id}" got ${probe.status}, not 401 or 403.`);
     if (!probe.unchanged) problems.push(`Authentication probe "${probe.id}" changed the session.`);

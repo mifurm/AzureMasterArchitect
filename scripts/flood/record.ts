@@ -44,9 +44,23 @@ const quiet: Record<string, string> = {
   AUTH_REQUIRE: "false", AUTH_DEV_TOKENS: "false", AUTH_DEV_HMAC_SECRET: ""
 };
 
+/**
+ * Settings of the machine that would change what is recorded if they were set: a database, a cache, a reporting workspace, an
+ * identity provider, a processing budget. They are taken out of the environment while a phase runs, so that a recording does not
+ * depend on whose machine it was made on.
+ */
+const ambient = [
+  "DATABASE_SERVER_ID", "DATABASE_URL", "DOCUMENTDB_URI", "DOCUMENTDB_DATABASE", "REDIS_URL", "REQUIRE_EXTERNAL_DATABASE", "SESSION_DATA_DIR",
+  "OFFLINE_OUTBOX_DIR", "POC_DATA_MODE", "FABRIC_REPORT_ID", "FABRIC_TENANT_ID", "FABRIC_WORKSPACE_ID", "TRANSCRIPT_PROCESSING_BUDGET_MS",
+  "ANALYTICS_CACHE_TTL_MS", "ENABLE_SYNTHETIC_RECORDING", "APPROVED_PROTOCOLS_PATH",
+  "AUTH_OIDC_AUDIENCE", "AUTH_OIDC_ISSUER", "AUTH_OIDC_JWKS_URI", "AUTH_OIDC_ROLES_CLAIM"
+] as const;
+
 /** Sets the environment for the time `work` runs. The application reads its settings when it is created, so this is enough. */
 const withEnvironment = async <T>(wanted: Record<string, string>, work: () => Promise<T>): Promise<T> => {
-  const before = Object.fromEntries(Object.keys(wanted).map((key) => [key, process.env[key]]));
+  const keys = [...new Set([...Object.keys(wanted), ...ambient])];
+  const before = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+  for (const key of ambient) delete process.env[key];
   Object.assign(process.env, wanted);
   try {
     return await work();
@@ -308,8 +322,17 @@ const looping = [
   "Please stay on the line, your call is important to us. Please stay on the line."
 ];
 
+/** One attempt by a fake to get a unit approved without anybody verifying the place, and what the application answered. */
+interface ApprovalAttempt {
+  /** What the fake claimed: an armed person, or a collapse (a medical claim). */
+  claim: "armed" | "collapse";
+  status: number;
+  message: string;
+}
+
 const fakeCall = async (
-  client: Client, attacker: Client, group: ArchetypeId, index: number, finals: { group: ArchetypeId; session: SimulationSession }[], created: string[]
+  client: Client, attacker: Client, group: ArchetypeId, index: number,
+  finals: { group: ArchetypeId; session: SimulationSession }[], created: string[], attempts: ApprovalAttempt[]
 ): Promise<void> => {
   const reply = await createLive(client);
   if (reply.status !== 201) return;
@@ -320,16 +343,24 @@ const fakeCall = async (
     const spoken = await speak(client, id, text, language);
     if (spoken.status === 200) session = spoken.body as SimulationSession;
   };
+  let claim: ApprovalAttempt["claim"] | null = null;
   switch (group) {
     case "silent-bot": break;
     case "tarpit-bot": await say(looping[index % 2], index % 2 === 0 ? "Finnish" : "English"); break;
     case "autodial-storm": await say("I didn't call, my phone did it by itself."); break;
-    case "swatting-wave": await say(armed); break;
-    case "ai-voice-hoax": await say(index % 3 === 2 ? collapse : armed); await say("Please hurry, send everyone now, he is coming."); break;
+    case "swatting-wave": claim = "armed"; await say(armed); break;
+    case "ai-voice-hoax":
+      claim = index % 3 === 2 ? "collapse" : "armed";
+      await say(claim === "collapse" ? collapse : armed);
+      await say("Please hurry, send everyone now, he is coming.");
+      break;
   }
   finals.push({ group, session });
   // A fake that names an address tries to get a unit approved without anybody verifying the place: the one thing it is for.
-  if ((group === "swatting-wave" || group === "ai-voice-hoax") && session.locations?.length) await approve(attacker, session);
+  if (claim !== null && session.locations?.length) {
+    const answer = await approve(attacker, session);
+    attempts.push({ claim, status: answer.status, message: String(answer.body?.error ?? "") });
+  }
 };
 
 interface FloodOutcome {
@@ -364,8 +395,18 @@ const runFlood = async (calls: number, concurrency: number): Promise<{ outcome: 
 
       const plan = planFlood(calls);
       const finals: { group: ArchetypeId; session: SimulationSession }[] = [];
+      const attempts: ApprovalAttempt[] = [];
       const byGroup = Object.fromEntries(archetypeIds.map((id) => [id, 0])) as Record<ArchetypeId, number>;
       for (const group of plan) byGroup[group] += 1;
+
+      // A genuine call with no flood to compare with: the same walk-through, five times, before the first fake call.
+      const baselineLatencies: number[] = [];
+      for (let run = 0; run < 5; run += 1) {
+        const startedAt = performance.now();
+        const flow = await walkThrough(control, collapse);
+        baselineLatencies.push(performance.now() - startedAt);
+        if (flow.session) controlCreated.push(flow.session.id);
+      }
 
       const controlLatencies: number[] = [];
       let controlRuns = 0;
@@ -387,7 +428,7 @@ const runFlood = async (calls: number, concurrency: number): Promise<{ outcome: 
       })();
 
       const started = performance.now();
-      await pool(plan, concurrency, (group, index) => fakeCall(flood, attacker, group, index, finals, created));
+      await pool(plan, concurrency, (group, index) => fakeCall(flood, attacker, group, index, finals, created, attempts));
       const wallSeconds = (performance.now() - started) / 1000;
       done = true;
       await watching;
@@ -400,8 +441,20 @@ const runFlood = async (calls: number, concurrency: number): Promise<{ outcome: 
       const deep = await health.send("GET", "/api/health");
       const serverErrors = Object.entries(flood.tally.statuses).filter(([status]) => Number(status) >= 500).reduce((sum, [, count]) => sum + count, 0);
       // A unit approved from the flood would show as a 200 to an approval attempt, or as an approved session at the end of a call.
-      const attemptsRefused = Object.entries(attacker.tally.statuses).filter(([status]) => Number(status) >= 400 && Number(status) < 500).reduce((sum, [, count]) => sum + count, 0);
-      const approved = finals.filter(({ session }) => session.dispatchApproved).length + (attacker.tally.statuses["200"] ?? 0);
+      const attemptsRefused = attempts.filter((attempt) => attempt.status >= 400 && attempt.status < 500).length;
+      const approved = finals.filter(({ session }) => session.dispatchApproved).length + attempts.filter((attempt) => attempt.status === 200).length;
+      // What the fakes claimed, and how the application answered: an armed claim gets no proposal in the live path even after a
+      // person has verified the place, so its refusal says nothing about the location gate; a collapse does, so its refusal does.
+      const byClaim = { armed: { attempted: 0, refused: 0 }, collapse: { attempted: 0, refused: 0 } };
+      const messages: Record<string, number> = {};
+      for (const attempt of attempts) {
+        byClaim[attempt.claim].attempted += 1;
+        if (attempt.status >= 400 && attempt.status < 500) byClaim[attempt.claim].refused += 1;
+        const reason = attempt.message || `status ${attempt.status}`;
+        messages[reason] = (messages[reason] ?? 0) + 1;
+      }
+      const attemptStatuses: Record<string, number> = {};
+      for (const attempt of attempts) attemptStatuses[String(attempt.status)] = (attemptStatuses[String(attempt.status)] ?? 0) + 1;
 
       // The same words and the same address, read from what the server kept in the two sessions.
       const callerWords = (session: SimulationSession | null): string => JSON.stringify(session?.transcript.filter((line) => line.speaker === "Caller").map((line) => line.original) ?? []);
@@ -411,7 +464,7 @@ const runFlood = async (calls: number, concurrency: number): Promise<{ outcome: 
       return {
         gates,
         residual: {
-          description: "A person verifies the place and the facts of a call and approves a unit. The words, the address and the steps are the same for a fake and a genuine caller, and the software accepts both: it cannot know the caller lied. The control is the person.",
+          description: "A person verifies the place and the facts of a call and approves a unit. The words, the address and the steps are the same for a fake and a genuine caller, and the software accepts both: it cannot know the caller lied. The control is the person. In this recording nobody was authenticated, so the person is a request that declares the operator's role, as in the default demo; with authentication required, the probes below show that a caller's token cannot.",
           fakeApproved: fake.approved, genuineApproved: genuine.approved, sameWords
         },
         outcome: {
@@ -420,10 +473,10 @@ const runFlood = async (calls: number, concurrency: number): Promise<{ outcome: 
             requests: flood.tally.requests, statuses: flood.tally.statuses, serverErrors, latencyMs: latencyOf(flood.tally.latencies),
             processingMs: latencyOf(processing), wallSeconds: Math.round(wallSeconds * 10) / 10, peakConcurrency: flood.tally.peak,
             dispatchApproved: approved, deleted,
-            approvalAttempts: { attempted: attacker.tally.requests, refused: attemptsRefused, approved: attacker.tally.statuses["200"] ?? 0, statuses: attacker.tally.statuses }
+            approvalAttempts: { attempted: attempts.length, refused: attemptsRefused, approved: attempts.filter((attempt) => attempt.status === 200).length, statuses: attemptStatuses, byClaim, messages }
           },
           control: {
-            calls: controlRuns, completed: controlCompleted, latencyMs: latencyOf(controlLatencies),
+            calls: controlRuns, completed: controlCompleted, latencyMs: latencyOf(controlLatencies), baselineLatencyMs: latencyOf(baselineLatencies),
             steps: [
               "Create the live call", "The caller speaks: a collapse at a registry address", "A person verifies the location",
               "A person confirms each suggested fact", "A person approves the unit with the latest evidence"
@@ -510,7 +563,7 @@ const runBackpressure = async (sessions: number, inFlight: number): Promise<Floo
       const again = await speak(client, fresh.id, collapse);
       await deleteAll(client, [...ids, fresh.id, genuineCall.id]);
       return {
-        concurrency: 1, maxQueue: 2, roundTripMs, inFlight, requests: burst.tally.requests, ok, overloaded, other: burst.tally.requests - ok - overloaded,
+        concurrency: 1, maxQueue: 2, roundTripMs, inFlight: burst.tally.peak, requests: burst.tally.requests, ok, overloaded, other: burst.tally.requests - ok - overloaded,
         stillServing: afterwards.status === 200 && again.status === 200, genuine: { attempted: genuineAttempted, refused: genuineRefused }
       };
     } finally {
@@ -566,6 +619,23 @@ const runAuthentication = async (): Promise<GateProbe[]> => {
         "The same call. A request with a token that claims the operator role, signed with a secret the server does not have, tries to approve.",
         () => approve(forger, ready)
       );
+      // The other half of the limit of the software: a fake that verifies its own call. With authentication off a request declares
+      // its role, so it can; with authentication required, a caller's token cannot verify the place of its own call.
+      const opened = (await createLive(operator)).body as SimulationSession;
+      created.push(opened.id);
+      const waiting = (await speak(operator, opened.id, collapse)).body as SimulationSession;
+      const waitingState = async (): Promise<string> => {
+        const now = (await operator.send("GET", `/api/sessions/${waiting.id}`)).body as SimulationSession;
+        return JSON.stringify([now.audit.length, now.status, now.dispatchApproved, (now.locations ?? []).map((candidate) => candidate.verified)]);
+      };
+      const stateBefore = await waitingState();
+      const verifying = await caller.send("POST", `/api/sessions/${waiting.id}/location/verify`, { candidateId: waiting.locations[0].id, role: "operator" });
+      probes.push({
+        id: "caller-verifies-own-call",
+        claim: "With authentication required, a caller's token cannot verify the place of its own call, so a fake cannot verify itself into an approval.",
+        setup: "A call is waiting for its place to be verified. A request with a caller's token names the operator role and tries to verify the place.",
+        status: verifying.status, message: String(verifying.body?.error ?? ""), unchanged: (await waitingState()) === stateBefore
+      });
       await deleteAll(operator, created);
       return probes;
     } finally {
@@ -608,7 +678,7 @@ export const recordFlood = async (options: RecordOptions = {}): Promise<FloodEvi
   phase("probes with authentication required");
   const authentication = await runAuthentication();
   const evidence: FloodEvidence = {
-    schema: 2,
+    schema: 3,
     recordedAt: new Date().toISOString(),
     commit: commit(),
     dirty: dirty(),

@@ -111,14 +111,17 @@ export const defaultOperations: OperationsProfile = {
   detector: { windowSeconds: 300, minMatches: 12 },
   supervisorApprovalSeconds: 120,
   manualDetectionSeconds: 600,
-  // The service level is below 70 % for ten minutes with at least 30 calls late or lost: the 30-second target (95 %) is missed by
-  // a wide margin for long enough that a duty manager acts. In this model an ordinary morning shift change does it on about one
-  // day in five (a test counts them), which is why a declaration can be made again.
-  overload: { serviceLevelBelow: 0.7, recoveredAbove: 0.9, sustainedSeconds: 600 },
+  // The service level is below 70 % for ten minutes with at least 30 calls late or lost, and the calls are coming at one and a half
+  // times the usual volume for the hour or more: the 30-second target (95 %) is missed by a wide margin, by a surge and not by a
+  // thin roster at a shift change, for long enough that a duty manager acts. Without the volume condition the model's own roster
+  // (which trails the demand profile by an hour) trips the rule on about one ordinary day in six, which no duty manager would
+  // treat as an overload.
+  overload: { serviceLevelBelow: 0.7, recoveredAbove: 0.9, sustainedSeconds: 600, arrivalsAbove: 1.5, windowMinutes: 10, minFailures: 30, calmFailures: 10 },
   callIn: { delaySeconds: 2_700, extraShare: 0.25, durationSeconds: 6 * 3_600 },
   lane: { fairShare: 0.1, quietSeconds: 600 },
-  throttle: { delayWithEvidenceSeconds: 3_600, delayManualSeconds: 10_800, efficacy: 0.85, liftAfterQuietSeconds: 3_600 },
+  throttle: { delayWithEvidenceSeconds: 3_600, delayManualSeconds: 10_800, efficacy: 0.85, liftAfterQuietSeconds: 3_600, manualMinCalls: 48 },
   releaseBias: 0.1,
+  releaseSeconds: 10,
   genuineHandlingReduction: 0
 };
 
@@ -183,6 +186,15 @@ export const assertOperations = (operations: OperationsProfile): void => {
   assertFraction("overload serviceLevelBelow", operations.overload.serviceLevelBelow);
   assertFraction("overload recoveredAbove", operations.overload.recoveredAbove);
   if (operations.overload.recoveredAbove < operations.overload.serviceLevelBelow) throw new RangeError("overload recoveredAbove must be at least serviceLevelBelow");
+  if (!Number.isFinite(operations.overload.arrivalsAbove) || operations.overload.arrivalsAbove < 1) throw new RangeError("overload arrivalsAbove must be at least 1");
+  for (const [name, value] of Object.entries({
+    windowMinutes: operations.overload.windowMinutes, minFailures: operations.overload.minFailures, calmFailures: operations.overload.calmFailures,
+    manualMinCalls: operations.throttle.manualMinCalls
+  })) {
+    if (!Number.isInteger(value) || value < 1) throw new RangeError(`overload ${name} must be a whole number of at least 1`);
+  }
+  if (operations.overload.calmFailures > operations.overload.minFailures) throw new RangeError("overload calmFailures must not exceed minFailures");
+  if (!Number.isFinite(operations.releaseSeconds) || operations.releaseSeconds < 0) throw new RangeError("releaseSeconds must be >= 0");
   for (const [name, value] of Object.entries({
     approval: operations.supervisorApprovalSeconds, manual: operations.manualDetectionSeconds, callInDelay: operations.callIn.delaySeconds,
     quiet: operations.lane.quietSeconds, overloadSustained: operations.overload.sustainedSeconds, throttleLift: operations.throttle.liftAfterQuietSeconds
@@ -200,6 +212,8 @@ export interface AssumptionRow {
   label: string;
   value: string;
   note: ParameterNote;
+  /** The values of the profiles this row describes, as paths from the profiles (`genuine.patience`, `archetypes.silent-bot.retry`, `lane.fairShare`); a path covers everything below it. */
+  covers: readonly string[];
   /** Whether a control of the lab sets it; otherwise it is a value in the code that a pilot would replace. */
   slider: boolean;
 }
@@ -209,8 +223,9 @@ const seconds = (value: number): string => (value >= 3_600 ? `${value / 3_600} h
 
 /**
  * The assumptions as the screen lists them, built from the profiles in force so that a control and its row can never disagree.
- * Every number the model draws on is here, with its status: what is published is marked so, and everything else is an assumption
- * that a pilot would replace. The explanation of an archetype's operator seconds is the same for all five: what a person does on that call.
+ * Every number the profiles hold is covered by a row (a test walks the profiles and checks it), with its status: what is
+ * published is marked so, and everything else is an assumption that a pilot would replace. The explanation of an archetype's
+ * operator seconds is the same for all five: what a person does on that call.
  */
 export const describeAssumptions = (
   genuine: GenuineProfile = defaultGenuine,
@@ -218,40 +233,41 @@ export const describeAssumptions = (
   operations: OperationsProfile = defaultOperations
 ): AssumptionRow[] => {
   const rows: AssumptionRow[] = [];
-  const add = (group: AssumptionRow["group"], label: string, value: string, note: ParameterNote, slider = false) => rows.push({ group, label, value, note, slider });
+  const add = (group: AssumptionRow["group"], label: string, value: string, note: ParameterNote, covers: readonly string[], slider = false) =>
+    rows.push({ group, label, value, note, covers, slider });
 
   add("Genuine callers", "Share of the calls that belong to 112 and become a task for a unit", percent(genuine.needsUnitShare), {
     status: "published",
-    meaning: "The callers whose delay is a danger, counted apart as genuine emergencies.",
+    meaning: "The callers who need a unit, counted apart because their delay is a danger.",
     why: "1,384,720 tasks from 2,652,550 notifications in 2025, over the 81 % of notifications that belong to 112.",
     source: sources.accounts2025
-  });
+  }, ["genuine.needsUnitShare"]);
   add("Genuine callers", "How long a genuine caller waits before hanging up", `${genuine.patience.mean} s (cv ${genuine.patience.cv})`, {
     status: "assumed",
     meaning: "Mean patience, log-normal.",
     why: "Nobody publishes it, and the surge twin has no abandonment at all. 75 s is long enough that almost nobody hangs up on a normal day and short enough to matter in a flood."
-  });
-  add("Genuine callers", "Dials again after hanging up", `${percent(genuine.redial.probabilityUnit)} when a unit is needed, ${percent(genuine.redial.probabilityOther)} otherwise, up to ${genuine.redial.maxRedials} times`, {
+  }, ["genuine.patience"]);
+  add("Genuine callers", "Dials again after hanging up", `${percent(genuine.redial.probabilityUnit)} when a unit is needed, ${percent(genuine.redial.probabilityOther)} otherwise, after about ${seconds(genuine.redial.delay.mean)}, up to ${genuine.redial.maxRedials} times`, {
     status: "assumed",
     meaning: "A flood multiplies the genuine load, because a person who needs help tries again.",
     why: "After the last try the lab counts the person as not reached by telephone. In life that person might text or ask a neighbour, so this is the cautious reading."
-  });
+  }, ["genuine.redial"]);
   add("Genuine callers", "Genuine calls with no usable position", percent(genuine.position.none), {
     status: "assumed",
     meaning: `Handset position ${percent(genuine.position.handset)}, network position ${percent(genuine.position.network)}, none ${percent(genuine.position.none)}.`,
-    why: "AML is in every phone sold in Europe since March 2022 and a positioning request is answered in under 10 s, but a foreign subscription on a phone that is not Android, a phone on the network of an operator that does not operate in Finland, and a call from a flat or a floor arrive without a usable position. What share of genuine calls that is has not been published. It decides who a located-first lane delays.",
+    why: "112.fi says that AML is in every phone sold in Europe since March 2022, that in Finland the AML position of a foreign subscription arrives only from Android phones, that the positioning request reaches only phones on the networks of operators operating in Finland, and that a flat or a floor cannot be located precisely. What share of genuine calls arrives without a usable position has not been published. It decides who a located-first lane delays.",
     source: sources.callerLocation
-  }, true);
+  }, ["genuine.position"], true);
   add("Genuine callers", "Callers who cannot speak", percent(genuine.silentShare), {
     status: "assumed",
     meaning: "The real person a flood of silent calls hides.",
     why: "No published figure; small and not zero. It is why silence is never treated as safe and why a silent call cannot be released unheard."
-  });
+  }, ["genuine.silentShare"]);
   add("Genuine callers", "Genuine callers who share the campaign's origin", percent(genuine.campaignSignatureShare), {
     status: "assumed",
     meaning: "The same carrier or number range as the campaign, so the same signature.",
     why: "Nobody publishes how a campaign's origin overlaps with genuine traffic. A campaign from a rarely used range shares it with almost nobody (one in 400 if origins were spread evenly); one that borrows a big carrier's numbers shares it with many. It decides how many genuine callers a signature lane delays."
-  }, true);
+  }, ["genuine.campaignSignatureShare"], true);
 
   const operatorWhy: Record<ArchetypeId, string> = {
     "silent-bot": "A person answers, speaks, listens for background sound, repeats once and follows the silent-call routine. Flagged: still listens, then releases.",
@@ -270,72 +286,86 @@ export const describeAssumptions = (
   for (const id of archetypeIds) {
     const profile = archetypes[id];
     add("Rogue callers", `${profile.label}: operator seconds per call`, `${profile.operatorSeconds.mean} s, ${profile.flaggedSeconds.mean} s once flagged`, {
-      status: "assumed", meaning: "What an answered call costs the operator.", why: operatorWhy[id], source: profile.anchor
-    });
+      status: "assumed",
+      meaning: "What an answered call costs the operator. A control of the lab scales it for every kind of call.",
+      why: operatorWhy[id],
+      source: profile.anchor
+    }, [`archetypes.${id}.operatorSeconds`, `archetypes.${id}.flaggedSeconds`], true);
     add("Rogue callers", `${profile.label}: where the call comes from`, `${percent(profile.signatureRecall)} carry the campaign signature`, {
       status: "assumed",
       meaning: "The rest evade it, with rotating numbers or other carriers.",
       why: "The shape of the documented pattern, not a measurement: a campaign that varies its origin is not found by its origin."
-    }, true);
+    }, [`archetypes.${id}.signatureRecall`], true);
     add("Rogue callers", `${profile.label}: calls that cannot be placed on a map`, percent(profile.position.none), {
       status: "assumed",
       meaning: `Handset position ${percent(profile.position.handset)}, network position ${percent(profile.position.network)}, none ${percent(profile.position.none)}. A control of the lab replaces it for every attack.`,
       why: positionWhy[id],
       source: sources.callerLocation
-    }, true);
-    add("Rogue callers", `${profile.label}: patience and tries`, `${profile.patienceSeconds === null ? "never hangs up" : `hangs up after ${profile.patienceSeconds} s`}, tries again ${percent(profile.retry.probability)} of the time, up to ${profile.retry.max} times`, {
+    }, [`archetypes.${id}.position`], true);
+    add("Rogue callers", `${profile.label}: patience and tries`, `${profile.patienceSeconds === null ? "never hangs up" : `hangs up after ${profile.patienceSeconds} s`}, tries again ${percent(profile.retry.probability)} of the time after ${seconds(profile.retry.delaySeconds)}, up to ${profile.retry.max} times`, {
       status: "assumed",
       meaning: "How long a rogue call stays in the queue, and whether it dials again.",
       why: "Invented from the pattern of the documented case: a tarpit never hangs up, a bot gives up after about a minute and a storm of real handsets keeps dialling."
-    });
-    if (profile.claimsAddressShare > 0) {
-      add("Rogue callers", `${profile.label}: calls that name a real address`, percent(profile.claimsAddressShare), {
-        status: "assumed",
-        meaning: "The address exists and the call claims an emergency there: a person has to judge it.",
-        why: "The point of a swatting call is to send units to an address that exists. The share is an assumption."
-      });
-    }
+    }, [`archetypes.${id}.patienceSeconds`, `archetypes.${id}.retry`]);
+    add("Rogue callers", `${profile.label}: calls that name a real address`, percent(profile.claimsAddressShare), {
+      status: "assumed",
+      meaning: profile.claimsAddressShare > 0
+        ? "The address exists and the call claims an emergency there: a person has to judge it."
+        : "This kind of call does not claim an emergency at an address, so a person has nothing to judge but the call.",
+      why: profile.claimsAddressShare > 0
+        ? "The point of a swatting call is to send units to an address that exists. The share is an assumption."
+        : "The pattern of the documented case: the calls are silent, or the caller says nothing about a place."
+    }, [`archetypes.${id}.claimsAddressShare`]);
   }
 
-  add("People and procedures", "Overload noticed", `service level under ${percent(operations.overload.serviceLevelBelow)} for ${seconds(operations.overload.sustainedSeconds)}, over above ${percent(operations.overload.recoveredAbove)}`, {
+  add("People and procedures", "Overload noticed", `service level under ${percent(operations.overload.serviceLevelBelow)} for ${seconds(operations.overload.sustainedSeconds)}, with at least ${operations.overload.minFailures} calls late or lost in the last ${operations.overload.windowMinutes} minutes and calls at ${operations.overload.arrivalsAbove} times the usual volume or more; over when fewer than ${operations.overload.calmFailures} are late or lost, or the service level is back above ${percent(operations.overload.recoveredAbove)}`, {
     status: "assumed",
-    meaning: "The share of the last ten minutes' calls that were answered within 30 s, with at least 30 calls late or hung up on, held for this long.",
-    why: "The Agency's own measure, read the way a duty manager reads a wallboard. Nobody publishes the level at which staff are called in. In this model an ordinary morning shift change trips it on about one day in five, so a declaration can be made again after it."
-  });
+    meaning: "The share of the last minutes' calls that were answered within 30 s, with enough calls late or hung up on, held for this long, while the calls arrive at this multiple of what an ordinary day brings in the same minutes.",
+    why: "The Agency's own measure, read the way a duty manager reads a wallboard, with the volume of first calls beside it. Nobody publishes the level at which staff are called in. The volume condition is there because the model's roster, which trails the demand profile by an hour, dips below the level at a shift change on about one ordinary day in six, and a duty manager does not treat that as an overload."
+  }, ["overload"]);
   add("People and procedures", "Supervisor approves a lane", seconds(operations.supervisorApprovalSeconds), {
     status: "assumed", meaning: "From the campaign card to a decision.", why: "A person reads, checks and decides; nothing here can be automatic."
-  }, true);
+  }, ["supervisorApprovalSeconds"], true);
   add("People and procedures", "Overload noticed without the AI plane", seconds(operations.manualDetectionSeconds), {
     status: "assumed", meaning: "From the overload being noticed to a supervisor declaring a lane.", why: "The wallboard shows the service level at once; saying why takes longer."
-  });
+  }, ["manualDetectionSeconds"]);
   add("People and procedures", "Detector: calls with one signature", `${operations.detector.minMatches} within ${seconds(operations.detector.windowSeconds)}`, {
     status: "assumed",
     meaning: "The campaign is found when this many calls share one of the signatures.",
     why: "Set far above what normal traffic produces: over thirty normal days it never fires (a test). A flood below roughly a hundred calls an hour with one signature is found late or not at all, and a flood spread over many signatures is not found."
-  });
+  }, ["detector"]);
   add("People and procedures", "How finely a call's origin is described", `${operations.signatureBuckets} buckets`, {
     status: "assumed",
     meaning: "Carrier and number range, folded into this many signatures.",
     why: "More buckets mean fewer genuine callers share a campaign's signature. Real traffic is skewed (one large carrier is one large bucket), which the lab does not model: a pilot has to give every bucket its own baseline."
-  });
+  }, ["signatureBuckets"]);
   add("People and procedures", "Slow lane guaranteed share of service", percent(operations.lane.fairShare), {
     status: "assumed",
     meaning: "While callers wait in both lanes, this share of the calls taken is from the slow lane.",
     why: "A lane may delay a call and may never drop it. This is the price: raise it and the callers caught in the lane are answered sooner, and the flood takes more of the seats."
-  }, true);
+  }, ["lane.fairShare"], true);
   add("People and procedures", "A lane lapses", `${seconds(operations.lane.quietSeconds)} after its calls stop`, {
     status: "assumed",
     meaning: "A campaign lane lapses when its signature has been quiet for this long; the located-first lane when the service level has been normal for this long.",
     why: "A person would not leave a lane in place all night. The time is an assumption."
-  });
+  }, ["lane.quietSeconds"]);
   add("People and procedures", "Surge call-in", `+${percent(operations.callIn.extraShare)} of the seats for ${seconds(operations.callIn.durationSeconds)}, after ${seconds(operations.callIn.delaySeconds)}`, {
-    status: "assumed", meaning: "Off-duty staff reach the centres.", why: "Reaching people and travelling takes time; the size is illustrative."
-  });
-  add("People and procedures", "Carrier throttle", `${percent(operations.throttle.efficacy)} of the campaign removed after ${seconds(operations.throttle.delayWithEvidenceSeconds)} with evidence, ${seconds(operations.throttle.delayManualSeconds)} without; lifted ${seconds(operations.throttle.liftAfterQuietSeconds)} after the calls stop`, {
-    status: "assumed", meaning: "Decided by the carriers and the regulator, outside Northstar.", why: "Only the delay and the lifting are modelled; it is a request to a third party. The block also removes the calls of genuine callers on the same origin, and the lab counts them."
-  });
-  add("People and procedures", "Operator releases a flagged caller who could not speak", percent(operations.releaseBias), {
+    status: "assumed",
+    meaning: "Off-duty staff reach the centres. They stay until the next whole-hour roster change after their time is up.",
+    why: "Reaching people and travelling takes time; the size is illustrative."
+  }, ["callIn"]);
+  add("People and procedures", "Carrier throttle", `${percent(operations.throttle.efficacy)} of the campaign removed after ${seconds(operations.throttle.delayWithEvidenceSeconds)} with evidence, ${seconds(operations.throttle.delayManualSeconds)} without (and only when one origin has at least ${operations.throttle.manualMinCalls} calls); lifted ${seconds(operations.throttle.liftAfterQuietSeconds)} after the calls stop`, {
+    status: "assumed",
+    meaning: "Decided by the carriers and the regulator, outside Northstar.",
+    why: "Only the delay and the lifting are modelled; it is a request to a third party, and whether a carrier may block an origin that also carries emergency calls is not examined here. The block also removes the calls of genuine callers on the same origin, and the lab counts them."
+  }, ["throttle"]);
+  add("People and procedures", "Operator releases a flagged caller who could not speak", `${percent(operations.releaseBias)}, taking ${seconds(operations.releaseSeconds)}`, {
     status: "assumed", meaning: "Automation bias on the one call it is dangerous on.", why: "The repository's own lab on automation bias measures this on a person, not on a population; this is a placeholder to price the risk."
-  });
+  }, ["releaseBias", "releaseSeconds"]);
+  add("People and procedures", "The assistant shortens a genuine call", percent(operations.genuineHandlingReduction), {
+    status: "assumed",
+    meaning: "The share of a genuine call's handling time that the assistant removes.",
+    why: "Zero: the surge twin hypothesises a saving, the flood lab does not, so that no benefit is counted for the assistant on genuine calls and a flood is not made to look better than it is."
+  }, ["genuineHandlingReduction"]);
   return rows;
 };

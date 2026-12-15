@@ -1,4 +1,4 @@
-import { DAY_SECONDS, centreIds, plannedSeats, type NetworkModel } from "../capacity/queue-sim.js";
+import { DAY_SECONDS, centreIds, hourlyShare, plannedSeats, type NetworkModel } from "../capacity/queue-sim.js";
 import { createDetector, type Detection } from "./detector.js";
 import { nuisanceKind, noPosition, type FloodDraws, type FloodProfiles, type FloodScenario } from "./traffic.js";
 import { callerKinds, type CallerKind, type DefenceSet } from "./types.js";
@@ -26,9 +26,6 @@ import { callerKinds, type CallerKind, type DefenceSet } from "./types.js";
 export const HORIZON_SECONDS = DAY_SECONDS + 4 * 3_600;
 export const TIMELINE_STEP_SECONDS = 300;
 export const TIMELINE_STEPS = DAY_SECONDS / TIMELINE_STEP_SECONDS;
-
-/** Seconds an operator spends on a flagged call that turns out to be a genuine caller who could not speak, before releasing it. */
-const RELEASE_SECONDS = 10;
 
 export interface FloodInput {
   draws: FloodDraws;
@@ -115,11 +112,14 @@ export interface FloodRun {
     occupancy: number;
     rogueShare: number;
     peakBusySeats: number;
-    peakWaiting: number;
   };
-  /** Answered rogue calls that name a real address and claim an emergency: nothing in the software can tell them from a real call. */
+  /** Answered rogue calls that name a real address and claim an emergency: with no position to compare, nothing in the software can tell them from a real call. */
   humanJudgementCalls: number;
-  /** The most calls an AI assistant had to serve at once: bounded by the seats on duty, not by the flood. */
+  /**
+   * The most calls the AI assistant had to serve at once. The assistant works on a copy of the audio of a call a person has
+   * answered, so each answered call is one session; this is counted on its own, as sessions opened and closed, and is bounded by
+   * the seats on duty, not by the flood.
+   */
   peakAssistedSessions: number;
   mitigation: Mitigation;
   /**
@@ -162,14 +162,6 @@ const THROTTLE = 9;
 const CENTRES = centreIds.length;
 const HOURS = 24;
 const MINUTES_IN_RUN = Math.ceil(HORIZON_SECONDS / 60) + 1;
-/**
- * The service level is read over this many minutes. It counts as an overload only when at least `LEVEL_OVERLOAD_FAILURES` calls
- * missed it (so that a handful of impatient callers in a quiet hour are not mistaken for one), and as recovered when fewer than
- * `LEVEL_CALM_FAILURES` did or the level is back above the limit.
- */
-const LEVEL_WINDOW_MINUTES = 10;
-const LEVEL_OVERLOAD_FAILURES = 30;
-const LEVEL_CALM_FAILURES = 10;
 
 class EventHeap {
   private times = new Float64Array(1_024);
@@ -290,7 +282,6 @@ export const runFlood = (input: FloodInput): FloodRun => {
   const slowQueue = Array.from({ length: CENTRES }, () => new Fifo());
   let waitingOrdinary = 0;
   let waitingRogue = 0;
-  let waitingTotal = 0;
   let totalBusy = 0;
   let credit = 0;
   const heap = new EventHeap();
@@ -319,11 +310,24 @@ export const runFlood = (input: FloodInput): FloodRun => {
     const minute = Math.min(MINUTES_IN_RUN - 1, Math.floor(time / 60));
     let inTime = 0;
     let failed = 0;
-    for (let at = Math.max(0, minute - LEVEL_WINDOW_MINUTES + 1); at <= minute; at += 1) {
+    for (let at = Math.max(0, minute - operations.overload.windowMinutes + 1); at <= minute; at += 1) {
       inTime += outcomesInTime[at];
       failed += outcomesFailed[at];
     }
     return { level: inTime + failed > 0 ? inTime / (inTime + failed) : 1, failed };
+  };
+  // The calls that reach the centre, by minute, against what a normal day brings in the same minutes: a duty manager tells a
+  // surge of calls from a thin roster at a shift change.
+  const arrivalsByMinute = new Int32Array(MINUTES_IN_RUN);
+  const volumeAgainstUsual = (time: number): number => {
+    const minute = Math.min(MINUTES_IN_RUN - 1, Math.floor(time / 60));
+    let arrived = 0;
+    let usual = 0;
+    for (let at = Math.max(0, minute - operations.overload.windowMinutes + 1); at <= minute; at += 1) {
+      arrived += arrivalsByMinute[at];
+      usual += (model.callsPerDay * hourlyShare[Math.min(HOURS - 1, Math.floor(at / 60))]) / 60;
+    }
+    return usual > 0 ? arrived / usual : 1;
   };
   let overloadSince = -1;
   let overloadArmed = true;
@@ -346,7 +350,7 @@ export const runFlood = (input: FloodInput): FloodRun => {
   let capacityInDay = 0;
   let lastCapacityAt = 0;
   let peakBusy = 0;
-  let peakWaiting = 0;
+  let assistedNow = 0;
   let peakAssisted = 0;
   let humanJudgement = 0;
   let abandonedAttempts = 0;
@@ -400,8 +404,6 @@ export const runFlood = (input: FloodInput): FloodRun => {
   const countWaiting = (attempt: number, delta: 1 | -1): void => {
     if (draws.kind[personOf[attempt]] > nuisanceKind) waitingRogue += delta;
     else waitingOrdinary += delta;
-    waitingTotal += delta;
-    if (waitingTotal > peakWaiting) peakWaiting = waitingTotal;
   };
 
   let penaltyOfPick = 0;
@@ -457,7 +459,10 @@ export const runFlood = (input: FloodInput): FloodRun => {
     busy[centre] += 1;
     totalBusy += 1;
     if (totalBusy > peakBusy) peakBusy = totalBusy;
-    if (assist && totalBusy > peakAssisted) peakAssisted = totalBusy;
+    if (assist) {
+      assistedNow += 1;
+      if (assistedNow > peakAssisted) peakAssisted = assistedNow;
+    }
     startedAttempts += 1;
     const start = time + penalty;
     startAt[attempt] = start;
@@ -468,7 +473,7 @@ export const runFlood = (input: FloodInput): FloodRun => {
     if (rogue) {
       seconds = flagged ? draws.flaggedSeconds[person] : draws.serviceSeconds[person];
     } else if (flagged && draws.silent[person] === 1 && draws.releaseU[person] < operations.releaseBias) {
-      seconds = RELEASE_SECONDS;
+      seconds = operations.releaseSeconds;
       released = true;
     } else {
       seconds = draws.serviceSeconds[person] * (assist ? 1 - operations.genuineHandlingReduction : 1);
@@ -503,15 +508,17 @@ export const runFlood = (input: FloodInput): FloodRun => {
   };
 
   /**
-   * The duty manager watches the service level of the last ten minutes. When it has stayed below the limit for long enough the
-   * overload is declared, and every measure that is not already in force or on its way is asked for. A declaration can be made
-   * again once the service level has recovered, so an overload in the morning does not use up the measures for the afternoon.
+   * The duty manager watches the service level of the last ten minutes and the volume of calls against what the hour usually
+   * brings. When the service level has stayed below the limit for long enough while the calls are well above the usual volume,
+   * the overload is declared, and every measure that is not already in force or on its way is asked for. A dip within the usual
+   * volume is a matter for the roster, not an overload. A declaration can be made again once the service level has recovered,
+   * so an overload in one part of the day does not use up the measures for another.
    * The located-first lane is lifted when the service level has been back to normal for the lane's quiet time.
    */
   const noteOverload = (time: number): void => {
     if (!(defences.callIn || defences.unlocatableLane || defences.throttle)) return;
     const { level, failed } = serviceLevel(time);
-    if (failed >= LEVEL_OVERLOAD_FAILURES && level < operations.overload.serviceLevelBelow) {
+    if (failed >= operations.overload.minFailures && level < operations.overload.serviceLevelBelow && volumeAgainstUsual(time) >= operations.overload.arrivalsAbove) {
       calmSince = -1;
       if (!overloadArmed) return;
       if (overloadSince < 0) overloadSince = time;
@@ -538,7 +545,7 @@ export const runFlood = (input: FloodInput): FloodRun => {
       return;
     }
     overloadSince = -1;
-    if (failed < LEVEL_CALM_FAILURES || level >= operations.overload.recoveredAbove) {
+    if (failed < operations.overload.calmFailures || level >= operations.overload.recoveredAbove) {
       overloadArmed = true;
       if (calmSince < 0) calmSince = time;
       if (unlocatableOn && time - calmSince >= operations.lane.quietSeconds) unlocatableOn = false;
@@ -570,6 +577,8 @@ export const runFlood = (input: FloodInput): FloodRun => {
       hangUp(attempt, time);
       return;
     }
+    // A caller dialling again is the same person: only first calls say how much more than usual is coming in.
+    if (attempt === draws.attemptBase[person]) arrivalsByMinute[Math.min(MINUTES_IN_RUN - 1, Math.floor(time / 60))] += 1;
     if (assist) {
       const found: Detection | null = detector.observe(time, signature);
       if (found) {
@@ -632,6 +641,7 @@ export const runFlood = (input: FloodInput): FloodRun => {
           state[attempt] = ANSWERED;
           busy[centre] -= 1;
           totalBusy -= 1;
+          if (assist) assistedNow -= 1;
           fillSeats(centre, heap.time);
           noteOverload(heap.time);
           break;
@@ -694,7 +704,7 @@ export const runFlood = (input: FloodInput): FloodRun => {
             let busiest = 0;
             for (let bucket = 1; bucket < arrivalsBySignature.length; bucket += 1) if (arrivalsBySignature[bucket] > arrivalsBySignature[busiest]) busiest = bucket;
             // The carriers are only asked when one origin is plainly the flood.
-            if (arrivalsBySignature[busiest] >= operations.detector.minMatches * 4) signature = busiest;
+            if (arrivalsBySignature[busiest] >= operations.throttle.manualMinCalls) signature = busiest;
           }
           if (signature >= 0 && throttled[signature] === 0) {
             throttled[signature] = 1;
@@ -812,8 +822,7 @@ export const runFlood = (input: FloodInput): FloodRun => {
       capacitySeconds: capacityInDay,
       occupancy: capacityInDay > 0 ? Math.min(1, busyInDay / capacityInDay) : 0,
       rogueShare: allSeconds > 0 ? rogueSeconds / allSeconds : 0,
-      peakBusySeats: peakBusy,
-      peakWaiting
+      peakBusySeats: peakBusy
     },
     humanJudgementCalls: humanJudgement,
     peakAssistedSessions: peakAssisted,
