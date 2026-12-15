@@ -5,6 +5,7 @@ import { useI18n } from "../../i18n";
 import { Card, ProvenanceBadge } from "../core";
 import type { Format } from "../capacity/format";
 import { TableScroll } from "./TableScroll";
+import { shareText } from "./show";
 
 interface MatrixCardProps {
   /** The settings in force, with fewer replications: every attack is run against every rung. */
@@ -19,7 +20,7 @@ const pause = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 
  * nothing here stop". It runs on request and one attack at a time, so that the page stays responsive.
  */
 export function MatrixCard({ settings, fmt }: MatrixCardProps) {
-  const { tr } = useI18n();
+  const { t, tr } = useI18n();
   const [cells, setCells] = useState<MatrixCell[]>([]);
   const [running, setRunning] = useState(false);
   const [ranFor, setRanFor] = useState<string | null>(null);
@@ -54,7 +55,7 @@ export function MatrixCard({ settings, fmt }: MatrixCardProps) {
   return (
     <Card title="Which defence works against which attack" aside={<ProvenanceBadge kind="modelled" />}>
       <p className="fl-note">
-        {tr("Every attack against every rung at the flood size you set, three simulated days each. Each cell is the share of genuine callers who got a person within 30 seconds, and, below it, how many genuine emergencies never did.")}
+        {t("Every attack against every rung at the flood size you set, {reps} simulated days each: the same days as the ladder above. Each cell is the share of genuine callers who got a person within 30 seconds, and, below it, how many genuine emergencies never did.", { reps: settings.reps })}
       </p>
       <div className="fl-actions">
         <button type="button" className="fl-btn" onClick={run} disabled={running}>
@@ -81,7 +82,7 @@ export function MatrixCard({ settings, fmt }: MatrixCardProps) {
                     const cell = cellOf(preset.id, rung.id);
                     return cell ? (
                       <td key={rung.id} className="fl-cell" style={{ "--v": cell.within30.mean } as CSSProperties}>
-                        <b>{fmt.share(cell.within30.mean, 0)}</b>
+                        <b>{shareText(fmt, cell.within30.mean, 0)}</b>
                         <small>{fmt.number(cell.emergenciesNotReached.mean)} {tr("lost")}</small>
                       </td>
                     ) : <td key={rung.id}>…</td>;
@@ -100,7 +101,7 @@ export function MatrixCard({ settings, fmt }: MatrixCardProps) {
               <b>{tr(preset.label)}</b>: {tr("no rung gets nine in ten genuine callers through. Nothing in this ladder is enough; what is left is capacity, and what the people in charge decide.")}
             </li>
           ))}
-          <li>{tr("The rungs are ordered by the risk to genuine callers: the first that works against an attack is the one to prefer, because every later rung can only help by delaying someone.")}</li>
+          <li>{tr("The rungs are ordered by the risk to genuine callers: the first that works against an attack is the one to prefer, because every later rung adds a way to hurt a genuine caller.")}</li>
         </ul>
       )}
       <p className="fl-note">{tr("Attack sizes are illustrative: nobody has published how large a real flood in Finland would be.")}</p>

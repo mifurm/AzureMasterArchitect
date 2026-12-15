@@ -65,7 +65,7 @@ export const floodMessages = {
   // The ladder
   "Who got through, rung by rung": ["Ketkä pääsivät läpi, porras portaalta", "Vilka kom fram, steg för steg"],
   "The defence ladder": ["Puolustusportaat", "Försvarstrappan"],
-  "As today": ["Kuten nykyään", "Som i dag"],
+  "No extra defence": ["Ei lisäpuolustusta", "Inget extra försvar"],
   "Surge call-in": ["Henkilöstön hälyttäminen töihin", "Inkallning av personal"],
   "AI assist and campaign detection": ["Tekoälyapu ja kampanjan tunnistus", "AI-stöd och upptäckt av kampanjer"],
   "Campaign lane": ["Kampanjakaista", "Kampanjfil"],
@@ -175,17 +175,17 @@ export const floodMessages = {
   ],
   "No one: calls are taken in the order they arrive.": ["Ei kukaan: puhelut vastataan saapumisjärjestyksessä.", "Ingen: samtalen tas i den ordning de kommer."],
   "Everybody equally. Nothing is sorted.": ["Kaikkiin yhtä paljon. Mitään ei lajitella.", "Alla lika. Inget sorteras."],
-  "Off-duty staff are called in once the duty manager has noticed that waits stay long.": [
-    "Vapaalla olevaa henkilöstöä kutsutaan töihin, kun päivystävä esimies on huomannut jonotusaikojen pysyvän pitkinä.",
-    "Ledig personal kallas in när den jourhavande chefen har sett att väntetiderna förblir långa."
+  "Off-duty staff are called in once the duty manager has noticed that too few calls are being answered within 30 seconds.": [
+    "Vapaalla olevaa henkilöstöä kutsutaan töihin, kun päivystävä esimies on huomannut, ettei riittävän moneen puheluun vastata 30 sekunnissa.",
+    "Ledig personal kallas in när den jourhavande chefen har sett att för få samtal besvaras inom 30 sekunder."
   ],
   "The duty manager.": ["Päivystävä esimies.", "Den jourhavande chefen."],
   "Nobody. It is capacity, and it takes time to arrive.": [
     "Ei ketään. Se on lisäkapasiteettia, ja sen saapuminen vie aikaa.", "Ingen. Det är kapacitet, och det tar tid innan den är på plats."
   ],
-  "A detector finds the campaign from call metadata alone. A flagged call is still answered by a person, who confirms and releases it, so a fake costs seconds instead of minutes.": [
-    "Tunnistin löytää kampanjan pelkän puhelun metatiedon perusteella. Merkittyyn puheluun vastaa silti ihminen, joka vahvistaa ja vapauttaa sen, joten valepuhelu vie sekunteja minuuttien sijaan.",
-    "En detektor hittar kampanjen enbart utifrån samtalets metadata. Ett flaggat samtal besvaras ändå av en människa, som bekräftar och släpper det, så ett falskt samtal kostar sekunder i stället för minuter."
+  "A detector finds the campaign from call metadata alone. A flagged call is still answered by a person, who confirms and releases it: a silent or looped call then costs seconds instead of a minute, and a convincing hoax only a little less than before, because a person still has to judge it.": [
+    "Tunnistin löytää kampanjan pelkän puhelun metatiedon perusteella. Merkittyyn puheluun vastaa silti ihminen, joka vahvistaa ja vapauttaa sen: hiljainen tai silmukalla toistuva puhelu vie silloin sekunteja minuutin sijaan ja vakuuttava huijaus vain hieman vähemmän kuin ennen, koska ihmisen on silti arvioitava se.",
+    "En detektor hittar kampanjen enbart utifrån samtalets metadata. Ett flaggat samtal besvaras ändå av en människa, som bekräftar och släpper det: ett tyst eller upprepat samtal kostar då sekunder i stället för en minut, och ett övertygande falsklarm bara något mindre än förut, eftersom en människa ändå måste bedöma det."
   ],
   "The operator, call by call.": ["Päivystäjä, puhelu kerrallaan.", "Operatören, samtal för samtal."],
   "A genuine caller who cannot speak and is released by mistake (automation bias). The lab counts them.": [
@@ -197,41 +197,45 @@ export const floodMessages = {
     "Samtal som bär den upptäckta signaturen väntar bakom de andra, med en garanterad andel av betjäningen. Filen upphör när kampanjen tystnar."
   ],
   "A supervisor approves it after reading the campaign card.": ["Vuoromestari hyväksyy sen luettuaan kampanjakortin.", "En skiftledare godkänner den efter att ha läst kampanjkortet."],
-  "Genuine callers who share the campaign's signature, and anybody who is in the lane when the flood is larger than the share.": [
-    "Oikeat soittajat, joilla on sama tunniste kuin kampanjalla, sekä kaikki kaistalla olevat, kun tulva on suurempi kuin taattu osuus.",
-    "Riktiga inringare som delar kampanjens signatur, och alla som står i filen när flödet är större än andelen."
+  "Genuine callers who come from the same origin as the campaign (the same carrier or number range), however few or many they are.": [
+    "Oikeat soittajat, jotka tulevat samasta lähteestä kuin kampanja (sama teleoperaattori tai numerovälit), olivatpa heitä vähän tai paljon.",
+    "Riktiga inringare som kommer från samma ursprung som kampanjen (samma teleoperatör eller nummerserie), oavsett hur få eller många de är."
   ],
-  "Calls with no usable position wait behind calls that can be placed on a map. It needs no detector, so it works when the AI plane is down.": [
-    "Puhelut, joilla ei ole käyttökelpoista paikkatietoa, odottavat sellaisten puhelujen takana, jotka voi paikantaa kartalle. Se ei tarvitse tunnistinta, joten se toimii myös, kun tekoälytaso on alhaalla.",
-    "Samtal utan användbar position väntar bakom samtal som går att placera på en karta. Det behöver ingen detektor, så det fungerar även när AI-planet ligger nere."
+  "Calls with no usable position wait behind calls that can be placed on a map. It needs no detector, so it works when the AI plane is down. It is lifted when the service level has been back to normal for a while.": [
+    "Puhelut, joilla ei ole käyttökelpoista paikkatietoa, odottavat sellaisten puhelujen takana, jotka voi paikantaa kartalle. Se ei tarvitse tunnistinta, joten se toimii myös, kun tekoälytaso on alhaalla. Se puretaan, kun palvelutaso on ollut jonkin aikaa taas normaali.",
+    "Samtal utan användbar position väntar bakom samtal som går att placera på en karta. Det behöver ingen detektor, så det fungerar även när AI-planet ligger nere. Det hävs när servicenivån har varit normal igen en stund."
   ],
   "A supervisor approves it once the overload is declared.": ["Vuoromestari hyväksyy sen, kun ylikuormitus on todettu.", "En skiftledare godkänner den när överbelastningen har konstaterats."],
   "Genuine callers who cannot be located: the people who are hardest to help are the ones it delays.": [
     "Oikeat soittajat, joita ei voi paikantaa: vaikeimmin autettavat ovat juuri ne, joita se viivyttää.",
     "Riktiga inringare som inte går att lokalisera: de som är svårast att hjälpa är de som försenas."
   ],
-  "The carrier removes most of the campaign's traffic at the source, on the evidence the detector gives it.": [
-    "Teleoperaattori poistaa suurimman osan kampanjan liikenteestä lähteellä tunnistimen antaman näytön perusteella.",
-    "Teleoperatören tar bort det mesta av kampanjens trafik vid källan, utifrån det underlag detektorn ger."
+  "The carrier removes most of the campaign's traffic at the source, on the evidence the detector gives it, and lifts the block when the calls have stopped.": [
+    "Teleoperaattori poistaa suurimman osan kampanjan liikenteestä lähteellä tunnistimen antaman näytön perusteella ja poistaa eston, kun puhelut ovat loppuneet.",
+    "Teleoperatören tar bort det mesta av kampanjens trafik vid källan, utifrån det underlag detektorn ger, och häver blocket när samtalen har upphört."
   ],
   "The carriers and the regulator, outside Northstar. The lab only prices their delay.": [
     "Teleoperaattorit ja sääntelyviranomainen Northstarin ulkopuolella. Laboratorio hinnoittelee vain niiden viiveen.",
     "Teleoperatörerna och tillsynsmyndigheten, utanför Northstar. Labbet prissätter bara deras fördröjning."
   ],
-  "Genuine callers on the throttled origin.": ["Oikeat soittajat rajoitetulla lähteellä.", "Riktiga inringare från den strypta källan."],
+  "Genuine callers who share the throttled origin: the block removes most of their calls too, until the carrier lifts it.": [
+    "Oikeat soittajat, jotka jakavat rajoitetun lähteen: esto poistaa myös suurimman osan heidän puheluistaan, kunnes teleoperaattori poistaa eston.",
+    "Riktiga inringare som delar den strypta källan: blocket tar bort det mesta av deras samtal också, tills teleoperatören häver det."
+  ],
   "A quiet day in the same hours:": ["Rauhallinen päivä samoina tunteina:", "En lugn dag under samma timmar:"],
   "never reached": ["ei tavoittanut ketään", "nådde aldrig fram"],
 
   // The day around the flood, in detail
   "Ordinary callers": ["Tavalliset soittajat", "Vanliga inringare"],
-  "Ordinary callers, as today": ["Tavalliset soittajat, kuten nykyään", "Vanliga inringare, som i dag"],
+  "Ordinary callers, with no extra defence": ["Tavalliset soittajat, ilman lisäpuolustusta", "Vanliga inringare, utan extra försvar"],
   "Ordinary callers, with the chosen rung": ["Tavalliset soittajat, valitulla portaalla", "Vanliga inringare, med det valda steget"],
+  "With no extra defence": ["Ilman lisäpuolustusta", "Utan extra försvar"],
   "With the chosen rung": ["Valitulla portaalla", "Med det valda steget"],
   "How long ordinary callers waited (95th percentile, seconds)": [
     "Kuinka kauan tavalliset soittajat odottivat (95. persentiili, sekuntia)", "Hur länge vanliga inringare väntade (95:e percentilen, sekunder)"
   ],
-  "{title}: peak {today} as today, {chosen} with {rung}": [
-    "{title}: huippu {today} kuten nykyään, {chosen} portaalla ”{rung}”", "{title}: topp {today} som i dag, {chosen} med ”{rung}”"
+  "{title}: peak {today} with no extra defence, {chosen} with {rung}": [
+    "{title}: huippu {today} ilman lisäpuolustusta, {chosen} portaalla ”{rung}”", "{title}: topp {today} utan extra försvar, {chosen} med ”{rung}”"
   ],
   "A campaign is found": ["Kampanja havaitaan", "En kampanj upptäcks"],
   "The carrier throttles": ["Teleoperaattori rajoittaa liikennettä", "Teleoperatören stryper trafiken"],
@@ -283,11 +287,14 @@ export const floodMessages = {
     "Osuus oikeista soittajista, jotka saivat ihmisen linjalle 30 sekunnissa, kun yhtä oletusta muutetaan",
     "Andel riktiga inringare som fick en människa på linjen inom 30 sekunder när ett antagande flyttas"
   ],
-  "The ones at the top are what a pilot should measure first.": ["Ylimpänä olevat ovat ne, jotka pilotin pitäisi mitata ensin.", "De översta är det en pilot bör mäta först."],
+  "The same is done for the price of the rung: the genuine callers its own lane or block left without a person. The ones at the top of each list are what a pilot should measure first.": [
+    "Sama tehdään rungon hinnalle: oikeille soittajille, jotka sen oma kaista tai esto jätti ilman ihmistä. Kunkin listan ylimpänä olevat ovat ne, jotka pilotin pitäisi mitata ensin.",
+    "Detsamma görs för stegets pris: de riktiga inringare som stegets egen fil eller block lämnade utan en människa. De översta i varje lista är det en pilot bör mäta först."
+  ],
   "With the settings as they are:": ["Nykyisillä asetuksilla:", "Med inställningarna som de är:"],
-  "A swing of a few points is within the noise of three simulated days; the order is reliable at the top.": [
-    "Muutaman prosenttiyksikön vaihtelu hukkuu kolmen simuloidun päivän kohinaan; järjestys on luotettava ylhäällä.",
-    "En svängning på några procentenheter ryms inom bruset i tre simulerade dygn; ordningen är pålitlig i toppen."
+  "A swing of a few points is within the noise of {reps} simulated days; only the top of each ranking is reliable.": [
+    "Muutaman prosenttiyksikön vaihtelu hukkuu {reps} simuloidun päivän kohinaan; vain kunkin järjestyksen kärki on luotettava.",
+    "En svängning på några procentenheter ryms inom bruset i {reps} simulerade dygn; bara toppen av varje rangordning är pålitlig."
   ],
   "Operator seconds on an unflagged rogue call": ["Päivystäjän sekunnit merkitsemättömään valepuheluun", "Operatörens sekunder på ett oflaggat falskt samtal"],
   "Operator seconds on a flagged call": ["Päivystäjän sekunnit merkittyyn puheluun", "Operatörens sekunder på ett flaggat samtal"],
@@ -339,9 +346,13 @@ export const floodMessages = {
     "Nopeudenrajoitin, yksi lähde: {ok} / {requests} vastattu, sitten {refused} hylätty; toinen lähde: {otherOk} / {otherRequests} vastattu. Monesta lähteestä tulevaa tulvaa tämä ei pysäyttäisi.",
     "Hastighetsbegränsare, ett ursprung: {ok} av {requests} besvarade, därefter {refused} nekade; ett annat ursprung: {otherOk} av {otherRequests} besvarade. Ett flöde från många ursprung skulle inte stoppas av detta."
   ],
-  "Bounded queue (one running and two waiting, with a database {ms} ms away): {refused} of {requests} refused with 503 and the server kept serving.": [
-    "Rajattu jono (yksi käynnissä ja kaksi odottamassa, tietokanta {ms} ms:n päässä): {refused} / {requests} hylättiin 503:lla ja palvelin jatkoi toimintaansa.",
-    "Begränsad kö (ett pågående och två väntande, med en databas {ms} ms bort): {refused} av {requests} nekades med 503 och servern fortsatte svara."
+  "Bounded queue (one running and two waiting, with a database {ms} ms away): {refused} of {requests} requests, {inFlight} in flight at once, refused with 503 and the server kept serving.": [
+    "Rajattu jono (yksi käynnissä ja kaksi odottamassa, tietokanta {ms} ms:n päässä): {refused} / {requests} pyynnöstä, {inFlight} yhtä aikaa käynnissä, hylättiin 503:lla ja palvelin jatkoi toimintaansa.",
+    "Begränsad kö (ett pågående och två väntande, med en databas {ms} ms bort): {refused} av {requests} förfrågningar, {inFlight} samtidigt pågående, nekades med 503 och servern fortsatte svara."
+  ],
+  "{refused} of the {attempted} turns of a genuine caller tried in the burst were refused too: the queue sheds load, and it does not know whose.": [
+    "{refused} / {attempted} purskeen aikana yritetystä oikean soittajan vuorosta hylättiin myös: jono karsii kuormaa eikä tiedä, kenen.",
+    "{refused} av de {attempted} turer som en riktig inringare försökte under skuren nekades också: kön skär bort last och vet inte vems."
   ],
   "The liveness probe answered every time during the flood, and the deep health check after it.": [
     "Elossaolokysely vastasi joka kerta tulvan aikana, samoin syvä terveystarkistus sen jälkeen.",
@@ -362,26 +373,42 @@ export const floodMessages = {
     "Hur länge väntar riktiga inringare innan de lägger på, och hur många ringer igen?"
   ],
   "The ranking above says which of these moves the answer most.": ["Yllä oleva järjestys kertoo, mikä näistä muuttaa vastausta eniten.", "Rangordningen ovan visar vilken av dessa som flyttar svaret mest."],
-  "{attack}: {today} of genuine callers got a person within 30 seconds as things are today, against {quiet} on a quiet day.": [
-    "{attack}: {today} oikeista soittajista sai ihmisen linjalle 30 sekunnissa nykytilanteessa, kun rauhallisena päivänä osuus on {quiet}.",
-    "{attack}: {today} av de riktiga inringarna fick en människa på linjen inom 30 sekunder som läget är i dag, mot {quiet} en lugn dag."
+  "{attack}: with no extra defence {today} of genuine callers got a person within 30 seconds, against {quiet} on a quiet day.": [
+    "{attack}: ilman lisäpuolustusta {today} oikeista soittajista sai ihmisen linjalle 30 sekunnissa, kun rauhallisena päivänä osuus on {quiet}.",
+    "{attack}: utan extra försvar fick {today} av de riktiga inringarna en människa på linjen inom 30 sekunder, mot {quiet} en lugn dag."
   ],
   "{count} genuine callers whose call would have become a task for an authority never reached a person.": [
     "{count} oikeaa soittajaa, joiden puhelusta olisi tullut viranomaistehtävä, ei koskaan tavoittanut ihmistä.",
     "{count} riktiga inringare vars samtal skulle ha blivit ett uppdrag åt en myndighet nådde aldrig en människa."
   ],
-  "With \"{rung}\" {share} got through within 30 seconds, and {count} genuine emergencies went unanswered, against {today} as today.": [
-    "Portaalla ”{rung}” {share} pääsi läpi 30 sekunnissa, ja {count} oikeaa hätätapausta jäi vastaamatta; nykytilanteessa niitä on {today}.",
-    "Med ”{rung}” kom {share} fram inom 30 sekunder, och {count} riktiga nödfall förblev obesvarade, mot {today} som läget är i dag."
+  "With \"{rung}\" {share} got through within 30 seconds ({change} points against the rung before it), and {count} genuine emergencies went unanswered, against {today} with no extra defence.": [
+    "Portaalla ”{rung}” {share} pääsi läpi 30 sekunnissa ({change} prosenttiyksikköä edelliseen portaaseen verrattuna), ja {count} oikeaa hätätapausta jäi vastaamatta; ilman lisäpuolustusta niitä on {today}.",
+    "Med ”{rung}” kom {share} fram inom 30 sekunder ({change} procentenheter jämfört med föregående steg), och {count} riktiga nödfall förblev obesvarade, mot {today} utan extra försvar."
   ],
   "The AI plane is down.": ["Tekoälytaso on alhaalla.", "AI-planet ligger nere."],
   "Nothing is sorted, so nobody pays more than anybody else: the flood costs every caller the same wait.": [
     "Mitään ei lajitella, joten kukaan ei maksa enemmän kuin kukaan muu: tulva maksaa jokaiselle soittajalle saman odotuksen.",
     "Inget sorteras, så ingen betalar mer än någon annan: flödet kostar varje inringare samma väntan."
   ],
+  "This rung holds no genuine caller back: it has no lane and no block. It costs staff, and the waits of the callers behind the fakes.": [
+    "Tämä porras ei pidätä yhtään oikeaa soittajaa: sillä ei ole kaistaa eikä estoa. Se maksaa henkilöstöä sekä valepuheluiden takana odottavien soittajien odotuksia.",
+    "Det här steget håller inte tillbaka någon riktig inringare: det har varken fil eller block. Det kostar personal och de väntetider som inringare bakom de falska samtalen får."
+  ],
   "The price: {count} genuine callers were held in a slow lane and {share} of them never reached a person.": [
     "Hinta: {count} oikeaa soittajaa joutui hitaalle kaistalle, ja heistä {share} ei koskaan tavoittanut ihmistä.",
     "Priset: {count} riktiga inringare hamnade i den långsamma filen och {share} av dem nådde aldrig en människa."
+  ],
+  "The price: {count} genuine callers were held in a slow lane ({before} on the rung before) and {share} of them never reached a person.": [
+    "Hinta: {count} oikeaa soittajaa joutui hitaalle kaistalle ({before} edellisellä portaalla), ja heistä {share} ei koskaan tavoittanut ihmistä.",
+    "Priset: {count} riktiga inringare hamnade i den långsamma filen ({before} på föregående steg) och {share} av dem nådde aldrig en människa."
+  ],
+  "A carrier's block cut off {count} genuine callers who shared the blocked origin, and {share} of them never reached a person.": [
+    "Teleoperaattorin esto katkaisi {count} oikeaa soittajaa, jotka jakoivat estetyn lähteen, ja heistä {share} ei koskaan tavoittanut ihmistä.",
+    "En teleoperatörs block avskar {count} riktiga inringare som delade den blockerade källan, och {share} av dem nådde aldrig en människa."
+  ],
+  "More genuine emergencies went unanswered than on the rung before it ({now} against {then}): a higher share is not always fewer people hurt.": [
+    "Oikeita hätätapauksia jäi vastaamatta enemmän kuin edellisellä portaalla ({now} vs. {then}): suurempi osuus ei aina tarkoita vähemmän vahinkoa kärsineitä.",
+    "Fler riktiga nödfall förblev obesvarade än på föregående steg ({now} mot {then}): en högre andel betyder inte alltid färre drabbade."
   ],
   "The price here is small: almost no genuine caller was held in a lane. A flood that carries fewer signatures, or a lane that takes calls without a position, would change that.": [
     "Hinta on tässä pieni: lähes yksikään oikea soittaja ei joutunut kaistalle. Tulva, jossa on vähemmän tunnisteita, tai kaista, joka ottaa puhelut ilman paikkatietoa, muuttaisi tilanteen.",
@@ -396,7 +423,6 @@ export const floodMessages = {
     "Andelarna avser de riktiga inringare vars första samtal föll inom flödets fönster, över {reps} simulerade dygn med 95 %-igt konfidensintervall för medelvärdet. En inringare som ringer igen räknas en gång, från det första samtalet."
   ],
   "every request got an orderly answer": ["jokainen pyyntö sai asianmukaisen vastauksen", "varje förfrågan fick ett ordnat svar"],
-  "of all the flood's sessions": ["kaikista tulvan istunnoista", "av alla flödets sessioner"],
   "per day: the price of a flag, when an operator trusts it on a caller who could not speak": [
     "vuorokaudessa: merkinnän hinta, kun päivystäjä luottaa siihen soittajaan, joka ei pystynyt puhumaan",
     "per dygn: priset för en flagga, när en operatör litar på den för en inringare som inte kunde tala"
@@ -420,5 +446,254 @@ export const floodMessages = {
   "How many of the genuine callers a lane would catch are the ones who cannot be found, and what happens to them?": [
     "Kuinka suuri osa kaistalle jäävistä oikeista soittajista on niitä, joita ei voi paikantaa, ja mitä heille tapahtuu?",
     "Hur många av de riktiga inringare som en fil skulle fånga är de som inte går att hitta, och vad händer med dem?"
+  ],
+
+  // The page: running, the answer first, the words
+  "Simulated day {done} of {of}": ["Simuloitu päivä {done} / {of}", "Simulerat dygn {done} av {of}"],
+  "Running the flood: simulated day {done} of {of}": ["Tulvaa ajetaan: simuloitu päivä {done} / {of}", "Flödet körs: simulerat dygn {done} av {of}"],
+  "Running… {done} of {of}": ["Ajetaan… {done} / {of}", "Kör… {done} av {of}"],
+  "Genuine callers who share the campaign's origin": ["Oikeat soittajat, jotka jakavat kampanjan lähteen", "Riktiga inringare som delar kampanjens ursprung"],
+  "a guess; decides who a campaign lane or a block catches by mistake": [
+    "arvaus; ratkaisee, ketkä kampanjakaista tai esto vahingossa tavoittaa", "en gissning; avgör vilka en kampanjfil eller ett block av misstag träffar"
+  ],
+  "A model of the flood, on the assumptions listed below; read it with the rung you chose in the ladder.": [
+    "Malli tulvasta, alla lueteltujen oletusten pohjalta; lue se yhdessä puolustusportaista valitsemasi portaan kanssa.",
+    "En modell av flödet, byggd på antagandena nedan; läs den tillsammans med det steg du valde i försvarstrappan."
+  ],
+  "Words used on this page": ["Sivulla käytetyt sanat", "Ord som används på sidan"],
+  "Fake call": ["Valepuhelu", "Falskt samtal"],
+  "Signature": ["Tunniste", "Signatur"],
+  "Rung": ["Porras", "Steg"],
+  "Overload": ["Ylikuormitus", "Överbelastning"],
+  "AI plane": ["Tekoälytaso", "AI-planet"],
+  "Flag": ["Merkintä", "Flagga"],
+  "Carrier block": ["Teleoperaattorin este", "Teleoperatörens block"],
+  "A call made to tie up the operators or to bring a response that nobody needs. The lab has five kinds, from a silent robot to a convincing hoax.": [
+    "Puhelu, jonka tarkoitus on sitoa päivystäjät tai saada aikaan vastaus, jota kukaan ei tarvitse. Laboratoriossa on viisi lajia, hiljaisesta robotista vakuuttavaan huijaukseen.",
+    "Ett samtal vars syfte är att binda upp operatörerna eller att utlösa en insats som ingen behöver. Labbet har fem sorter, från en tyst robot till ett övertygande falsklarm."
+  ],
+  "What the telephone network can say about where a call came from without anyone listening: the carrier and the number range. The lab sorts it into {count} buckets.": [
+    "Se, mitä puhelinverkko voi kertoa puhelun alkuperästä kenenkään kuuntelematta: teleoperaattori ja numerovälit. Laboratorio lajittelee sen {count} lokeroon.",
+    "Vad telefonnätet kan säga om var ett samtal kommer ifrån utan att någon lyssnar: teleoperatören och nummerserien. Labbet sorterar det i {count} hinkar."
+  ],
+  "One step of the ladder of defences. Each rung includes everything below it.": [
+    "Yksi puolustusportaiden porras. Jokainen porras sisältää kaiken sen alapuolella olevan.", "Ett steg i försvarstrappan. Varje steg omfattar allt under det."
+  ],
+  "The duty manager sees that fewer than {share} % of calls have been answered in time for {minutes} minutes.": [
+    "Päivystävä esimies huomaa, että alle {share} % puheluista on vastattu ajoissa {minutes} minuutin ajan.",
+    "Den jourhavande chefen ser att färre än {share} % av samtalen har besvarats i tid under {minutes} minuter."
+  ],
+  "The part of Northstar that answers a silent or doubtful call with an assistant. It never decides: it flags, and a person confirms.": [
+    "Northstarin osa, joka vastaa hiljaiseen tai epäilyttävään puheluun avustajalla. Se ei koskaan päätä: se merkitsee, ja ihminen vahvistaa.",
+    "Den del av Northstar som besvarar ett tyst eller tveksamt samtal med en assistent. Den beslutar aldrig: den flaggar, och en människa bekräftar."
+  ],
+  "The assistant's note to the operator that a call looks fake. The operator still answers the call and confirms it.": [
+    "Avustajan huomautus päivystäjälle, että puhelu vaikuttaa valepuhelulta. Päivystäjä vastaa silti puheluun ja vahvistaa sen.",
+    "Assistentens notering till operatören att ett samtal ser falskt ut. Operatören besvarar ändå samtalet och bekräftar det."
+  ],
+  "A queue behind the normal one for the calls that carry a detected signature, with a small guaranteed share of service so that nobody waits for ever.": [
+    "Tavallisen jonon takana oleva jono puheluille, joilla on havaittu tunniste; sille taataan pieni osuus palvelusta, jotta kukaan ei odota ikuisesti.",
+    "En kö bakom den vanliga för samtal som bär en upptäckt signatur, med en liten garanterad andel av betjäningen så att ingen väntar för evigt."
+  ],
+  "A queue behind the normal one for calls that cannot be placed on a map.": [
+    "Tavallisen jonon takana oleva jono puheluille, joita ei voi paikantaa kartalle.", "En kö bakom den vanliga för samtal som inte går att placera på en karta."
+  ],
+  "The telephone carrier stops forwarding most calls from one origin to 112, and lifts the block when the calls have stopped.": [
+    "Teleoperaattori lopettaa suurimman osan yhdestä lähteestä tulevista puheluista välittämisen numeroon 112 ja poistaa eston, kun puhelut ovat loppuneet.",
+    "Teleoperatören slutar vidarebefordra de flesta samtal från ett ursprung till 112 och häver blocket när samtalen har upphört."
+  ],
+
+  // The ladder, the matrix, the cost and the timeline, in more detail
+  "Over the rung before": ["Edelliseen portaaseen nähden", "Jämfört med föregående steg"],
+  "Over no extra defence": ["Ilman lisäpuolustusta olevaan nähden", "Jämfört med inget extra försvar"],
+  "Cut off by a block": ["Eston katkaisemat", "Avskurna av ett block"],
+  "The window runs from {from} to {to}: the flood and the half hour after it. The gain over the rung before is read day by day on the same calls, so its interval is narrower than the interval of either share.": [
+    "Ikkuna kestää kello {from}–{to}: tulva ja sitä seuraava puoli tuntia. Edelliseen portaaseen nähden saatu hyöty luetaan päivä päivältä samoista puheluista, joten sen luottamusväli on kapeampi kuin kummankaan osuuden.",
+    "Fönstret löper från {from} till {to}: flödet och halvtimmen efter det. Vinsten jämfört med föregående steg läses dygn för dygn på samma samtal, så dess intervall är smalare än intervallet för någon av andelarna."
+  ],
+  "A caller who gives up is not in the average time of the callers who were reached, so a lane that loses more callers can look faster. That is why the share who never got a person is always shown beside it.": [
+    "Soittaja, joka luovuttaa, ei ole tavoitettujen soittajien keskimääräisessä ajassa, joten kaista, joka menettää enemmän soittajia, voi näyttää nopeammalta. Siksi niiden osuus, jotka eivät koskaan saaneet ihmistä, näytetään aina sen vieressä.",
+    "En inringare som ger upp finns inte med i medeltiden för dem som nådde fram, så en fil som tappar fler inringare kan se snabbare ut. Därför visas andelen som aldrig fick en människa alltid bredvid."
+  ],
+  "Every attack against every rung at the flood size you set, {reps} simulated days each: the same days as the ladder above. Each cell is the share of genuine callers who got a person within 30 seconds, and, below it, how many genuine emergencies never did.": [
+    "Jokainen hyökkäys jokaista porrasta vastaan asettamallasi tulvan koolla, {reps} simuloitua päivää kutakin: samat päivät kuin yllä olevassa portaikossa. Jokainen ruutu on osuus oikeista soittajista, jotka saivat ihmisen linjalle 30 sekunnissa, ja sen alla se, kuinka monta oikeaa hätätapausta ei saanut.",
+    "Varje attack mot varje steg vid den flödesstorlek du har ställt in, {reps} simulerade dygn vardera: samma dygn som i trappan ovan. Varje ruta är andelen riktiga inringare som fick en människa på linjen inom 30 sekunder, och under den hur många riktiga nödfall som aldrig gjorde det."
+  ],
+  "no rung gets nine in ten genuine callers through. Nothing in this ladder is enough; what is left is capacity, and what the people in charge decide.": [
+    "yksikään porras ei saa yhdeksää kymmenestä oikeasta soittajasta läpi. Mikään tässä portaikossa ei riitä; jäljelle jäävät kapasiteetti ja se, mitä vastuussa olevat päättävät.",
+    "inget steg får nio av tio riktiga inringare att komma fram. Inget i den här trappan räcker; det som återstår är kapacitet och vad de ansvariga beslutar."
+  ],
+  "The rungs are ordered by the risk to genuine callers: the first that works against an attack is the one to prefer, because every later rung adds a way to hurt a genuine caller.": [
+    "Portaat on järjestetty oikeille soittajille koituvan riskin mukaan: ensimmäinen hyökkäystä vastaan toimiva on se, jota kannattaa suosia, koska jokainen myöhempi porras lisää yhden tavan vahingoittaa oikeaa soittajaa.",
+    "Stegen är ordnade efter risken för riktiga inringare: det första som fungerar mot en attack är det att föredra, eftersom varje senare steg lägger till ett sätt att skada en riktig inringare."
+  ],
+  "These are per simulated day, over the whole day except where a window is stated. A defence is only as good as what it costs the callers it catches: compare the rungs, not only the headline.": [
+    "Luvut ovat simuloitua päivää kohti ja koko päivältä, ellei ikkunaa mainita. Puolustus on vain niin hyvä kuin sen hinta niille soittajille, jotka se pysäyttää: vertaa portaita, älä vain otsikkoa.",
+    "Siffrorna avser ett simulerat dygn, över hela dygnet utom där ett fönster anges. Ett försvar är bara så bra som vad det kostar de inringare det fångar: jämför stegen, inte bara rubriken."
+  ],
+  "With this rung nothing was noticed, found or approved: no step of the response was triggered.": [
+    "Tällä portaalla mitään ei huomattu, havaittu tai hyväksytty: yhtään vastauksen vaihetta ei käynnistynyt.",
+    "Med det här steget upptäcktes, hittades eller godkändes inget: inget steg i svaret utlöstes."
+  ],
+  "The shaded band is the flood and the half hour after it. Each number is a step of the response on the chosen rung; the clock is the representative day's.": [
+    "Varjostettu alue on tulva ja sitä seuraava puoli tuntia. Jokainen numero on vastauksen vaihe valitulla portaalla; kello on edustavan päivän.",
+    "Det skuggade fältet är flödet och halvtimmen efter det. Varje nummer är ett steg i svaret vid det valda steget; klockan är den representativa dagens."
+  ],
+  "The waits are those of the callers who were answered: a caller who hung up is in the queue but not in the wait, so a long wait can mean that many callers gave up before it.": [
+    "Odotusajat ovat niiden soittajien, joille vastattiin: luurin laskenut soittaja on jonossa mutta ei odotusajassa, joten pitkä odotus voi tarkoittaa, että moni soittaja luovutti sitä ennen.",
+    "Väntetiderna är de för inringare som fick svar: en inringare som la på finns i kön men inte i väntetiden, så en lång väntetid kan betyda att många inringare gav upp före den."
+  ],
+
+  // What the answer hangs on, in more detail
+  "Each unknown is moved alone to a low and a high value, and the share of genuine callers who got a person within 30 seconds is read again at the rung you chose:": [
+    "Kukin tuntematon siirretään yksin matalaan ja korkeaan arvoon, ja oikeiden soittajien osuus, jotka saivat ihmisen linjalle 30 sekunnissa, luetaan uudelleen valitsemallasi portaalla:",
+    "Varje okänd flyttas ensam till ett lågt och ett högt värde, och andelen riktiga inringare som fick en människa på linjen inom 30 sekunder läses av igen vid det steg du valde:"
+  ],
+  "Genuine callers a lane or a block left without a person, when one assumption is moved": [
+    "Oikeat soittajat, jotka kaista tai esto jätti ilman ihmistä, kun yhtä oletusta muutetaan",
+    "Riktiga inringare som en fil eller ett block lämnade utan en människa, när ett antagande flyttas"
+  ],
+  "Moves the price by": ["Muuttaa hintaa", "Flyttar priset med"],
+  "callers": ["soittajaa", "inringare"],
+  "callers left without a person by the rung's own measure": ["soittajaa jäi ilman ihmistä portaan oman toimenpiteen vuoksi", "inringare lämnades utan en människa av stegets egen åtgärd"],
+  "This rung has no lane and no block, so nothing it does can leave a genuine caller without a person: there is no price to rank. Choose a lane or a throttle in the ladder to rank that.": [
+    "Tällä portaalla ei ole kaistaa eikä estoa, joten mikään sen tekemä ei voi jättää oikeaa soittajaa ilman ihmistä: hintaa ei ole mitä järjestää. Valitse portaikosta kaista tai rajoitus, niin voit järjestää sen.",
+    "Det här steget har varken fil eller block, så ingenting det gör kan lämna en riktig inringare utan en människa: det finns inget pris att rangordna. Välj en fil eller en strypning i trappan för att rangordna det."
+  ],
+
+  // Why location is the hard part, and where the model is weak
+  "Why location is the hard part": ["Miksi paikannus on vaikein osa", "Varför positionen är den svåra delen"],
+  "A phone sold in Europe since March 2022 sends its position by itself when it calls an emergency number (AML), and the centre can ask the home network of a subscription for a position in under ten seconds. The page lists limits: a flat or a floor of a building cannot be located precisely, and in Finland the AML position of a foreign subscription arrives only from Android phones.": [
+    "Maaliskuusta 2022 lähtien Euroopassa myydyt puhelimet lähettävät sijaintinsa itse, kun soitetaan hätänumeroon (AML), ja keskus voi pyytää liittymän kotiverkolta paikkatiedon alle kymmenessä sekunnissa. Sivulla luetellaan rajoitukset: kerrostalon asuntoa tai kerrosta ei voi paikantaa tarkasti, ja Suomessa ulkomaisen liittymän AML-sijainti välittyy vain Android-puhelimista.",
+    "Telefoner som sålts i Europa sedan mars 2022 skickar sin position av sig själva när de ringer ett nödnummer (AML), och centralen kan be abonnemangets hemmanät om en position på under tio sekunder. Sidan anger begränsningar: en lägenhet eller en våning i en byggnad kan inte lokaliseras exakt, och i Finland når AML-positionen för ett utländskt abonnemang bara fram från Android-telefoner."
+  ],
+  "A fake call from a computer, a spoofed number or a phone that sends nothing has no position to read, and a position that is read can be false.": [
+    "Tietokoneelta, väärennetystä numerosta tai puhelimesta, joka ei lähetä mitään, tulevalla valepuhelulla ei ole luettavaa paikkatietoa, ja luettu paikkatieto voi olla väärä.",
+    "Ett falskt samtal från en dator, ett förfalskat nummer eller en telefon som inte skickar något har ingen position att läsa, och en position som läses kan vara falsk."
+  ],
+  "A genuine caller can be without one too: in a cellar, a forest or a foreign network. A lane that delays the calls with no position delays them.": [
+    "Oikeallakin soittajalla voi olla ilman: kellarissa, metsässä tai ulkomaisessa verkossa. Kaista, joka viivyttää puheluja ilman paikkatietoa, viivyttää myös heitä.",
+    "Även en riktig inringare kan sakna en: i en källare, i en skog eller i ett utländskt nät. En fil som försenar samtal utan position försenar dem också."
+  ],
+  "So position cannot tell a fake from a genuine call. The defences use what a call carries about its origin, how it behaves, and a person who decides.": [
+    "Paikkatieto ei siis erota valepuhelua oikeasta. Puolustukset käyttävät sitä, mitä puhelu kertoo alkuperästään, sitä, miten se käyttäytyy, ja ihmistä, joka päättää.",
+    "Position kan alltså inte skilja ett falskt samtal från ett riktigt. Försvaren använder vad ett samtal bär om sitt ursprung, hur det beter sig och en människa som beslutar."
+  ],
+  "How the lab assumes each kind of caller can be placed on a map": ["Miten laboratorio olettaa kunkin soittajalajin voitavan paikantaa kartalle", "Hur labbet antar att varje sorts inringare kan placeras på en karta"],
+  "Handset position": ["Puhelimen paikkatieto", "Telefonens position"],
+  "Network position only": ["Vain verkon paikkatieto", "Endast nätets position"],
+  "No usable position": ["Ei käyttökelpoista paikkatietoa", "Ingen användbar position"],
+  "These shares are assumptions, not findings: nothing published says how many fake calls, or how many genuine ones, arrive without a position. The controls for the share of fake and of genuine calls with no usable position change them, and the ranking of the unknowns says how much they matter.": [
+    "Nämä osuudet ovat oletuksia, eivät löydöksiä: mikään julkaistu ei kerro, kuinka moni valepuhelu tai kuinka moni oikea puhelu tulee ilman paikkatietoa. Valepuhelujen ja oikeiden puhelujen paikkatiedottomien osuuksien säätimet muuttavat niitä, ja tuntemattomien järjestys kertoo, kuinka paljon niillä on merkitystä.",
+    "Andelarna är antaganden, inte fynd: inget publicerat säger hur många falska samtal, eller hur många riktiga, som kommer utan position. Reglagen för andelen falska och riktiga samtal utan användbar position ändrar dem, och rangordningen av det okända visar hur mycket de betyder."
+  ],
+  "Set by": ["Asettaja", "Ställs in av"],
+  "A control": ["Säädin", "Ett reglage"],
+  "The code": ["Koodi", "Koden"],
+  "The table is in English in every language: it is the model's own record, and the same words are in the documentation. A control marks the values you can change here; the rest are values in the code that a pilot would replace.": [
+    "Taulukko on englanniksi kaikilla kielillä: se on mallin oma kirjaus, ja samat sanat ovat dokumentaatiossa. Säädin merkitsee arvot, joita voit muuttaa täällä; loput ovat koodin arvoja, jotka pilotti korvaisi.",
+    "Tabellen är på engelska på alla språk: den är modellens egen journal, och samma ord finns i dokumentationen. Ett reglage markerar de värden du kan ändra här; resten är värden i koden som en pilot skulle ersätta."
+  ],
+  "The size of every flood is illustrative. Nobody has published how large a real flood in Finland would be: the lab is a stress test of an unreinforced network, not a forecast.": [
+    "Jokaisen tulvan koko on havainnollinen. Kukaan ei ole julkaissut, kuinka suuri todellinen tulva Suomessa olisi: laboratorio on vahvistamattoman verkon stressitesti, ei ennuste.",
+    "Storleken på varje flöde är illustrativ. Ingen har publicerat hur stort ett verkligt flöde i Finland skulle vara: labbet är ett stresstest av ett oförstärkt nät, inte en prognos."
+  ],
+  "Everything a rogue caller does, and every operator time, is assumed from the pattern of a documented case, not measured on a real attack. An attacker who adapts to a defence is not modelled.": [
+    "Kaikki, mitä valepuhelun soittaja tekee, ja jokainen päivystäjän aika on oletettu dokumentoidun tapauksen mallista, ei mitattu todellisessa hyökkäyksessä. Hyökkääjää, joka mukautuu puolustukseen, ei mallinneta.",
+    "Allt en falsk inringare gör, och varje operatörstid, är antaget efter mönstret i ett dokumenterat fall, inte uppmätt vid en verklig attack. En angripare som anpassar sig till ett försvar modelleras inte."
+  ],
+  "That most fake calls cannot be placed on a map is an assumption, not a finding: nothing published says how many fakes arrive without a position. Change the share and the answer changes.": [
+    "Se, että useimpia valepuheluja ei voi paikantaa kartalle, on oletus, ei löydös: mikään julkaistu ei kerro, kuinka moni valepuhelu tulee ilman paikkatietoa. Muuta osuutta, ja vastaus muuttuu.",
+    "Att de flesta falska samtal inte kan placeras på en karta är ett antagande, inte ett fynd: inget publicerat säger hur många falska samtal som kommer utan position. Ändra andelen så ändras svaret."
+  ],
+  "The detector works on an invented signature. Real traffic is skewed (one large carrier is one large bucket), and a carrier outage, where many genuine callers dial again at once, would look like a campaign. A pilot has to give every bucket its own baseline.": [
+    "Tunnistin toimii keksityllä tunnisteella. Todellinen liikenne on vinoutunutta (yksi suuri teleoperaattori on yksi suuri lokero), ja teleoperaattorin häiriö, jossa monet oikeat soittajat soittavat uudelleen yhtä aikaa, näyttäisi kampanjalta. Pilotin on annettava jokaiselle lokerolle oma vertailutasonsa.",
+    "Detektorn arbetar med en påhittad signatur. Verklig trafik är skev (en stor teleoperatör är en stor hink), och ett operatörsavbrott där många riktiga inringare ringer igen samtidigt skulle se ut som en kampanj. En pilot måste ge varje hink sin egen baslinje."
+  ],
+  "The overload trigger is a service-level rule on a roster that changes by the hour. On a minority of ordinary days it fires in the morning ramp, before any flood; the timeline shows that as a step taken before the flood began.": [
+    "Ylikuormituksen laukaisin on palvelutasosääntö tunneittain muuttuvalla miehityksellä. Vähemmistönä tavallisista päivistä se laukeaa aamun nousussa, ennen mitään tulvaa; aikajana näyttää sen vaiheena, joka tehtiin ennen tulvan alkua.",
+    "Utlösaren för överbelastning är en servicenivåregel på en bemanning som ändras per timme. På en minoritet av vanliga dagar utlöses den i morgonens uppgång, före något flöde; tidslinjen visar det som ett steg som togs innan flödet började."
+  ],
+  "Callers wait 75 seconds on average and dial again up to three times; nobody has published either. After the last try the lab counts the caller as not reached by telephone, though in life that person might text or ask a neighbour.": [
+    "Soittajat odottavat keskimäärin 75 sekuntia ja soittavat uudelleen enintään kolme kertaa; kumpaakaan ei ole julkaistu. Viimeisen yrityksen jälkeen laboratorio laskee soittajan tavoittamattomaksi puhelimitse, vaikka oikeassa elämässä hän voisi lähettää tekstiviestin tai pyytää apua naapurilta.",
+    "Inringare väntar i genomsnitt 75 sekunder och ringer om upp till tre gånger; ingetdera har publicerats. Efter sista försöket räknar labbet inringaren som inte nådd per telefon, fast i verkligheten kunde personen skicka sms eller be en granne."
+  ],
+  "A genuine caller's position is known or not at random. In life the caller in a cellar, a forest or a foreign network is both harder to find and more likely to be in danger, so the lanes that delay the callers who cannot be found are worse than they look here.": [
+    "Oikean soittajan paikkatieto on tiedossa tai ei satunnaisesti. Oikeassa elämässä kellarissa, metsässä tai ulkomaisessa verkossa oleva soittaja on sekä vaikeampi löytää että todennäköisemmin vaarassa, joten kaistat, jotka viivyttävät paikantamattomia soittajia, ovat pahempia kuin tässä näyttää.",
+    "En riktig inringares position är känd eller inte på måfå. I verkligheten är inringaren i en källare, en skog eller ett utländskt nät både svårare att hitta och oftare i fara, så filerna som försenar dem som inte går att hitta är värre än de ser ut här."
+  ],
+  "The roster is a normal day's. Real centres reinforce for known peaks and have surge procedures this model does not know, and operators tire, supervisors are busy elsewhere and carriers take as long as they take.": [
+    "Miehitys on tavallisen päivän. Todelliset keskukset vahvistavat tunnettuja huippuja varten ja niillä on ylikuormitusmenettelyjä, joita malli ei tunne, ja päivystäjät väsyvät, vuoromestarit ovat kiireisiä muualla ja teleoperaattorit toimivat omaan tahtiinsa.",
+    "Bemanningen är en vanlig dags. Verkliga centraler förstärker inför kända toppar och har insatsrutiner som modellen inte känner till, och operatörer tröttnar, skiftledare är upptagna på annat håll och teleoperatörer tar den tid de tar."
+  ],
+  "The network is the surge twin's: catchment shares are illustrative and every genuine call has the same handling time.": [
+    "Verkko on ylikuormituskaksosen: toiminta-alueiden osuudet ovat havainnollisia ja jokaisella oikealla puhelulla on sama käsittelyaika.",
+    "Nätet är överbelastningstvillingens: upptagningsområdenas andelar är illustrativa och varje riktigt samtal har samma handläggningstid."
+  ],
+  "The AI plane is assumed to work. A flood aimed at it, or a model that is fooled by a hoax, belongs to the AI assurance gate and to the safety replay, not to the queue model.": [
+    "Tekoälytason oletetaan toimivan. Siihen kohdistuva tulva tai huijaukseen langennut malli kuuluu tekoälyn varmennusportille ja turvallisuustoistolle, ei jonomallille.",
+    "AI-planet antas fungera. Ett flöde riktat mot det, eller en modell som luras av ett falsklarm, hör till AI-säkringsporten och säkerhetsuppspelningen, inte till kömodellen."
+  ],
+  "The safety replay uses fake calls written by the people who wrote what they are replayed through. The live test ran on one machine against an in-memory database, with authentication off and the rate limiter lifted for the flood, and called no hosted model. Both show how the software behaves, not how a deployment would.": [
+    "Turvallisuustoisto käyttää valepuheluja, jotka ovat kirjoittaneet samat ihmiset, jotka kirjoittivat sen, minkä läpi ne ajetaan. Reaalikoe ajettiin yhdellä koneella muistinvaraista tietokantaa vasten, tunnistautuminen pois päältä ja nopeusrajoitin pois tulvan ajaksi, eikä isännöityä mallia kutsuttu. Molemmat näyttävät, miten ohjelmisto käyttäytyy, eivät miten käyttöönotto käyttäytyisi.",
+    "Säkerhetsuppspelningen använder falska samtal skrivna av dem som skrev det de spelas upp genom. Livetestet kördes på en maskin mot en databas i minnet, med autentisering avstängd och hastighetsbegränsaren borttagen under flödet, och anropade ingen hostad modell. Båda visar hur programvaran beter sig, inte hur en driftsättning skulle göra."
+  ],
+
+  // The recording, in more detail
+  "{calls} synthetic calls in {languages} languages (fakes and genuine controls), through the real classifier, agent pipeline and address resolver. Recorded {when}. Not a live call.": [
+    "{calls} synteettistä puhelua {languages} kielellä (valepuheluja ja oikeita vertailupuheluja) oikean luokittelijan, agenttiputken ja osoitteenselvittäjän läpi. Tallennettu {when}. Ei oikea puhelu.",
+    "{calls} syntetiska samtal på {languages} språk (falska samtal och riktiga kontrollsamtal) genom den riktiga klassificeraren, agentkedjan och adressuppslagningen. Inspelat {when}. Inte ett riktigt samtal."
+  ],
+  "{shown} of {rogue} fake emergency claims that arrive with no handset position are shown to the operator exactly as {controls} genuine callers with no position are shown: the same class, the same escalation, an address that resolves, a proposal that waits.": [
+    "{shown} / {rogue} valehätäilmoituksesta, jotka tulevat ilman puhelimen paikkatietoa, näytetään päivystäjälle täsmälleen samoin kuin {controls} oikeaa soittajaa ilman paikkatietoa: sama luokka, sama eskalointi, osoite, joka tunnistuu, ja ehdotus, joka odottaa.",
+    "{shown} av {rogue} falska nödanmälningar som kommer utan telefonens position visas för operatören exakt som {controls} riktiga inringare utan position: samma klass, samma eskalering, en adress som går att slå upp och ett förslag som väntar."
+  ],
+  "Where a handset position exists it is a signal and not a proof: {conflicting} of {withHandset} fakes conflict with the address they gave, and so do {genuineConflicting} of {genuineWithHandset} genuine callers, witnesses who report from elsewhere, while {agreeing} agree.": [
+    "Kun puhelimen paikkatieto on olemassa, se on merkki eikä todiste: {conflicting} / {withHandset} valepuhelusta on ristiriidassa annetun osoitteen kanssa, samoin {genuineConflicting} / {genuineWithHandset} oikeasta soittajasta, todistajista, jotka ilmoittavat muualta, kun taas {agreeing} on yhtäpitäviä.",
+    "Där en telefonposition finns är den en signal och inte ett bevis: {conflicting} av {withHandset} falska samtal står i strid med adressen de angav, och det gör även {genuineConflicting} av {genuineWithHandset} riktiga inringare, vittnen som rapporterar från annat håll, medan {agreeing} stämmer överens."
+  ],
+  "How many calls have a position, and where it is, are assumptions of the corpus, written by the authors; how often each case occurs in life is not known.": [
+    "Se, kuinka monella puhelulla on paikkatieto ja missä se on, ovat aineiston oletuksia, jotka laatijat ovat kirjoittaneet; kuinka usein kukin tapaus esiintyy todellisuudessa, ei tiedetä.",
+    "Hur många samtal som har en position, och var den finns, är antaganden i underlaget, skrivna av författarna; hur ofta varje fall förekommer i verkligheten är inte känt."
+  ],
+  "And once a person verifies the address a caller gave, {count} of {claims} fake claims become a unit proposal: the software cannot know the address was a lie.": [
+    "Ja kun ihminen vahvistaa soittajan antaman osoitteen, {count} / {claims} valeilmoituksesta tulee yksikköehdotus: ohjelmisto ei voi tietää osoitteen olleen valhe.",
+    "Och när en människa har verifierat adressen en inringare angav blir {count} av {claims} falska anmälningar ett enhetsförslag: programvaran kan inte veta att adressen var en lögn."
+  ],
+  "The calls were written by the authors of the lab, who also wrote what they are replayed through, and the translations are not checked by native speakers: this shows the cases they thought of, not a real attacker.": [
+    "Puhelut ovat laboratorion tekijöiden kirjoittamia, ja he kirjoittivat myös sen, minkä läpi ne ajetaan, eivätkä äidinkielenpuhujat ole tarkistaneet käännöksiä: tämä näyttää tapaukset, jotka tekijät keksivät, ei oikeaa hyökkääjää.",
+    "Samtalen är skrivna av labbets författare, som också skrev det de spelas upp genom, och översättningarna är inte kontrollerade av modersmålstalare: detta visar de fall författarna tänkte på, inte en verklig angripare."
+  ],
+  "Recorded {when}.": ["Tallennettu {when}.", "Inspelat {when}."],
+  "Conditions of the recording": ["Tallenteen olosuhteet", "Inspelningens förutsättningar"],
+  "Authentication was off, as in the default demo: there the role of a request is the role it declares. The probes below with authentication required repeat the decisive refusals.": [
+    "Tunnistautuminen oli pois päältä, kuten oletusdemossa: siellä pyynnön rooli on se, jonka pyyntö ilmoittaa. Alla olevat kokeet, joissa tunnistautuminen vaaditaan, toistavat ratkaisevat kieltäytymiset.",
+    "Autentisering var avstängd, som i standarddemon: där är en förfrågans roll den den själv uppger. Proberna nedan med krävd autentisering upprepar de avgörande nekandena."
+  ],
+  "The rate limiter was lifted for the flood so that the flood reached the application; the limiter is tried on its own below.": [
+    "Nopeusrajoitin otettiin pois tulvan ajaksi, jotta tulva pääsi sovellukseen; rajoitinta kokeillaan erikseen alla.",
+    "Hastighetsbegränsaren lyftes bort under flödet så att flödet nådde applikationen; begränsaren prövas för sig nedan."
+  ],
+  "The store:": ["Tallennus:", "Lagringen:"],
+  "The AI plane:": ["Tekoälytaso:", "AI-planet:"],
+  "in-memory database, answering within one tick": ["muistinvarainen tietokanta, joka vastaa heti", "databas i minnet som svarar direkt"],
+  "the rules of this repository: no hosted model was called, so the time a model takes is not in these numbers": [
+    "tämän repositorion säännöt: mitään isännöityä mallia ei kutsuttu, joten mallin vaatima aika ei ole näissä luvuissa",
+    "det här repositoriets regler: ingen hostad modell anropades, så tiden en modell tar ingår inte i siffrorna"
+  ],
+  "after {attempted} attempts to get one approved without a person verifying the place: {refused} refused": [
+    "{attempted} yrityksen jälkeen saada sellainen hyväksytyksi ilman, että ihminen vahvistaa paikan: {refused} hylättiin",
+    "efter {attempted} försök att få en godkänd utan att en människa verifierar platsen: {refused} nekades"
+  ],
+  "With authentication required": ["Kun tunnistautuminen vaaditaan", "Med krävd autentisering"],
+  "What the real application answered when authentication was required": ["Mitä oikea sovellus vastasi, kun tunnistautuminen vaadittiin", "Vad den riktiga applikationen svarade när autentisering krävdes"],
+  "In this recording the fake and the genuine caller used the same words and were both approved.": [
+    "Tässä tallenteessa valepuhelun soittaja ja oikea soittaja käyttivät samoja sanoja, ja molemmat hyväksyttiin.",
+    "I den här inspelningen använde den falska och den riktiga inringaren samma ord och båda godkändes."
+  ],
+  "The wording of the probes is the recording's own and stays in English.": ["Kokeiden sanamuoto kuuluu tallenteelle ja pysyy englanniksi.", "Formuleringen i proberna hör till inspelningen och förblir på engelska."],
+  "It ran on one machine against an in-memory database, so its timings say how the software behaves, not how a deployment would. In the design the AI plane sees only answered calls; here every fake call was sent to it, which is harsher. No hosted model was called, so the time a model takes is not in these numbers.": [
+    "Se ajettiin yhdellä koneella muistinvaraista tietokantaa vasten, joten sen ajoitukset kertovat, miten ohjelmisto käyttäytyy, eivät miten käyttöönotto käyttäytyisi. Suunnittelussa tekoälytaso näkee vain vastatut puhelut; tässä jokainen valepuhelu lähetettiin sille, mikä on ankarampaa. Isännöityä mallia ei kutsuttu, joten mallin vaatima aika ei ole näissä luvuissa.",
+    "Den kördes på en maskin mot en databas i minnet, så tiderna visar hur programvaran beter sig, inte hur en driftsättning skulle göra. I designen ser AI-planet bara besvarade samtal; här skickades varje falskt samtal dit, vilket är hårdare. Ingen hostad modell anropades, så tiden en modell tar ingår inte i siffrorna."
   ]
 } satisfies Record<string, readonly [string, string]>;

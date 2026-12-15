@@ -9,15 +9,18 @@ interface ControlsProps {
   onRun(): void;
   stale: boolean;
   running: boolean;
+  /** Simulated days done of the days asked for, while a study runs. */
+  progress: { done: number; of: number } | null;
 }
 
 const percent = (value: number): string => `${Math.round(value * 100)} %`;
 
 /** Which flood, how big, how hard to place on a map, and the few assumptions the answer leans on most. */
-export function Controls({ inputs, onInputs, onRun, stale, running }: ControlsProps) {
-  const { tr } = useI18n();
+export function Controls({ inputs, onInputs, onRun, stale, running, progress }: ControlsProps) {
+  const { t, tr, locale } = useI18n();
   const preset = presetById(inputs.presetId);
   const set = (change: Partial<LabInputs>) => onInputs({ ...inputs, ...change });
+  const fraction = (value: number): string => `${(value * 100).toLocaleString(locale, { maximumFractionDigits: 1 })} %`;
   return (
     <Card title="Choose the flood" aside={<ProvenanceBadge kind="modelled" />}>
       <ul className="fl-presets" aria-label={tr("Attacks")}>
@@ -51,6 +54,9 @@ export function Controls({ inputs, onInputs, onRun, stale, running }: ControlsPr
         <Slider label="Genuine calls with no usable position" value={inputs.genuineNoPosition} min={0.01} max={0.2} step={0.01} format={percent}
           hint="not published; decides what a located-first lane costs" provenance="modelled"
           onChange={(genuineNoPosition) => set({ genuineNoPosition })} />
+        <Slider label="Genuine callers who share the campaign's origin" value={inputs.sharedOrigin} min={0} max={0.1} step={0.0025} format={fraction}
+          hint="a guess; decides who a campaign lane or a block catches by mistake" provenance="modelled"
+          onChange={(sharedOrigin) => set({ sharedOrigin })} />
         <Slider label="Slow lane's guaranteed share of service" value={inputs.laneShare} min={0.02} max={0.4} step={0.02} format={percent}
           hint="the price of a lane, paid by everybody else" provenance="modelled" onChange={(laneShare) => set({ laneShare })} />
         <Slider label="Supervisor approves a lane in" value={inputs.approvalMinutes} min={1} max={15} step={1} format={(value) => `${value} min`}
@@ -62,7 +68,10 @@ export function Controls({ inputs, onInputs, onRun, stale, running }: ControlsPr
         <button type="button" className="fl-btn fl-btn-primary" onClick={onRun} disabled={running}>
           {running ? tr("Running…") : tr("Fire the flood")}
         </button>
-        {stale && <span className="fl-stale" role="status">{tr("The settings changed: fire the flood again to see them.")}</span>}
+        {running && progress && (
+          <span className="fl-stale" role="status">{t("Simulated day {done} of {of}", { done: Math.min(progress.done + 1, progress.of), of: progress.of })}</span>
+        )}
+        {stale && !running && <span className="fl-stale" role="status">{tr("The settings changed: fire the flood again to see them.")}</span>}
       </div>
     </Card>
   );

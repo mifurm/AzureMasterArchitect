@@ -17,6 +17,8 @@ export interface LabInputs {
   evasion: number;
   /** The share of genuine calls that arrive with no usable position: the unknown that decides what a located-first lane costs. */
   genuineNoPosition: number;
+  /** The share of genuine callers who come from the same origin as a campaign (the same carrier or number range): what a campaign lane and a block cost. */
+  sharedOrigin: number;
   aiPlaneUp: boolean;
   laneShare: number;
   approvalMinutes: number;
@@ -30,6 +32,7 @@ export const defaultInputs: LabInputs = {
   setEvasion: false,
   evasion: 0.3,
   genuineNoPosition: defaultGenuine.position.none,
+  sharedOrigin: defaultGenuine.campaignSignatureShare,
   aiPlaneUp: true,
   laneShare: defaultOperations.lane.fairShare,
   approvalMinutes: defaultOperations.supervisorApprovalSeconds / 60
@@ -45,6 +48,7 @@ export const settingsFromInputs = (inputs: LabInputs, reps: number = defaultStud
   const profiles: FloodProfiles = {
     genuine: {
       ...defaultGenuine,
+      campaignSignatureShare: inputs.sharedOrigin,
       position: {
         handset: (1 - inputs.genuineNoPosition) * (position.handset / placed),
         network: (1 - inputs.genuineNoPosition) * (position.network / placed),

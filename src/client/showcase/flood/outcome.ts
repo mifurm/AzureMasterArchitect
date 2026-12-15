@@ -2,6 +2,7 @@ import { presetById } from "../../../shared/ministry/flood/ladder";
 import type { Study } from "../../../shared/ministry/flood/study";
 import type { MessageKey } from "../../messages";
 import type { Format } from "../capacity/format";
+import { pointsText, shareText } from "./show";
 
 export interface Outcome {
   tone: "good" | "warn" | "bad";
@@ -18,31 +19,56 @@ export interface Words {
 }
 
 /**
- * One sentence about the flood as it is today, and one about the chosen rung, with its price. The price is never left out:
- * a defence is described by what it does to the callers it catches as much as by what it does for the rest.
+ * One sentence about the flood with no extra defence, one about the chosen rung, and what the chosen rung costs the callers it
+ * catches, set against the rung before it so that what the rung itself adds is not hidden behind the first. The price is never
+ * left out: a defence is described by what it does to the callers it catches as much as by what it does for the rest.
  */
 export const describeOutcome = (study: Study, selected: number, fmt: Format, { t, tr }: Words): Outcome => {
   const preset = presetById(study.settings.presetId);
-  const today = study.rungs[0];
+  const none = study.rungs[0];
   const chosen = study.rungs[selected];
+  const before = selected > 0 ? study.rungs[selected - 1] : null;
   const reached = chosen.within30.mean;
   const plane = study.settings.aiPlaneUp ? "" : ` ${t("The AI plane is down.")}`;
-  const headline = t("{attack}: {today} of genuine callers got a person within 30 seconds as things are today, against {quiet} on a quiet day.", {
-    attack: tr(preset.label), today: fmt.share(today.within30.mean, 0), quiet: fmt.share(study.quiet.within30.mean, 1)
+  const headline = t("{attack}: with no extra defence {today} of genuine callers got a person within 30 seconds, against {quiet} on a quiet day.", {
+    attack: tr(preset.label), today: shareText(fmt, none.within30.mean, 0), quiet: shareText(fmt, study.quiet.within30.mean, 1)
   });
 
-  const verdict = (selected === 0
-    ? t("{count} genuine callers whose call would have become a task for an authority never reached a person.", { count: fmt.number(today.emergenciesNotReached.mean) })
-    : t("With \"{rung}\" {share} got through within 30 seconds, and {count} genuine emergencies went unanswered, against {today} as today.", {
-      rung: tr(chosen.rung.label), share: fmt.share(reached, 0), count: fmt.number(chosen.emergenciesNotReached.mean), today: fmt.number(today.emergenciesNotReached.mean)
+  const verdict = (selected === 0 || !before
+    ? t("{count} genuine callers whose call would have become a task for an authority never reached a person.", { count: fmt.number(none.emergenciesNotReached.mean) })
+    : t("With \"{rung}\" {share} got through within 30 seconds ({change} points against the rung before it), and {count} genuine emergencies went unanswered, against {today} with no extra defence.", {
+      rung: tr(chosen.rung.label), share: shareText(fmt, reached, 0), change: pointsText(fmt, chosen.gain.overPrevious?.mean ?? 0),
+      count: fmt.number(chosen.emergenciesNotReached.mean), today: fmt.number(none.emergenciesNotReached.mean)
     })) + plane;
 
   const held = chosen.inSlowLane.persons.mean;
-  const price = selected === 0
-    ? t("Nothing is sorted, so nobody pays more than anybody else: the flood costs every caller the same wait.")
-    : held >= 0.5
-      ? t("The price: {count} genuine callers were held in a slow lane and {share} of them never reached a person.", { count: fmt.number(held), share: fmt.share(chosen.inSlowLane.notReached.mean, 0) })
-      : t("The price here is small: almost no genuine caller was held in a lane. A flood that carries fewer signatures, or a lane that takes calls without a position, would change that.");
+  const cut = chosen.throttled.persons.mean;
+  const sorts = chosen.rung.defences.signatureLane || chosen.rung.defences.unlocatableLane || chosen.rung.defences.throttle;
+  const price: string[] = [];
+  if (selected === 0) price.push(t("Nothing is sorted, so nobody pays more than anybody else: the flood costs every caller the same wait."));
+  else if (!sorts) price.push(t("This rung holds no genuine caller back: it has no lane and no block. It costs staff, and the waits of the callers behind the fakes."));
+  if (held >= 0.5) {
+    price.push(before && before.inSlowLane.persons.mean >= 0.5
+      ? t("The price: {count} genuine callers were held in a slow lane ({before} on the rung before) and {share} of them never reached a person.", {
+        count: fmt.number(held), before: fmt.number(before.inSlowLane.persons.mean), share: shareText(fmt, chosen.inSlowLane.notReached.mean, 0)
+      })
+      : t("The price: {count} genuine callers were held in a slow lane and {share} of them never reached a person.", {
+        count: fmt.number(held), share: shareText(fmt, chosen.inSlowLane.notReached.mean, 0)
+      }));
+  }
+  if (cut >= 0.5) {
+    price.push(t("A carrier's block cut off {count} genuine callers who shared the blocked origin, and {share} of them never reached a person.", {
+      count: fmt.number(cut), share: shareText(fmt, chosen.throttled.notReached.mean, 0)
+    }));
+  }
+  if (sorts && held < 0.5 && cut < 0.5) {
+    price.push(t("The price here is small: almost no genuine caller was held in a lane. A flood that carries fewer signatures, or a lane that takes calls without a position, would change that."));
+  }
+  if (before && chosen.emergenciesNotReached.mean > before.emergenciesNotReached.mean + 0.5) {
+    price.push(t("More genuine emergencies went unanswered than on the rung before it ({now} against {then}): a higher share is not always fewer people hurt.", {
+      now: fmt.number(chosen.emergenciesNotReached.mean), then: fmt.number(before.emergenciesNotReached.mean)
+    }));
+  }
 
-  return { tone: reached >= 0.95 ? "good" : reached >= 0.7 ? "warn" : "bad", headline, verdict, price };
+  return { tone: reached >= 0.95 ? "good" : reached >= 0.7 ? "warn" : "bad", headline, verdict, price: price.join(" ") };
 };

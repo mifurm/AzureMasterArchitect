@@ -1,12 +1,13 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PresetId } from "../../../shared/ministry/flood/ladder";
-import { defaultStudySettings, runStudy, type Study } from "../../../shared/ministry/flood/study";
+import { defaultStudySettings, studySteps, type Study } from "../../../shared/ministry/flood/study";
 import { useI18n } from "../../i18n";
-import { Callout, LabFrame, ProvenanceLegend } from "../core";
-import { createFormat } from "../capacity/format";
+import { Callout, LabFrame, ProvenanceBadge, ProvenanceLegend } from "../core";
+import { createFormat, type Format } from "../capacity/format";
 import { Controls } from "./Controls";
 import { CostCard } from "./CostCard";
-import { EvidenceCards } from "./EvidenceCards";
+import { EvidenceCards, evidenceMeaning } from "./EvidenceCards";
+import { GlossaryCard } from "./GlossaryCard";
 import { LadderCard } from "./LadderCard";
 import { LimitsCard } from "./LimitsCard";
 import { MatrixCard } from "./MatrixCard";
@@ -35,55 +36,93 @@ export function RogueFloodLab({ replications = defaultStudySettings.reps, initia
   const { t, tr, locale } = useI18n();
   const fmt = useMemo(() => createFormat(locale), [locale]);
   const [inputs, setInputs] = useState<LabInputs>({ ...defaultInputs, ...(initialPreset ? { presetId: initialPreset } : {}) });
-  const [fired, setFired] = useState<LabInputs>(inputs);
-  const [study, setStudy] = useState<Study>(() => runStudy(settingsFromInputs(inputs, replications)));
+  const [fired, setFired] = useState<LabInputs | null>(null);
+  const [study, setStudy] = useState<Study | null>(null);
   const [selected, setSelected] = useState(OPENING_RUNG);
-  const [running, setRunning] = useState(false);
-  const stale = JSON.stringify(inputs) !== JSON.stringify(fired);
+  const [progress, setProgress] = useState<{ done: number; of: number } | null>({ done: 0, of: replications });
+  const running = progress !== null;
+  const stale = fired !== null && JSON.stringify(inputs) !== JSON.stringify(fired);
+  // A study that is superseded, or whose screen has gone, stops at its next day.
+  const latest = useRef(0);
 
-  const fire = (next: LabInputs) => {
-    setRunning(true);
-    // Let the button repaint first: a day of simulation takes a fraction of a second.
-    setTimeout(() => {
-      setStudy(runStudy(settingsFromInputs(next, replications)));
-      setFired(next);
-      setRunning(false);
-    }, 20);
-  };
+  const fire = useCallback((next: LabInputs) => {
+    const mine = latest.current + 1;
+    latest.current = mine;
+    const steps = studySteps(settingsFromInputs(next, replications));
+    setProgress({ done: 0, of: replications });
+    // One simulated day at a time, with the browser free to repaint between them.
+    const advance = () => {
+      if (mine !== latest.current) return;
+      const step = steps.next();
+      if (step.done) {
+        setStudy(step.value);
+        setFired(next);
+        setProgress(null);
+        return;
+      }
+      setProgress(step.value);
+      setTimeout(advance, 0);
+    };
+    setTimeout(advance, 20);
+  }, [replications]);
+
+  useEffect(() => {
+    fire(inputs);
+    return () => { latest.current += 1; };
+    // The first study is fired once, on the settings the lab opened with; a later one is fired by a control.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const change = (next: LabInputs) => {
     setInputs(next);
     if (next.presetId !== inputs.presetId) fire(next);
   };
 
-  const outcome = describeOutcome(study, selected, fmt, { t, tr });
-  const settings = study.settings;
-
   return (
     <div data-lab="rogue-flood" className="fl-root">
       <LabFrame eyebrow="Resilience under attack" title="The rogue flood" subtitle={rogueFloodMeta.tagline}>
         <div className="fl-stack">
-          <Controls inputs={inputs} onInputs={change} onRun={() => fire(inputs)} stale={stale} running={running} />
+          {study && <OutcomeCallout study={study} selected={selected} fmt={fmt} />}
+          <Controls inputs={inputs} onInputs={change} onRun={() => fire(inputs)} stale={stale} running={running} progress={progress} />
 
-          <Callout tone={outcome.tone} title={outcome.headline}>
-            <p>{outcome.verdict}</p>
-            <p>{outcome.price}</p>
-          </Callout>
+          {study ? (
+            <>
+              <LadderCard study={study} selected={selected} onSelect={setSelected} fmt={fmt} />
+              <TimelineCard study={study} selected={selected} fmt={fmt} />
+              <CostCard study={study} selected={selected} fmt={fmt} />
+              <MatrixCard settings={study.settings} fmt={fmt} />
+              <SensitivityCard settings={study.settings} rungId={study.rungs[selected].rung.id} fmt={fmt} />
+              <EvidenceCards fmt={fmt} />
+              <LimitsCard settings={study.settings} />
+            </>
+          ) : (
+            <p className="fl-note" role="status">{t("Running the flood: simulated day {done} of {of}", { done: Math.min((progress?.done ?? 0) + 1, replications), of: replications })}</p>
+          )}
 
-          <LadderCard study={study} selected={selected} onSelect={setSelected} fmt={fmt} />
-          <TimelineCard study={study} selected={selected} fmt={fmt} />
-          <CostCard study={study} selected={selected} fmt={fmt} />
-          <MatrixCard settings={{ ...settings, reps: 3 }} fmt={fmt} />
-          <SensitivityCard settings={{ ...settings, reps: 3 }} rungId={study.rungs[selected].rung.id} fmt={fmt} />
-          <EvidenceCards fmt={fmt} />
-          <LimitsCard settings={settings} />
+          <GlossaryCard />
 
           <section aria-label={tr("How to read the numbers")}>
             <h3>{tr("How to read the numbers")}</h3>
-            <ProvenanceLegend kinds={["measured", "modelled", "published", "unmeasured"]} />
+            <ProvenanceLegend kinds={["measured", "modelled", "published", "unmeasured"]} meanings={{ measured: evidenceMeaning }} />
           </section>
         </div>
       </LabFrame>
     </div>
+  );
+}
+
+/** The answer first: what the flood does with no extra defence, what the chosen rung does about it, and what that rung costs. */
+function OutcomeCallout({ study, selected, fmt }: { study: Study; selected: number; fmt: Format }) {
+  const { t, tr } = useI18n();
+  const outcome = describeOutcome(study, selected, fmt, { t, tr });
+  return (
+    <Callout tone={outcome.tone} title={outcome.headline}>
+      <p>{outcome.verdict}</p>
+      <p>{outcome.price}</p>
+      <p className="fl-outcome-badge">
+        <ProvenanceBadge kind="modelled" />
+        <span>{tr("A model of the flood, on the assumptions listed below; read it with the rung you chose in the ladder.")}</span>
+      </p>
+    </Callout>
   );
 }

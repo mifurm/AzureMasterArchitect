@@ -450,6 +450,9 @@ const knobs: readonly Knob[] = [
   }
 ];
 
+/** How many assumptions the sensitivity moves, so that a screen can say how far it has got. */
+export const sensitivityKnobCount = knobs.length;
+
 const meanOf = (settings: StudySettings, rung: Rung, model: NetworkModel): SensitivityPoint => {
   const scenario = scenarioFor(settings);
   let within30 = 0;

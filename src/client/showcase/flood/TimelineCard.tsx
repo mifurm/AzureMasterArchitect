@@ -176,14 +176,14 @@ export function TimelineCard({ study, selected, fmt }: TimelineCardProps) {
       <div className="fl-two">
         <LineChart
           title="Ordinary callers waiting"
-          summary={t("{title}: peak {today} as today, {chosen} with {rung}", { title: tr("Ordinary callers waiting"), today: peak(todayLine.waitingOrdinary), chosen: peak(chosenLine.waitingOrdinary), rung: tr(label) })}
+          summary={t("{title}: peak {today} with no extra defence, {chosen} with {rung}", { title: tr("Ordinary callers waiting"), today: peak(todayLine.waitingOrdinary), chosen: peak(chosenLine.waitingOrdinary), rung: tr(label) })}
           series={[
             { id: "today", className: "fl-line-today", values: todayLine.waitingOrdinary },
             ...(separate ? [{ id: "chosen", className: "fl-line-chosen", values: chosenLine.waitingOrdinary }] : []),
             { id: "rogue", className: "fl-line-rogue", values: chosenLine.waitingRogue }
           ]}
           keyItems={[
-            { className: "fl-key-today", label: separate ? "Ordinary callers, as today" : "Ordinary callers" },
+            { className: "fl-key-today", label: separate ? "Ordinary callers, with no extra defence" : "Ordinary callers" },
             ...(separate ? [{ className: "fl-key-chosen", label: "Ordinary callers, with the chosen rung" }] : []),
             { className: "fl-key-rogue", label: "Fake calls" }
           ]}
@@ -191,13 +191,13 @@ export function TimelineCard({ study, selected, fmt }: TimelineCardProps) {
         />
         <LineChart
           title="How long ordinary callers waited (95th percentile, seconds)"
-          summary={t("{title}: peak {today} as today, {chosen} with {rung}", { title: tr("How long ordinary callers waited (95th percentile, seconds)"), today: fmt.seconds(peak(todayLine.ordinaryP95Wait)), chosen: fmt.seconds(peak(chosenLine.ordinaryP95Wait)), rung: tr(label) })}
+          summary={t("{title}: peak {today} with no extra defence, {chosen} with {rung}", { title: tr("How long ordinary callers waited (95th percentile, seconds)"), today: fmt.seconds(peak(todayLine.ordinaryP95Wait)), chosen: fmt.seconds(peak(chosenLine.ordinaryP95Wait)), rung: tr(label) })}
           series={[
             { id: "today", className: "fl-line-today", values: todayLine.ordinaryP95Wait },
             ...(separate ? [{ id: "chosen", className: "fl-line-chosen", values: chosenLine.ordinaryP95Wait }] : [])
           ]}
           keyItems={[
-            { className: "fl-key-today", label: separate ? "As today" : "Ordinary callers" },
+            { className: "fl-key-today", label: separate ? "With no extra defence" : "Ordinary callers" },
             ...(separate ? [{ className: "fl-key-chosen", label: "With the chosen rung" }] : [])
           ]}
           fromSecond={fromSecond} toSecond={toSecond} window={window} marks={marks} fmt={fmt}
