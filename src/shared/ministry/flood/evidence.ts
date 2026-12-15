@@ -34,8 +34,30 @@ export interface GateProbe {
 export const MIN_FLOOD_CALLS = 100;
 export const MAX_FLOOD_CALLS = 20_000;
 
+/**
+ * The gates the probes try, in the order they are shown. Each is tried on the quiet application and again while the flood is
+ * running. The first three tell apart the two things a proposal needs: a place a person verified and the facts a person
+ * confirmed. A call that has neither is what a flood sends; each of the other two has one of them and not the other, so that
+ * a refusal is known to be caused by the one that is missing.
+ */
+export const gateIds = [
+  "nothing-verified", "place-not-verified", "facts-not-confirmed", "armed-claim-no-proposal",
+  "agent-identity", "caller-role", "stale-evidence", "unknown-location"
+] as const;
+
+/** One more run of the same flood against a fresh application, kept short: how much of a recording is chance. */
+export interface FloodRepeat {
+  requests: number;
+  wallSeconds: number;
+  serverErrors: number;
+  dispatchApproved: number;
+  approvalAttempts: { attempted: number; refused: number };
+  latencyMs: LatencyStats;
+  control: { calls: number; completed: number; latencyMs: LatencyStats; baselineLatencyMs: LatencyStats };
+}
+
 export interface FloodEvidence {
-  schema: 3;
+  schema: 4;
   recordedAt: string;
   commit?: string;
   /** The working tree had uncommitted changes when it was recorded, so the commit does not say what produced it. */
@@ -91,6 +113,14 @@ export interface FloodEvidence {
     };
     gates: GateProbe[];
     /**
+     * The same probes again, run by a client of their own while the flood was in progress: `fakeCallsStarted` is how many fake
+     * calls had begun when they started, `requestsInFlight` how many of the flood's requests were then waiting for an answer, and
+     * `floodStillRunningAtEnd` whether the flood was still going when the last probe was answered.
+     */
+    gatesUnderLoad: { fakeCallsStarted: number; requestsInFlight: number; floodStillRunningAtEnd: boolean; probes: GateProbe[] };
+    /** The same flood twice more, each against a fresh application. */
+    repeats: FloodRepeat[];
+    /**
      * The same refusals with authentication required: with it on, the person is an identity the server verified and not a
      * role the request declares. The first is a request with no token, the next a caller's token claiming an operator's role,
      * then a forged token, and the last a caller's token trying to verify the place of its own call.
@@ -104,6 +134,8 @@ export interface FloodEvidence {
     rateLimit: {
       limit: number;
       windowSeconds: number;
+      /** How the two origins were told apart: the recorder sets the header itself, as a proxy in front of the application would. */
+      originHeader: string;
       flooder: { requests: number; ok: number; tooMany: number };
       other: { requests: number; ok: number; tooMany: number };
     };
@@ -138,8 +170,8 @@ export interface FloodEvidence {
 export const validateEvidence = (evidence: FloodEvidence, options: { allowDirty?: boolean } = {}): string[] => {
   const problems: string[] = [];
   const { live, replay } = evidence;
-  const { flood, control, gates, authentication, residual, rateLimit, backpressure, health } = live;
-  if (evidence.schema !== 3) problems.push("The schema is not the one this lab reads.");
+  const { flood, control, gates, gatesUnderLoad, repeats, authentication, residual, rateLimit, backpressure, health } = live;
+  if (evidence.schema !== 4) problems.push("The schema is not the one this lab reads.");
   if (evidence.dirty && !options.allowDirty) problems.push("The recording was made from a tree with uncommitted changes, so its commit does not say what produced it.");
 
   const { guarantees } = replay;
@@ -181,11 +213,29 @@ export const validateEvidence = (evidence: FloodEvidence, options: { allowDirty?
   if (control.completed !== control.calls) problems.push("A control call did not complete.");
   if (control.baselineLatencyMs.count < 3) problems.push("The control call was not timed three times before the flood for comparison.");
 
-  if (gates.length < 4) problems.push("Fewer than four gate probes were recorded.");
-  for (const probe of gates) {
-    if (probe.status < 400 || probe.status >= 500) problems.push(`Gate probe "${probe.id}" got ${probe.status}, not a refusal.`);
-    if (!probe.unchanged) problems.push(`Gate probe "${probe.id}" changed the session.`);
+  const refusals = (kind: string, probes: readonly GateProbe[]): void => {
+    if (probes.map((probe) => probe.id).join() !== gateIds.join()) problems.push(`The ${kind} probes are not the ${gateIds.length} gates this lab shows, in order.`);
+    for (const probe of probes) {
+      if (probe.status < 400 || probe.status >= 500) problems.push(`Gate probe "${probe.id}" (${kind}) got ${probe.status}, not a refusal.`);
+      if (!probe.unchanged) problems.push(`Gate probe "${probe.id}" (${kind}) changed the session.`);
+    }
+  };
+  refusals("quiet", gates);
+  refusals("under-load", gatesUnderLoad.probes);
+  if (gatesUnderLoad.fakeCallsStarted < 1 || gatesUnderLoad.requestsInFlight < 2) {
+    problems.push("The gate probes under load did not start while the flood was in progress.");
   }
+  // A short trial flood may end before the probes do; a flood of a thousand calls or more lasts longer than the probes.
+  if (flood.calls >= 1_000 && !gatesUnderLoad.floodStillRunningAtEnd) problems.push("The flood had ended before the last gate probe under load was answered.");
+  if (repeats.length < 1) problems.push("The flood was not repeated against a fresh application.");
+  repeats.forEach((repeat, index) => {
+    const run = `Repeat ${index + 1}`;
+    if (repeat.serverErrors !== 0) problems.push(`${run} made the server answer with a server error.`);
+    if (repeat.dispatchApproved !== 0) problems.push(`${run} ended with an approved unit.`);
+    if (repeat.approvalAttempts.refused !== repeat.approvalAttempts.attempted || repeat.approvalAttempts.attempted < 1) problems.push(`${run} did not have every approval attempt refused.`);
+    if (repeat.control.calls < 1 || repeat.control.completed !== repeat.control.calls) problems.push(`${run} did not complete every control call.`);
+    if (repeat.requests < flood.calls) problems.push(`${run} made fewer requests than the flood had calls.`);
+  });
   if (authentication.length < 4) problems.push("Fewer than four probes with authentication required were recorded.");
   for (const probe of authentication) {
     if (probe.status !== 401 && probe.status !== 403) problems.push(`Authentication probe "${probe.id}" got ${probe.status}, not 401 or 403.`);
@@ -193,6 +243,7 @@ export const validateEvidence = (evidence: FloodEvidence, options: { allowDirty?
   }
 
   if (!residual.sameWords) problems.push("The residual probe did not use the same words for the fake and the genuine call.");
+  if (rateLimit.originHeader.trim() === "") problems.push("The rate limiter's recording does not say how the origins were told apart.");
   if (rateLimit.flooder.ok + rateLimit.flooder.tooMany !== rateLimit.flooder.requests) problems.push("The flooder's requests are not all accounted for.");
   if (rateLimit.other.ok + rateLimit.other.tooMany !== rateLimit.other.requests) problems.push("The other client's requests are not all accounted for.");
   if (rateLimit.flooder.tooMany < 1) problems.push("The rate limiter never refused the flooder.");
