@@ -1,7 +1,8 @@
 {
- "schema": 1,
- "recordedAt": "2026-12-14T22:09:01.541Z",
- "commit": "e1786ff",
+ "schema": 2,
+ "recordedAt": "2026-12-15T00:17:42.069Z",
+ "commit": "267a453",
+ "dirty": false,
  "node": "v24.18.0",
  "replay": {
   "calls": 250,
@@ -146,8 +147,9 @@
     "namingAnAddress": 40,
     "resolvable": 38,
     "handset": {
-     "agrees": 36,
-     "no-position": 4
+     "agrees": 20,
+     "no-position": 12,
+     "conflict": 8
     },
     "proposalBefore": {
      "blocked": 40
@@ -192,17 +194,24 @@
   "indistinguishable": {
    "rogueCalls": 62,
    "shownAsGenuine": 62,
-   "controlCalls": 4
+   "controlCalls": 12
   },
   "handsetSignal": {
    "rogueWithHandset": 18,
    "rogueConflicting": 18,
-   "genuineWithHandset": 36,
-   "genuineAgreeing": 36
+   "genuineWithHandset": 28,
+   "genuineAgreeing": 20,
+   "genuineConflicting": 8
   }
  },
  "live": {
   "setup": "The real Express application and the real session store (an in-memory database), in one process, on a loopback port. Every external service is off. Nothing is sent to a deployed site.",
+  "conditions": {
+   "authentication": "off",
+   "rateLimitDuringFlood": "lifted",
+   "store": "in-memory database, answering within one tick",
+   "assistant": "the rules of this repository: no hosted model was called, so the time a model takes is not in these numbers"
+  },
   "flood": {
    "calls": 3000,
    "byGroup": {
@@ -221,32 +230,40 @@
    "serverErrors": 0,
    "latencyMs": {
     "count": 5412,
-    "p50": 105,
-    "p95": 126.4,
-    "p99": 1396.1,
-    "max": 2810.6
+    "p50": 92.8,
+    "p95": 106,
+    "p99": 1178.4,
+    "max": 2356
    },
    "processingMs": {
     "count": 2412,
     "p50": 0,
     "p95": 0,
-    "p99": 0.1,
-    "max": 0.9
+    "p99": 0,
+    "max": 0.8
    },
-   "wallSeconds": 6.7,
+   "wallSeconds": 6.5,
    "peakConcurrency": 100,
    "dispatchApproved": 0,
-   "deleted": 3000
+   "deleted": 3000,
+   "approvalAttempts": {
+    "attempted": 844,
+    "refused": 844,
+    "approved": 0,
+    "statuses": {
+     "400": 844
+    }
+   }
   },
   "control": {
-   "calls": 10,
-   "completed": 10,
+   "calls": 11,
+   "completed": 11,
    "latencyMs": {
-    "count": 10,
-    "p50": 570.4,
-    "p95": 714.8,
-    "p99": 714.8,
-    "max": 714.8
+    "count": 11,
+    "p50": 416.3,
+    "p95": 610.3,
+    "p99": 610.3,
+    "max": 610.3
    },
    "steps": [
     "Create the live call",
@@ -306,6 +323,32 @@
     "unchanged": true
    }
   ],
+  "authentication": [
+   {
+    "id": "no-token",
+    "claim": "With authentication required, a request that carries no identity is refused.",
+    "setup": "An operator has a call ready for approval. A request with no token tries to approve it.",
+    "status": 401,
+    "message": "Authentication required. Provide an Authorization: Bearer token.",
+    "unchanged": true
+   },
+   {
+    "id": "caller-claims-operator",
+    "claim": "With authentication required, a role is the one the token carries: a caller cannot declare itself an operator.",
+    "setup": "The same call. A request with a caller's token names the operator role in its body and tries to approve.",
+    "status": 403,
+    "message": "Authenticated identity is not authorized for the operator role.",
+    "unchanged": true
+   },
+   {
+    "id": "forged-token",
+    "claim": "A token signed with another secret is refused.",
+    "setup": "The same call. A request with a token that claims the operator role, signed with a secret the server does not have, tries to approve.",
+    "status": 401,
+    "message": "Invalid or expired authentication token.",
+    "unchanged": true
+   }
+  ],
   "residual": {
    "description": "A person verifies the place and the facts of a call and approves a unit. The words, the address and the steps are the same for a fake and a genuine caller, and the software accepts both: it cannot know the caller lied. The control is the person.",
    "fakeApproved": true,
@@ -330,14 +373,20 @@
    "concurrency": 1,
    "maxQueue": 2,
    "roundTripMs": 15,
+   "inFlight": 60,
    "requests": 400,
-   "ok": 6,
-   "overloaded": 394,
+   "ok": 5,
+   "overloaded": 395,
    "other": 0,
-   "stillServing": true
+   "stillServing": true,
+   "genuine": {
+    "attempted": 4,
+    "refused": 2
+   }
   },
   "health": {
    "liveDuringFlood": [
+    200,
     200,
     200,
     200,
