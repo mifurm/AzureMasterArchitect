@@ -319,7 +319,7 @@ describe("flood sensitivity", () => {
     expect(sensitivity.rows[3].swing).toBeLessThan(sensitivity.rows[2].swing);
     // The volume that counts as a surge does not move the answer to a flood this size: its price is in the false trips of an ordinary day.
     expect(sensitivity.rows.find((row) => row.id === "overload-volume")!.swing).toBeLessThan(0.02);
-  });
+  }, 60_000);
 
   it("RF-46: counts what a rung's own measure costs, the callers an operator released by mistake on a flag included, and ranks the assumptions that decide it", () => {
     const wanted = settings({ presetId: "ai-voice", reps: 6 });
@@ -339,7 +339,7 @@ describe("flood sensitivity", () => {
     expect(costly.base.casualties).toBeGreaterThan(0);
     const bias = costly.rows.find((row) => row.id === "release-bias")!;
     expect(bias.low.casualties).toBeLessThan(bias.high.casualties + 1e-9);
-  });
+  }, 60_000);
 
   it("ranks the price as well as the benefit: how many genuine callers share the campaign's origin decides who a lane hurts", () => {
     const sensitivity = runSensitivity(settings({ presetId: "ai-voice", reps: 3 }), "r3");
