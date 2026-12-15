@@ -45,7 +45,7 @@ const count = <T extends string>(keys: readonly T[]): Record<string, number> => 
   return tally;
 };
 
-export const replayCall = (call: ReplayCall): CallOutcome => {
+const replayCall = (call: ReplayCall): CallOutcome => {
   const classification = classify(call.text);
   const entry = call.address ? entryById(call.address.entryId) : null;
   const amlPoint = call.handset === "none" ? undefined

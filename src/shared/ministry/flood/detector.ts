@@ -30,7 +30,7 @@ export interface DetectorOptions {
 }
 
 /** How many standard deviations above the other buckets' traffic a bucket must be (Poisson noise: the count's variance is at most its mean). */
-export const SURPRISE = 6;
+const SURPRISE = 6;
 
 export interface Detection {
   signature: number;

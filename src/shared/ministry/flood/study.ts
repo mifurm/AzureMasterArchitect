@@ -22,7 +22,7 @@ export const defaultStudySettings: StudySettings = {
   presetId: "ai-voice", intensity: 1, noPositionShare: null, aiPlaneUp: true, profiles: defaultProfiles, reps: 6, seed: "northstar-flood"
 };
 
-export const assertSettings = (settings: StudySettings): void => {
+const assertSettings = (settings: StudySettings): void => {
   if (!Number.isInteger(settings.reps) || settings.reps < 1) throw new RangeError("reps must be a positive whole number");
   if (!Number.isFinite(settings.intensity) || settings.intensity < 0) throw new RangeError("intensity must be >= 0");
   if (settings.noPositionShare !== null && (!Number.isFinite(settings.noPositionShare) || settings.noPositionShare < 0 || settings.noPositionShare > 1)) {
@@ -131,7 +131,7 @@ interface Sample {
   firstThrottleAt: number | null;
 }
 
-export const sampleOf = (run: FloodRun): Sample => {
+const sampleOf = (run: FloodRun): Sample => {
   const window = run.genuine.window;
   const { mitigation } = run;
   // What happened before the flood (a busy morning, say) is not a step of the response to it.

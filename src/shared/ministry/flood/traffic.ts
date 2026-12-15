@@ -82,7 +82,7 @@ export const noPosition = positionIndex.none;
 export const genuineKind = kindIndex.genuine;
 export const nuisanceKind = kindIndex.nuisance;
 
-export const assertWave = (wave: Wave): void => {
+const assertWave = (wave: Wave): void => {
   if (!Number.isFinite(wave.startHour) || wave.startHour < 0 || wave.startHour >= 24) throw new RangeError("wave startHour must be an hour in [0, 24)");
   if (!Number.isFinite(wave.durationMinutes) || wave.durationMinutes <= 0) throw new RangeError("wave durationMinutes must be > 0");
   if (!Number.isFinite(wave.initiationsPerHour) || wave.initiationsPerHour < 0) throw new RangeError("wave initiationsPerHour must be >= 0");

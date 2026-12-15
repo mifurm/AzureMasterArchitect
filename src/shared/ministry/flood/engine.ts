@@ -28,7 +28,7 @@ export const TIMELINE_STEP_SECONDS = 300;
 export const TIMELINE_STEPS = DAY_SECONDS / TIMELINE_STEP_SECONDS;
 
 /** Seconds an operator spends on a flagged call that turns out to be a genuine caller who could not speak, before releasing it. */
-export const RELEASE_SECONDS = 10;
+const RELEASE_SECONDS = 10;
 
 export interface FloodInput {
   draws: FloodDraws;

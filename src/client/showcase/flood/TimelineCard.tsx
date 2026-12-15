@@ -28,7 +28,7 @@ const useElementWidth = () => {
 };
 
 /** The next round number at or above `value`: 1, 2, 5 times a power of ten. */
-export const niceCeiling = (value: number): number => {
+const niceCeiling = (value: number): number => {
   if (!(value > 0)) return 4;
   const magnitude = 10 ** Math.floor(Math.log10(value));
   const step = [1, 2, 5, 10].find((factor) => factor * magnitude >= value) ?? 10;

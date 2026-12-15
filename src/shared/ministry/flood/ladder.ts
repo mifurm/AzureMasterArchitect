@@ -87,7 +87,7 @@ export interface Preset {
  * About 420 notifications an hour in the afternoon: the published daily average spread over the day and raised by the surge
  * twin's assumed afternoon peak of 1.38 times the average. The peak comes from the twin's day profile, not from a published figure.
  */
-export const normalAfternoonPerHour = Math.round((actual2025.notificationsPerDay / 24) * 1.38);
+const normalAfternoonPerHour = Math.round((actual2025.notificationsPerDay / 24) * 1.38);
 
 const times = (rate: number): string => `${Math.round(rate / normalAfternoonPerHour)} times`;
 

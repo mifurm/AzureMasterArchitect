@@ -35,7 +35,7 @@ const percent = (share: number): string => `${Math.round(share * 1_000) / 10} %`
  * Why the position of a caller is the hard part: what is published about it, and the shares the lab assumes for each kind of
  * caller, which are the numbers the answer leans on and the first thing a pilot would measure.
  */
-export function LocationCard() {
+function LocationCard() {
   const { tr } = useI18n();
   const rows = [
     { id: "genuine", label: "Genuine callers", position: defaultGenuine.position },

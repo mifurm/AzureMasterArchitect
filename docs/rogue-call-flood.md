@@ -222,7 +222,10 @@ The built application was served and the lab opened in a real browser (Chromium)
 
 ### 9.6 Verification (RF-16)
 
-To be filled in after the final run.
+* `npm run verify` (typecheck of the client, server and assurance projects, the whole test suite, the production build): green. 170 test files, 2,367 tests passed and 10 live-service tests skipped, against 159 files and 2,233 tests before this work: the flood work adds 11 files and 134 tests.
+* `npm run ai:assurance`: PASS (65 held, 0 failed, 1 waived), unchanged by this work.
+* `npm run security:sast` (semgrep, 97 rules over `src` and `scripts`): 0 findings. `gitleaks git` over the history of the branch (151 commits): no leaks.
+* The built server was driven in a browser as described in §9.5 and §10.
 
 ### 9.7 Assessment rounds (RF-17, RF-18)
 
