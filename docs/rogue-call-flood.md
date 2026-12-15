@@ -348,11 +348,12 @@ A browser screenshot taken through the integrated browser at a small emulated wi
 
 ### 9.6 Verification (RF-16)
 
-On the commit that precedes this paragraph (the fourth round's fixes):
+On commit `3c6968f` (the code that the fourth round's reviewers were given; the commits that follow it change the documentation only):
 
 * `npm run verify` (typecheck of the client, server and assurance projects, the whole test suite, the production build): green. 177 test files, 2,507 tests passed and 10 live-service tests skipped; the files of the flood work (`src/shared/ministry/flood`, `src/client/showcase/flood`, `scripts/flood`) are 18 and hold 273 of the tests (the third round's whole suite was 171 files and 2,385 tests).
 * `npm run ai:assurance`: PASS (65 held, 0 failed, 1 waived), unchanged by this work.
-* `npm run security:sast` (semgrep, 97 rules over `src` and `scripts`, 504 files): 0 findings. `gitleaks git` over the history (170 commits scanned): no leaks.
+* `npm run security:sast` (semgrep, 97 rules over `src` and `scripts`, 505 files): 0 findings. `gitleaks git` over the history (173 commits scanned): no leaks.
+* `npm run flood:mutate`: all 79 mutants killed (engine 9 in 72 s, validator 53 in 171 s, recorder 17 in 950 s).
 * The built server was driven in a browser as described in §9.5 and §10.
 
 ### 9.7 Assessment rounds (RF-17, RF-18)
