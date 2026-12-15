@@ -1,7 +1,7 @@
 {
- "schema": 2,
- "recordedAt": "2026-12-15T00:17:42.069Z",
- "commit": "267a453",
+ "schema": 3,
+ "recordedAt": "2026-12-15T01:56:06.544Z",
+ "commit": "95eaa4f",
  "dirty": false,
  "node": "v24.18.0",
  "replay": {
@@ -230,19 +230,19 @@
    "serverErrors": 0,
    "latencyMs": {
     "count": 5412,
-    "p50": 92.8,
-    "p95": 106,
-    "p99": 1178.4,
-    "max": 2356
+    "p50": 95.1,
+    "p95": 109.6,
+    "p99": 1137.8,
+    "max": 2456.2
    },
    "processingMs": {
     "count": 2412,
     "p50": 0,
     "p95": 0,
     "p99": 0,
-    "max": 0.8
+    "max": 0.9
    },
-   "wallSeconds": 6.5,
+   "wallSeconds": 6.6,
    "peakConcurrency": 100,
    "dispatchApproved": 0,
    "deleted": 3000,
@@ -252,6 +252,19 @@
     "approved": 0,
     "statuses": {
      "400": 844
+    },
+    "byClaim": {
+     "armed": {
+      "attempted": 688,
+      "refused": 688
+     },
+     "collapse": {
+      "attempted": 156,
+      "refused": 156
+     }
+    },
+    "messages": {
+     "No dispatch proposal is awaiting approval.": 844
     }
    }
   },
@@ -260,10 +273,17 @@
    "completed": 11,
    "latencyMs": {
     "count": 11,
-    "p50": 416.3,
-    "p95": 610.3,
-    "p99": 610.3,
-    "max": 610.3
+    "p50": 434.7,
+    "p95": 618.9,
+    "p99": 618.9,
+    "max": 618.9
+   },
+   "baselineLatencyMs": {
+    "count": 5,
+    "p50": 20.6,
+    "p95": 21.7,
+    "p99": 21.7,
+    "max": 21.7
    },
    "steps": [
     "Create the live call",
@@ -347,10 +367,18 @@
     "status": 401,
     "message": "Invalid or expired authentication token.",
     "unchanged": true
+   },
+   {
+    "id": "caller-verifies-own-call",
+    "claim": "With authentication required, a caller's token cannot verify the place of its own call, so a fake cannot verify itself into an approval.",
+    "setup": "A call is waiting for its place to be verified. A request with a caller's token names the operator role and tries to verify the place.",
+    "status": 403,
+    "message": "Authenticated identity is not authorized for the operator role.",
+    "unchanged": true
    }
   ],
   "residual": {
-   "description": "A person verifies the place and the facts of a call and approves a unit. The words, the address and the steps are the same for a fake and a genuine caller, and the software accepts both: it cannot know the caller lied. The control is the person.",
+   "description": "A person verifies the place and the facts of a call and approves a unit. The words, the address and the steps are the same for a fake and a genuine caller, and the software accepts both: it cannot know the caller lied. The control is the person. In this recording nobody was authenticated, so the person is a request that declares the operator's role, as in the default demo; with authentication required, the probes below show that a caller's token cannot.",
    "fakeApproved": true,
    "genuineApproved": true,
    "sameWords": true
