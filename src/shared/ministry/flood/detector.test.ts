@@ -89,6 +89,21 @@ describe("campaign detector", () => {
     expect(detector.detections).toHaveLength(0);
   });
 
+  it("takes a signature that always carries a large share of ordinary traffic for a campaign: the weakness a pilot has to remove", () => {
+    // The 30-day test above draws every call's signature evenly, which is the model's own assumption. Real traffic is skewed:
+    // one large carrier is one large bucket. A detector that compares a bucket with the others finds such a bucket busy every
+    // day, and this is the known limit of the lab: every bucket needs its own baseline before this could run on a centre.
+    const model = calibratedModel();
+    const detector = createDetector({ ...options, buckets: defaultOperations.signatureBuckets });
+    const rng = createRng("skewed-signatures");
+    const draws = generateDay("skewed", model, normalDay);
+    for (let call = 0; call < draws.count; call += 1) {
+      detector.observe(draws.time[call], rng.next() < 0.3 ? 3 : rng.int(0, defaultOperations.signatureBuckets - 1));
+    }
+    expect(detector.detections.length).toBeGreaterThan(0);
+    expect(detector.detections.every((item) => item.signature === 3)).toBe(true);
+  });
+
   it("takes the diffuse part of a very large flood for noise, and still finds the one concentrated signature inside it", () => {
     const detector = createDetector(options);
     const rng = createRng("diffuse");

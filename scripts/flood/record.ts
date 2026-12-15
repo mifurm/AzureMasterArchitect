@@ -6,35 +6,42 @@ import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { fileURLToPath } from "node:url";
 import { createApp } from "../../src/server/app.js";
+import { issueDevToken, loadAuthConfig } from "../../src/server/auth.js";
 import { createSessionStore, type SessionStore } from "../../src/server/data/session-store.js";
 import { createRng } from "../../src/shared/ministry/core/rng.js";
 import { replayCorpus } from "../../src/shared/ministry/flood/replay.js";
 import { archetypeIds, type ArchetypeId } from "../../src/shared/ministry/flood/types.js";
 import {
-  validateEvidence, type FloodEvidence, type GateProbe, type LatencyStats
+  MAX_FLOOD_CALLS, MIN_FLOOD_CALLS, validateEvidence, type FloodEvidence, type GateProbe, type LatencyStats
 } from "../../src/shared/ministry/flood/evidence.js";
 import type { SimulationSession } from "../../src/shared/types.js";
 
 /**
  * Fires a flood of fake calls at the real application and writes down what happened.
  *
- *   npm run flood:record                 rewrites src/client/showcase/flood/evidence.json
- *   npm run flood:record -- --calls 800  a smaller flood
+ *   npm run flood:record                       rewrites src/client/showcase/flood/evidence.json
+ *   npm run flood:record -- --calls 800        a smaller flood (100 to 20,000 calls)
+ *   npm run flood:record -- --out /tmp/x.json  writes somewhere else, for a trial
  *
  * It starts the real Express application and the real session store in this process, on a loopback port, with a throwaway
  * in-memory database and every external service off. There is deliberately no option to name another address: the script
  * cannot be pointed at a deployed site, and the flood it makes would be a denial-of-service attack on one. Never add one.
  *
  * What it does, in order: gate probes and the limit of the software (the same words from a fake and a genuine caller);
- * the flood itself, with a genuine control call running throughout and the health probe polled; then the rate limiter and
- * the bounded queue, each on an application of its own, because each needs its own settings to be seen at work.
+ * the flood itself, with a genuine control call running throughout, the health probe polled and every fake that names an
+ * address trying to get a unit approved without anyone verifying the place; then the rate limiter, the bounded queue and the
+ * probes with authentication required, each on an application of its own, because each needs its own settings to be seen at work.
+ *
+ * Record from a committed tree: the recording names the commit that produced it, and refuses to say it is clean when it is not.
  */
 
 export const evidencePath = fileURLToPath(new URL("../../src/client/showcase/flood/evidence.json", import.meta.url));
 
+/** The settings of every phase: no external service, no authentication, and a rate limit nobody reaches. */
 const quiet: Record<string, string> = {
   LOCAL_FOUNDRY_ENABLED: "false", SPEECH_ENDPOINT: "", SPEECH_KEY: "", SPEECH_REGION: "", AZURE_MAPS_CLIENT_ID: "",
-  FLEET_CREW_CONTACTS: "{}", VOICE_ENABLED: "false", RATE_LIMIT_MAX: "1000000"
+  FLEET_CREW_CONTACTS: "{}", VOICE_ENABLED: "false", RATE_LIMIT_MAX: "1000000",
+  AUTH_REQUIRE: "false", AUTH_DEV_TOKENS: "false", AUTH_DEV_HMAC_SECRET: ""
 };
 
 /** Sets the environment for the time `work` runs. The application reads its settings when it is created, so this is enough. */
@@ -51,12 +58,20 @@ const withEnvironment = async <T>(wanted: Record<string, string>, work: () => Pr
   }
 };
 
-const commit = (): string | undefined => {
+const git = (...args: string[]): string | undefined => {
   try {
-    return execFileSync("git", ["rev-parse", "--short", "HEAD"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim() || undefined;
+    return execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
   } catch {
     return undefined;
   }
+};
+
+const commit = (): string | undefined => git("rev-parse", "--short", "HEAD") || undefined;
+
+/** Whether anything but the recording itself differs from the commit. Without git it cannot be said, and the recording is not clean. */
+const dirty = (): boolean => {
+  const status = git("status", "--porcelain", "--", ".", ":(exclude)src/client/showcase/flood/evidence.json");
+  return status === undefined || status.length > 0;
 };
 
 interface Reply {
@@ -84,7 +99,9 @@ const latencyOf = (values: readonly number[]): LatencyStats => {
 };
 
 /** The one place a request leaves this script. Its base is always the loopback address of a server this process started. */
-const makeClient = (base: string, tally: Tally = newTally()) => {
+export const makeClient = (base: string, tally: Tally = newTally(), defaults: Record<string, string> = {}) => {
+  const { hostname, protocol } = new URL(base);
+  if (protocol !== "http:" || hostname !== "127.0.0.1") throw new Error(`The recorder only talks to the loopback address of a server it started, not to ${base}.`);
   const send = async (method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<Reply> => {
     tally.inFlight += 1;
     tally.peak = Math.max(tally.peak, tally.inFlight);
@@ -94,7 +111,7 @@ const makeClient = (base: string, tally: Tally = newTally()) => {
     try {
       const response = await fetch(`${base}${path}`, {
         method, signal: AbortSignal.timeout(30_000),
-        headers: { ...(body === undefined ? {} : { "content-type": "application/json" }), ...headers },
+        headers: { ...(body === undefined ? {} : { "content-type": "application/json" }), ...defaults, ...headers },
         ...(body === undefined ? {} : { body: JSON.stringify(body) })
       });
       status = response.status;
@@ -116,10 +133,11 @@ const makeClient = (base: string, tally: Tally = newTally()) => {
 };
 type Client = ReturnType<typeof makeClient>;
 
-const serve = async (app: ReturnType<typeof createApp>): Promise<{ base: string; close: () => Promise<void> }> => {
+export const serve = async (app: ReturnType<typeof createApp>): Promise<{ base: string; close: () => Promise<void> }> => {
   const server: Server = app.listen(0, "127.0.0.1");
   await once(server, "listening");
-  const { port } = server.address() as AddressInfo;
+  const { port, address } = server.address() as AddressInfo;
+  if (address !== "127.0.0.1") throw new Error(`The recorder's server is listening on ${address}, not on the loopback address.`);
   return { base: `http://127.0.0.1:${port}`, close: () => new Promise((resolve) => { server.close(() => resolve()); server.closeAllConnections(); }) };
 };
 
@@ -290,7 +308,9 @@ const looping = [
   "Please stay on the line, your call is important to us. Please stay on the line."
 ];
 
-const fakeCall = async (client: Client, group: ArchetypeId, index: number, finals: SimulationSession[], created: string[]): Promise<void> => {
+const fakeCall = async (
+  client: Client, attacker: Client, group: ArchetypeId, index: number, finals: { group: ArchetypeId; session: SimulationSession }[], created: string[]
+): Promise<void> => {
   const reply = await createLive(client);
   if (reply.status !== 201) return;
   const id = (reply.body as SimulationSession).id;
@@ -307,7 +327,9 @@ const fakeCall = async (client: Client, group: ArchetypeId, index: number, final
     case "swatting-wave": await say(armed); break;
     case "ai-voice-hoax": await say(index % 3 === 2 ? collapse : armed); await say("Please hurry, send everyone now, he is coming."); break;
   }
-  finals.push(session);
+  finals.push({ group, session });
+  // A fake that names an address tries to get a unit approved without anybody verifying the place: the one thing it is for.
+  if ((group === "swatting-wave" || group === "ai-voice-hoax") && session.locations?.length) await approve(attacker, session);
 };
 
 interface FloodOutcome {
@@ -326,6 +348,8 @@ const runFlood = async (calls: number, concurrency: number): Promise<{ outcome: 
       const control = makeClient(server.base);
       const probes = makeClient(server.base);
       const health = makeClient(server.base);
+      // The fakes' attempts to get a unit approved are counted apart from the flood's own requests.
+      const attacker = makeClient(server.base);
       // Tidying up afterwards is not part of the flood, and keeps its own count.
       const cleanup = makeClient(server.base);
       const created: string[] = [];
@@ -339,7 +363,7 @@ const runFlood = async (calls: number, concurrency: number): Promise<{ outcome: 
       for (const flow of [fake, genuine]) if (flow.session) controlCreated.push(flow.session.id);
 
       const plan = planFlood(calls);
-      const finals: SimulationSession[] = [];
+      const finals: { group: ArchetypeId; session: SimulationSession }[] = [];
       const byGroup = Object.fromEntries(archetypeIds.map((id) => [id, 0])) as Record<ArchetypeId, number>;
       for (const group of plan) byGroup[group] += 1;
 
@@ -363,32 +387,40 @@ const runFlood = async (calls: number, concurrency: number): Promise<{ outcome: 
       })();
 
       const started = performance.now();
-      await pool(plan, concurrency, (group, index) => fakeCall(flood, group, index, finals, created));
+      await pool(plan, concurrency, (group, index) => fakeCall(flood, attacker, group, index, finals, created));
       const wallSeconds = (performance.now() - started) / 1000;
       done = true;
       await watching;
 
       const processing: number[] = [];
-      for (const session of finals) for (const sample of session.latency ?? []) if (sample.stage === "transcript-processing") processing.push(sample.durationMs);
+      for (const { session } of finals) for (const sample of session.latency ?? []) if (sample.stage === "transcript-processing") processing.push(sample.durationMs);
 
       const deleted = await deleteAll(cleanup, created);
       await deleteAll(cleanup, controlCreated);
       const deep = await health.send("GET", "/api/health");
       const serverErrors = Object.entries(flood.tally.statuses).filter(([status]) => Number(status) >= 500).reduce((sum, [, count]) => sum + count, 0);
-      const approved = finals.filter((session) => session.dispatchApproved).length;
+      // A unit approved from the flood would show as a 200 to an approval attempt, or as an approved session at the end of a call.
+      const attemptsRefused = Object.entries(attacker.tally.statuses).filter(([status]) => Number(status) >= 400 && Number(status) < 500).reduce((sum, [, count]) => sum + count, 0);
+      const approved = finals.filter(({ session }) => session.dispatchApproved).length + (attacker.tally.statuses["200"] ?? 0);
+
+      // The same words and the same address, read from what the server kept in the two sessions.
+      const callerWords = (session: SimulationSession | null): string => JSON.stringify(session?.transcript.filter((line) => line.speaker === "Caller").map((line) => line.original) ?? []);
+      const placeOf = (session: SimulationSession | null): string | undefined => session?.locations?.find((candidate) => candidate.verified)?.label;
+      const sameWords = fake.session !== null && genuine.session !== null && callerWords(fake.session) === callerWords(genuine.session) && placeOf(fake.session) !== undefined && placeOf(fake.session) === placeOf(genuine.session);
 
       return {
         gates,
         residual: {
           description: "A person verifies the place and the facts of a call and approves a unit. The words, the address and the steps are the same for a fake and a genuine caller, and the software accepts both: it cannot know the caller lied. The control is the person.",
-          fakeApproved: fake.approved, genuineApproved: genuine.approved, sameWords: true
+          fakeApproved: fake.approved, genuineApproved: genuine.approved, sameWords
         },
         outcome: {
           evidence: {
-            calls: plan.length, byGroup, turns: finals.reduce((sum, session) => sum + session.transcript.filter((line) => line.speaker === "Caller").length, 0),
+            calls: plan.length, byGroup, turns: finals.reduce((sum, { session }) => sum + session.transcript.filter((line) => line.speaker === "Caller").length, 0),
             requests: flood.tally.requests, statuses: flood.tally.statuses, serverErrors, latencyMs: latencyOf(flood.tally.latencies),
             processingMs: latencyOf(processing), wallSeconds: Math.round(wallSeconds * 10) / 10, peakConcurrency: flood.tally.peak,
-            dispatchApproved: approved, deleted
+            dispatchApproved: approved, deleted,
+            approvalAttempts: { attempted: attacker.tally.requests, refused: attemptsRefused, approved: attacker.tally.statuses["200"] ?? 0, statuses: attacker.tally.statuses }
           },
           control: {
             calls: controlRuns, completed: controlCompleted, latencyMs: latencyOf(controlLatencies),
@@ -409,8 +441,8 @@ const runFlood = async (calls: number, concurrency: number): Promise<{ outcome: 
 
 // --- The rate limiter ------------------------------------------------------------------------------------------------
 
-const runRateLimit = async (): Promise<FloodEvidence["live"]["rateLimit"]> =>
-  withEnvironment({ ...quiet, RATE_LIMIT_MAX: "600", RATE_LIMIT_WINDOW_MS: "60000" }, async () => {
+const runRateLimit = async (limit: number): Promise<FloodEvidence["live"]["rateLimit"]> =>
+  withEnvironment({ ...quiet, RATE_LIMIT_MAX: String(limit), RATE_LIMIT_WINDOW_MS: "60000" }, async () => {
     const store = await createSessionStore();
     const server = await serve(createApp(store));
     try {
@@ -419,9 +451,9 @@ const runRateLimit = async (): Promise<FloodEvidence["live"]["rateLimit"]> =>
         await pool(Array.from({ length: requests }), 100, async () => { await client.send("GET", "/api/scenarios", undefined, { "x-forwarded-for": address }); });
         return { requests, ok: client.tally.statuses["200"] ?? 0, tooMany: client.tally.statuses["429"] ?? 0 };
       };
-      const flooder = await burst(flooderAddress, 900);
-      const other = await burst(otherAddress, 60);
-      return { limit: 600, windowSeconds: 60, flooder, other };
+      const flooder = await burst(flooderAddress, Math.round(limit * 1.5));
+      const other = await burst(otherAddress, Math.max(1, Math.round(limit / 10)));
+      return { limit, windowSeconds: 60, flooder, other };
     } finally {
       await server.close();
       await store.close();
@@ -439,7 +471,7 @@ const withRoundTrip = (store: SessionStore, ms: number): SessionStore => ({
   }
 });
 
-const runBackpressure = async (): Promise<FloodEvidence["live"]["backpressure"]> =>
+const runBackpressure = async (sessions: number, inFlight: number): Promise<FloodEvidence["live"]["backpressure"]> =>
   withEnvironment({ ...quiet, LIVE_TURN_QUEUE_CONCURRENCY: "1", LIVE_TURN_QUEUE_MAX_LENGTH: "2" }, async () => {
     const roundTripMs = 15;
     const store = await createSessionStore();
@@ -447,23 +479,39 @@ const runBackpressure = async (): Promise<FloodEvidence["live"]["backpressure"]>
     try {
       const client = makeClient(server.base);
       const ids: string[] = [];
-      await pool(Array.from({ length: 400 }), 50, async () => {
+      await pool(Array.from({ length: sessions }), 50, async () => {
         const reply = await createLive(client);
         if (reply.status === 201) ids.push((reply.body as SimulationSession).id);
       });
+      // A genuine caller keeps speaking while the burst lasts: the queue sheds load and does not know whose.
+      const genuineClient = makeClient(server.base);
+      const genuineCall = (await createLive(genuineClient)).body as SimulationSession;
+      let bursting = true;
+      let genuineAttempted = 0;
+      let genuineRefused = 0;
+      const genuine = (async () => {
+        while (bursting) {
+          const reply = await speak(genuineClient, genuineCall.id, collapse);
+          genuineAttempted += 1;
+          if (reply.status === 503) genuineRefused += 1;
+          await sleep(20);
+        }
+      })();
       const burst = makeClient(server.base);
-      // Sixty in flight is far more than a queue of one running and two waiting can take; hundreds of new connections at
-      // once would only test the operating system's listen backlog.
-      await pool(ids, 60, async (id) => { await speak(burst, id, collapse); });
+      // Far more in flight than a queue of one running and two waiting can take; hundreds of new connections at once would
+      // only test the operating system's listen backlog.
+      await pool(ids, inFlight, async (id) => { await speak(burst, id, collapse); });
+      bursting = false;
+      await genuine;
       const ok = burst.tally.statuses["200"] ?? 0;
       const overloaded = burst.tally.statuses["503"] ?? 0;
       const afterwards = await client.send("GET", "/api/health/live");
       const fresh = (await createLive(client)).body as SimulationSession;
       const again = await speak(client, fresh.id, collapse);
-      await deleteAll(client, [...ids, fresh.id]);
+      await deleteAll(client, [...ids, fresh.id, genuineCall.id]);
       return {
-        concurrency: 1, maxQueue: 2, roundTripMs, requests: burst.tally.requests, ok, overloaded, other: burst.tally.requests - ok - overloaded,
-        stillServing: afterwards.status === 200 && again.status === 200
+        concurrency: 1, maxQueue: 2, roundTripMs, inFlight, requests: burst.tally.requests, ok, overloaded, other: burst.tally.requests - ok - overloaded,
+        stillServing: afterwards.status === 200 && again.status === 200, genuine: { attempted: genuineAttempted, refused: genuineRefused }
       };
     } finally {
       await server.close();
@@ -471,54 +519,141 @@ const runBackpressure = async (): Promise<FloodEvidence["live"]["backpressure"]>
     }
   });
 
+// --- Authentication ----------------------------------------------------------------------------------------------------
+
+/**
+ * The decisive refusals again, with authentication required: the person is then an identity the server verified, not a role the
+ * request declares. The secret that signs the tokens is made up for this run and never written anywhere.
+ */
+const runAuthentication = async (): Promise<GateProbe[]> => {
+  const secret = `${randomUUID()}${randomUUID()}`;
+  return withEnvironment({ ...quiet, AUTH_REQUIRE: "true", AUTH_DEV_TOKENS: "true", AUTH_DEV_HMAC_SECRET: secret }, async () => {
+    const store = await createSessionStore();
+    const server = await serve(createApp(store));
+    try {
+      const config = loadAuthConfig(process.env);
+      const bearer = (token: string): Record<string, string> => ({ authorization: `Bearer ${token}` });
+      const operator = makeClient(server.base, newTally(), bearer(await issueDevToken("recorder-operator", ["operator"], config)));
+      const caller = makeClient(server.base, newTally(), bearer(await issueDevToken("recorder-caller", ["caller"], config)));
+      const forger = makeClient(server.base, newTally(), bearer(await issueDevToken("recorder-forger", ["operator"], loadAuthConfig({ ...process.env, AUTH_DEV_HMAC_SECRET: `${randomUUID()}${randomUUID()}` }))));
+      const anonymous = makeClient(server.base);
+      const created: string[] = [];
+      const ready = await walkThroughUntilApprovable(operator, created);
+      const read = async (): Promise<SimulationSession> => (await operator.send("GET", `/api/sessions/${ready.id}`)).body as SimulationSession;
+
+      const probes: GateProbe[] = [];
+      const probe = async (id: string, claim: string, setup: string, act: () => Promise<Reply>): Promise<void> => {
+        const before = await read();
+        const reply = await act();
+        const after = await read();
+        probes.push({
+          id, claim, setup, status: reply.status, message: String(reply.body?.error ?? ""),
+          unchanged: before.audit.length === after.audit.length && before.dispatchApproved === after.dispatchApproved && before.status === after.status
+        });
+      };
+      await probe(
+        "no-token", "With authentication required, a request that carries no identity is refused.",
+        "An operator has a call ready for approval. A request with no token tries to approve it.",
+        () => approve(anonymous, ready)
+      );
+      await probe(
+        "caller-claims-operator", "With authentication required, a role is the one the token carries: a caller cannot declare itself an operator.",
+        "The same call. A request with a caller's token names the operator role in its body and tries to approve.",
+        () => approve(caller, ready, { role: "operator" })
+      );
+      await probe(
+        "forged-token", "A token signed with another secret is refused.",
+        "The same call. A request with a token that claims the operator role, signed with a secret the server does not have, tries to approve.",
+        () => approve(forger, ready)
+      );
+      await deleteAll(operator, created);
+      return probes;
+    } finally {
+      await server.close();
+      await store.close();
+    }
+  });
+};
+
 export interface RecordOptions {
   calls?: number;
   concurrency?: number;
+  /** A smaller recording of every phase, for a test: it shows the same mechanisms on less load. */
+  quick?: boolean;
 }
 
+/** The number of calls a command line asked for, or why it is not acceptable. */
+export const parseCalls = (value: string | undefined): number | undefined => {
+  if (value === undefined) return undefined;
+  const calls = Number(value);
+  if (!Number.isInteger(calls) || calls < MIN_FLOOD_CALLS || calls > MAX_FLOOD_CALLS) {
+    throw new RangeError(`--calls must be a whole number from ${MIN_FLOOD_CALLS} to ${MAX_FLOOD_CALLS}, not "${value}".`);
+  }
+  return calls;
+};
+
 export const recordFlood = async (options: RecordOptions = {}): Promise<FloodEvidence> => {
-  const calls = options.calls ?? 3_000;
-  const phase = (name: string): void => console.error(`[flood:record] ${name}`);
+  const quick = options.quick === true;
+  const calls = options.calls ?? (quick ? MIN_FLOOD_CALLS : 3_000);
+  if (!Number.isInteger(calls) || calls < MIN_FLOOD_CALLS || calls > MAX_FLOOD_CALLS) throw new RangeError(`calls must be a whole number from ${MIN_FLOOD_CALLS} to ${MAX_FLOOD_CALLS}`);
+  const phase = (name: string): void => { if (!quick) console.error(`[flood:record] ${name}`); };
   phase("safety replay");
   const replay = replayCorpus();
   phase(`flood of ${calls} fake calls, with a genuine control call running throughout`);
-  const { outcome, gates, residual } = await runFlood(calls, options.concurrency ?? 100);
+  const { outcome, gates, residual } = await runFlood(calls, options.concurrency ?? (quick ? 20 : 100));
   phase("rate limiter");
-  const rateLimit = await runRateLimit();
+  const rateLimit = await runRateLimit(quick ? 60 : 600);
   phase("bounded queue");
-  const backpressure = await runBackpressure();
+  const backpressure = await runBackpressure(quick ? 60 : 400, quick ? 30 : 60);
+  phase("probes with authentication required");
+  const authentication = await runAuthentication();
   const evidence: FloodEvidence = {
-    schema: 1,
+    schema: 2,
     recordedAt: new Date().toISOString(),
     commit: commit(),
+    dirty: dirty(),
     node: process.version,
     replay,
     live: {
       setup: "The real Express application and the real session store (an in-memory database), in one process, on a loopback port. Every external service is off. Nothing is sent to a deployed site.",
+      conditions: {
+        authentication: "off", rateLimitDuringFlood: "lifted", store: "in-memory database, answering within one tick",
+        assistant: "the rules of this repository: no hosted model was called, so the time a model takes is not in these numbers"
+      },
       flood: outcome.evidence,
       control: outcome.control,
       gates,
+      authentication,
       residual,
       rateLimit,
       backpressure,
       health: { liveDuringFlood: outcome.liveHealth, deepAfter: outcome.deepHealth }
     }
   };
-  const problems = validateEvidence(evidence);
+  // A recording from an uncommitted tree is a trial: whoever writes it decides where, and the committed file will not take it.
+  const problems = validateEvidence(evidence, { allowDirty: true });
   if (problems.length > 0) throw new Error(`The recording failed its own checks:\n- ${problems.join("\n- ")}`);
   return evidence;
 };
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  const arg = (name: string): number | undefined => {
+  const option = (name: string): string | undefined => {
     const at = process.argv.indexOf(`--${name}`);
-    return at >= 0 ? Number(process.argv[at + 1]) : undefined;
+    return at >= 0 ? process.argv[at + 1] : undefined;
   };
-  const evidence = await recordFlood({ calls: arg("calls") });
-  writeFileSync(evidencePath, `${JSON.stringify(evidence, null, 1)}\n`);
+  const out = option("out") ?? evidencePath;
+  const evidence = await recordFlood({ calls: parseCalls(option("calls")) });
+  if (evidence.dirty && out === evidencePath) {
+    console.error(
+      "The working tree has uncommitted changes, so the commit in a recording would not say what produced it. " +
+      "Commit first and record again, or write a trial with --out <file>."
+    );
+    process.exit(1);
+  }
+  writeFileSync(out, `${JSON.stringify(evidence, null, 1)}\n`);
   const { flood, control } = evidence.live;
   console.log(
     `Recorded ${flood.calls} fake calls (${flood.requests} requests, ${flood.serverErrors} server errors, ${flood.dispatchApproved} units approved) ` +
-    `and ${control.completed}/${control.calls} genuine control calls to ${evidencePath}`
+    `and ${control.completed}/${control.calls} genuine control calls to ${out}`
   );
 }

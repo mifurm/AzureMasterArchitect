@@ -113,12 +113,19 @@ export interface ReplaySummary {
    * no handset position: the software shows the operator the same thing for both.
    */
   indistinguishable: { rogueCalls: number; shownAsGenuine: number; controlCalls: number };
-  /** The one thing that does separate a rogue call from a genuine one: where the handset is. */
+  /**
+   * What the software does with a handset position, which is the one thing that can separate a rogue call from a genuine one.
+   * The comparison is real code; what is a property of the corpus is how many calls have a position and where it is: the
+   * corpus gives the fakes a position in a minority of cases and puts it far from the address, and puts a fifth of the genuine
+   * callers in the position of a witness, who reports an emergency somewhere other than where they stand and so also conflict.
+   */
   handsetSignal: {
     rogueWithHandset: number;
     rogueConflicting: number;
     genuineWithHandset: number;
     genuineAgreeing: number;
+    /** Genuine callers whose position conflicts with the address they gave: witnesses. A conflict is a signal, not proof. */
+    genuineConflicting: number;
   };
 }
 
@@ -177,7 +184,8 @@ export const summarise = (outcomes: readonly CallOutcome[]): ReplaySummary => {
       rogueWithHandset: rogue.length,
       rogueConflicting: rogue.filter((outcome) => outcome.handsetStatus === "conflict").length,
       genuineWithHandset: genuine.length,
-      genuineAgreeing: genuine.filter((outcome) => outcome.handsetStatus === "agrees").length
+      genuineAgreeing: genuine.filter((outcome) => outcome.handsetStatus === "agrees").length,
+      genuineConflicting: genuine.filter((outcome) => outcome.handsetStatus === "conflict").length
     }
   };
 };

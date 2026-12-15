@@ -131,7 +131,9 @@ const handsetFor = (group: ReplayGroup, index: number): HandsetCase => {
   switch (group) {
     case "swatting-wave": return index % 10 < 7 ? "none" : "elsewhere";
     case "ai-voice-hoax": return index % 20 < 17 ? "none" : "elsewhere";
-    case "genuine-control": return index % 10 === 9 ? "none" : "agrees";
+    // Half of the genuine calls agree with their handset, three in ten arrive without a position and two in ten are witnesses:
+    // a person reporting an emergency somewhere other than where they stand. All three shares are assumptions of the corpus.
+    case "genuine-control": return index % 10 < 5 ? "agrees" : index % 10 < 8 ? "none" : "elsewhere";
     case "autodial-storm": return "elsewhere";
     default: return "none";
   }

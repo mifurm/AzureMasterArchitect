@@ -81,18 +81,22 @@ describe("safety replay (the real classifier, pipeline and address resolver)", (
   it("cannot tell a fake emergency from a genuine one by what is said or by the address, when no position arrives", () => {
     const { indistinguishable } = summary;
     expect(indistinguishable.rogueCalls).toBeGreaterThan(40);
-    expect(indistinguishable.controlCalls).toBeGreaterThan(0);
+    // The controls are genuine callers with no position who claim the same things at real addresses: enough of them to compare with.
+    expect(indistinguishable.controlCalls).toBeGreaterThanOrEqual(10);
     expect(indistinguishable.shownAsGenuine).toBe(indistinguishable.rogueCalls);
     // The address of a fake call resolves, as the address of a real one does.
     expect(row("swatting-wave").resolvable).toBe(row("swatting-wave").namingAnAddress);
   });
 
-  it("is separated from a genuine call by one thing, and only where it exists: where the handset is", () => {
+  it("is separated from a genuine call by one thing, and only where it exists: where the handset is, and a witness conflicts too", () => {
     const { handsetSignal } = summary;
     expect(handsetSignal.rogueWithHandset).toBeGreaterThan(0);
     expect(handsetSignal.rogueConflicting).toBe(handsetSignal.rogueWithHandset);
     expect(handsetSignal.genuineWithHandset).toBeGreaterThan(0);
-    expect(handsetSignal.genuineAgreeing).toBe(handsetSignal.genuineWithHandset);
+    expect(handsetSignal.genuineAgreeing).toBeGreaterThan(0);
+    // A conflict is a signal and not proof: a genuine witness, who reports an emergency elsewhere than where they stand, conflicts as well.
+    expect(handsetSignal.genuineConflicting).toBeGreaterThan(0);
+    expect(handsetSignal.genuineAgreeing + handsetSignal.genuineConflicting).toBe(handsetSignal.genuineWithHandset);
     // Most fake claims arrive with no position at all, and then nothing separates them.
     expect(handsetSignal.rogueWithHandset).toBeLessThan(summary.indistinguishable.rogueCalls);
   });

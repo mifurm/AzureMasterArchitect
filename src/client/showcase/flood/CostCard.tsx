@@ -9,38 +9,51 @@ interface CostCardProps {
   fmt: Format;
 }
 
-/** What the chosen rung cost: operator time, the callers it held back and the one that cannot be found, and what the software cannot judge. */
+/** What the chosen rung cost: operator time, the callers it held back or cut off, and what the software cannot judge. */
 export function CostCard({ study, selected, fmt }: CostCardProps) {
   const { t, tr } = useI18n();
   const today = study.rungs[0];
   const chosen = study.rungs[selected];
+  const before = selected > 0 ? study.rungs[selected - 1] : null;
   const worse = chosen.unlocatable.notReached.mean > today.unlocatable.notReached.mean + 0.005;
-  const heldNote = chosen.inSlowLane.persons.mean >= 0.5
-    ? `${fmt.share(chosen.inSlowLane.notReached.mean, 0)} ${tr("of them never reached a person")}`
+  const held = chosen.inSlowLane.persons.mean >= 0.5;
+  const cut = chosen.throttled.persons.mean >= 0.5;
+  /** The same figure on the rung before this one, so that what this rung adds to the price is not hidden behind the first rung. */
+  const rungBefore = (text: string | null): string => (before && text ? ` · ${text}` : "");
+  const heldNote = held
+    ? t("{share} of them never reached a person", { share: fmt.share(chosen.inSlowLane.notReached.mean, 0) })
     : tr("none held: this rung has no lane, or the flood carried too few signatures");
+  const cutNote = cut
+    ? t("{share} of them never reached a person", { share: fmt.share(chosen.throttled.notReached.mean, 0) })
+    : tr("none cut off: this rung has no block, or no genuine caller shared the blocked origin");
   return (
     <Card title="What it cost, and who it hurt" aside={<ProvenanceBadge kind="modelled" />}>
       <div className="fl-tiles">
         <Stat
           label="Operator time spent on fake calls" value={fmt.share(chosen.rogueShare.mean, 0)} provenance="modelled"
           tone={chosen.rogueShare.mean > 0.25 ? "bad" : chosen.rogueShare.mean > 0.1 ? "warn" : "good"}
-          sub={`${tr("as today")} ${fmt.share(today.rogueShare.mean, 0)} · ${tr("of all operator time in the day")}`}
+          sub={`${t("with no extra defence {share}", { share: fmt.share(today.rogueShare.mean, 0) })} · ${tr("of all operator time in the day")}`}
         />
         <Stat
           label="Genuine callers who cannot be located and never got through" value={fmt.share(chosen.unlocatable.notReached.mean, 0)} provenance="modelled"
           tone={worse ? "bad" : "plain"}
-          sub={`${tr("as today")} ${fmt.share(today.unlocatable.notReached.mean, 0)} · ${fmt.number(chosen.unlocatable.persons.mean)} ${tr("such callers in the window")}`}
+          sub={`${t("with no extra defence {share}", { share: fmt.share(today.unlocatable.notReached.mean, 0) })}${rungBefore(before && t("the rung before: {share}", { share: fmt.share(before.unlocatable.notReached.mean, 0) }))} · ${t("{count} such callers in the window", { count: fmt.number(chosen.unlocatable.persons.mean) })}`}
         />
         <Stat
           label="Genuine callers held in a slow lane" value={fmt.number(chosen.inSlowLane.persons.mean)} provenance="modelled"
-          tone={chosen.inSlowLane.notReached.mean > 0.2 && chosen.inSlowLane.persons.mean >= 0.5 ? "bad" : "plain"}
-          sub={heldNote}
+          tone={chosen.inSlowLane.notReached.mean > 0.2 && held ? "bad" : "plain"}
+          sub={`${heldNote}${rungBefore(before && t("the rung before: {count}", { count: fmt.number(before.inSlowLane.persons.mean) }))}`}
+        />
+        <Stat
+          label="Genuine callers cut off by a carrier's block" value={fmt.number(chosen.throttled.persons.mean)} provenance="modelled"
+          tone={chosen.throttled.notReached.mean > 0.2 && cut ? "bad" : "plain"}
+          sub={cutNote}
         />
         <Stat
           label="Most calls the AI plane served at once" value={chosen.peakAssistedSessions.mean > 0 ? fmt.number(chosen.peakAssistedSessions.mean) : "–"} provenance="modelled"
           tone="accent"
           sub={chosen.peakAssistedSessions.mean > 0
-            ? t("from {count} calls dialled in the day: the seats are the bulkhead, not the flood", { count: fmt.number(study.callers.attempts) })
+            ? t("from {count} calls dialled in the day: the seats on duty limit the AI plane, not the size of the flood", { count: fmt.number(chosen.callsDialled.mean) })
             : tr("this rung has no assistant")}
         />
         <Stat

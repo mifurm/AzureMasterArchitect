@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { defaultStudySettings, runMatrix, runSensitivity, runStudy, scenarioFor, type StudySettings } from "./study.js";
+import { defaultStudySettings, runMatrix, runSensitivity, runStudy, scenarioFor, studySteps, type StudySettings } from "./study.js";
 import { presets, rungs } from "./ladder.js";
 import { TIMELINE_STEPS } from "./engine.js";
 
@@ -87,6 +87,57 @@ describe("flood study", () => {
     expect(() => runStudy(settings({ intensity: -1 }))).toThrow(RangeError);
     expect(() => runStudy(settings({ noPositionShare: 2 }))).toThrow(RangeError);
   });
+
+  it("prices a throttle in the genuine callers it cuts off, and no other rung is charged for one", () => {
+    const study = runStudy(settings());
+    for (const summary of study.rungs.slice(0, 5)) expect(summary.throttled.persons.mean, summary.rung.id).toBe(0);
+    const r5 = study.rungs[5];
+    expect(r5.throttled.persons.mean).toBeGreaterThan(3);
+    // The block removes most of their calls too, so most of them never get through.
+    expect(r5.throttled.notReached.mean).toBeGreaterThan(0.4);
+    // It helps the headline and it costs people: the emergencies not reached do not fall with it.
+    expect(r5.within30.mean).toBeGreaterThan(study.rungs[4].within30.mean);
+    expect(r5.emergenciesNotReached.mean).toBeGreaterThan(study.rungs[4].emergenciesNotReached.mean);
+  });
+
+  it("counts the calls dialled in the day as the engine saw them, which a defence changes", () => {
+    const study = runStudy(settings());
+    const dialled = study.rungs.map((summary) => summary.callsDialled.mean);
+    for (const count of dialled) {
+      expect(count).toBeGreaterThan(5_000);
+      expect(count).toBeLessThan(40_000);
+    }
+    // Callers who are answered sooner dial fewer times.
+    expect(dialled[5]).toBeLessThan(dialled[0]);
+  });
+
+  it("gives each rung's gain over the rung before it and over doing nothing, day by day on the same draws", () => {
+    const study = runStudy(settings());
+    expect(study.rungs[0].gain.overPrevious).toBeNull();
+    expect(study.rungs[0].gain.overNone.mean).toBe(0);
+    study.rungs.slice(1).forEach((summary, index) => {
+      const before = study.rungs[index];
+      expect(summary.gain.overPrevious?.mean).toBeCloseTo(summary.within30.mean - before.within30.mean, 10);
+      expect(summary.gain.overNone.mean).toBeCloseTo(summary.within30.mean - study.rungs[0].within30.mean, 10);
+    });
+    // Against the rung before it, the campaign lane and the located-first lane both beat noise.
+    expect(study.rungs[3].gain.overPrevious!.low).toBeGreaterThan(0);
+    expect(study.rungs[4].gain.overPrevious!.low).toBeGreaterThan(0);
+  });
+
+  it("can be run a day at a time, and gives the same study as running it at once", () => {
+    const wanted = settings({ presetId: "tarpit", reps: 3 });
+    const steps = studySteps(wanted);
+    const progress: number[] = [];
+    let next = steps.next();
+    while (!next.done) {
+      progress.push(next.value.done);
+      expect(next.value.of).toBe(3);
+      next = steps.next();
+    }
+    expect(progress).toEqual([1, 2, 3]);
+    expect(JSON.stringify(next.value.rungs)).toBe(JSON.stringify(runStudy(wanted).rungs));
+  });
 });
 
 describe("flood matrix", () => {
@@ -97,6 +148,18 @@ describe("flood matrix", () => {
     expect(matrix.cells).toHaveLength(presets.length * rungs.length);
     expect(matrix.presets).toEqual(presets.map((preset) => preset.id));
     expect(matrix.rungs).toEqual(rungs.map((rung) => rung.id));
+  });
+
+  it("gives, for the attack the study is run on, the very numbers of the study: the screen shows one set of days", () => {
+    const wanted = settings({ presetId: "silent", reps: 3 });
+    const study = runStudy(wanted);
+    const same = runMatrix(wanted);
+    for (const summary of study.rungs) {
+      const found = same.cells.find((item) => item.preset === "silent" && item.rung === summary.rung.id)!;
+      expect(found.within30.mean).toBe(summary.within30.mean);
+      expect(found.emergenciesNotReached.mean).toBe(summary.emergenciesNotReached.mean);
+      expect(found.unlocatableNotReached.mean).toBe(summary.unlocatable.notReached.mean);
+    }
   });
 
   it("shows that no rung is worse than doing nothing, and that the whole ladder does not save every attack", () => {
@@ -121,9 +184,20 @@ describe("flood sensitivity", () => {
       expect(Number.isFinite(row.low.within30)).toBe(true);
       expect(Number.isFinite(row.high.within30)).toBe(true);
       expect(row.swing).toBeCloseTo(Math.abs(row.high.within30 - row.low.within30), 10);
+      expect(row.priceSwing).toBeCloseTo(Math.abs(row.high.casualties - row.low.casualties), 10);
     }
     // At the campaign lane the answer hangs on how many of the calls the signature catches.
     const evasion = sensitivity.rows.find((row) => row.id === "evasion")!;
     expect(evasion.low.within30).toBeGreaterThan(evasion.high.within30);
+  });
+
+  it("ranks the price as well as the benefit: how many genuine callers share the campaign's origin decides who a lane hurts", () => {
+    const sensitivity = runSensitivity(settings({ presetId: "ai-voice", reps: 3 }), "r3");
+    const shared = sensitivity.rows.find((row) => row.id === "shared-origin")!;
+    // The headline share barely moves with it, and the callers hurt multiply.
+    expect(shared.swing).toBeLessThan(0.05);
+    expect(shared.high.casualties).toBeGreaterThan(shared.low.casualties + 8);
+    const byPrice = [...sensitivity.rows].sort((a, b) => b.priceSwing - a.priceSwing);
+    expect(byPrice.slice(0, 3).map((row) => row.id)).toContain("shared-origin");
   });
 });

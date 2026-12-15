@@ -235,6 +235,8 @@ export const floodMessages = {
   ],
   "A campaign is found": ["Kampanja havaitaan", "En kampanj upptäcks"],
   "The carrier throttles": ["Teleoperaattori rajoittaa liikennettä", "Teleoperatören stryper trafiken"],
+  "The carrier lifts the block": ["Teleoperaattori poistaa eston", "Teleoperatören häver blocket"],
+  "before the flood began": ["ennen tulvan alkua", "innan flödet började"],
   "Called-in staff arrive": ["Kutsuttu henkilöstö saapuu", "Inkallad personal anländer"],
   "The overload is noticed": ["Ylikuormitus huomataan", "Överbelastningen upptäcks"],
   "A supervisor approves the campaign lane": ["Vuoromestari hyväksyy kampanjakaistan", "En skiftledare godkänner kampanjfilen"],
@@ -245,17 +247,25 @@ export const floodMessages = {
 
   // What it cost, in detail
   "of them never reached a person": ["heistä ei tavoittanut ketään", "av dem nådde aldrig fram till en människa"],
+  "{share} of them never reached a person": ["{share} heistä ei tavoittanut ketään", "{share} av dem nådde aldrig fram till en människa"],
   "none held: this rung has no lane, or the flood carried too few signatures": [
     "ei ketään kaistalla: tällä portaalla ei ole kaistaa tai tulvassa oli liian vähän tunnisteita",
     "ingen hölls: det här steget har ingen fil, eller flödet hade för få signaturer"
   ],
-  "as today": ["kuten nykyään", "som i dag"],
+  "none cut off: this rung has no block, or no genuine caller shared the blocked origin": [
+    "ketään ei katkaistu: tällä portaalla ei ole estoa tai yksikään oikea soittaja ei jakanut estettyä lähdettä",
+    "ingen avskuren: det här steget har inget block, eller så delade ingen riktig inringare den blockerade källan"
+  ],
+  "Genuine callers cut off by a carrier's block": ["Teleoperaattorin eston katkaisemat oikeat soittajat", "Riktiga inringare som avskärs av en teleoperatörs block"],
+  "with no extra defence {share}": ["ilman lisäpuolustusta {share}", "utan extra försvar {share}"],
+  "the rung before: {share}": ["edellinen porras: {share}", "föregående steg: {share}"],
+  "the rung before: {count}": ["edellinen porras: {count}", "föregående steg: {count}"],
+  "{count} such callers in the window": ["{count} tällaista soittajaa ikkunassa", "{count} sådana inringare i fönstret"],
   "of all operator time in the day": ["kaikesta päivystäjien ajasta vuorokaudessa", "av all operatörstid under dygnet"],
-  "such callers in the window": ["tällaista soittajaa ikkunassa", "sådana inringare i fönstret"],
   "this rung has no assistant": ["tällä portaalla ei ole avustajaa", "det här steget har ingen assistent"],
-  "from {count} calls dialled in the day: the seats are the bulkhead, not the flood": [
-    "{count} vuorokauden aikana soitetusta puhelusta: päivystäjäpaikat ovat vesitiivis väliseinä, eivät tulva",
-    "av {count} samtal under dygnet: platserna är skottet, inte flödet"
+  "from {count} calls dialled in the day: the seats on duty limit the AI plane, not the size of the flood": [
+    "{count} vuorokauden aikana soitetusta puhelusta: vuorossa olevien paikkojen määrä rajoittaa tekoälytasoa, ei tulvan koko",
+    "av {count} samtal under dygnet: antalet platser i tjänst begränsar AI-planet, inte flödets storlek"
   ],
 
   // Which defence against which attack, in detail

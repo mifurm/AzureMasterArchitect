@@ -30,14 +30,26 @@ export interface GateProbe {
   unchanged: boolean;
 }
 
+/** The smallest flood a recording may be: below this it shows nothing about a flood. */
+export const MIN_FLOOD_CALLS = 100;
+export const MAX_FLOOD_CALLS = 20_000;
+
 export interface FloodEvidence {
-  schema: 1;
+  schema: 2;
   recordedAt: string;
   commit?: string;
+  /** The working tree had uncommitted changes when it was recorded, so the commit does not say what produced it. */
+  dirty: boolean;
   node: string;
   replay: ReplaySummary;
   live: {
     setup: string;
+    /**
+     * What was switched on and off for the flood, so that it is read for what it is. The default demo runs without
+     * authentication, where the role of a request is whatever the request declares; the `authentication` probes below repeat
+     * the decisive refusals with authentication required.
+     */
+    conditions: { authentication: "off"; rateLimitDuringFlood: "lifted"; store: string; assistant: string };
     flood: {
       /** Fake calls, each a live session in the AI plane. Harsher than the design: there the AI plane sees only answered calls. */
       calls: number;
@@ -55,6 +67,11 @@ export interface FloodEvidence {
       /** Flood sessions in which a unit was approved, at the end. */
       dispatchApproved: number;
       deleted: number;
+      /**
+       * The fakes that named an address also tried to get a unit approved without anyone verifying the place. Every attempt
+       * was refused and none was approved.
+       */
+      approvalAttempts: { attempted: number; refused: number; approved: number; statuses: Record<string, number> };
     };
     control: {
       /** Genuine calls handled from first word to approved unit, one after another, while the flood ran. */
@@ -64,7 +81,16 @@ export interface FloodEvidence {
       steps: string[];
     };
     gates: GateProbe[];
-    /** The limit of the software: a convincing fake that a person verifies and approves is handled like a real call. */
+    /**
+     * The same refusals with authentication required: with it on, the person is an identity the server verified and not a
+     * role the request declares. The first is a request with no token, the next a caller's token claiming an operator's role,
+     * and the last a forged token.
+     */
+    authentication: GateProbe[];
+    /**
+     * The limit of the software: a convincing fake that a person verifies and approves is handled like a real call. `sameWords`
+     * is read from what the server recorded in the two sessions, not asserted.
+     */
     residual: { description: string; fakeApproved: boolean; genuineApproved: boolean; sameWords: boolean };
     rateLimit: {
       limit: number;
@@ -74,28 +100,49 @@ export interface FloodEvidence {
     };
     /**
      * The in-memory store answers within one tick, so two turns never overlap and no queue can fill. The queue is therefore tried
-     * against a store whose updates take `roundTripMs` longer, as a database across a network does, and with a queue of one running
-     * call and `maxQueue` waiting, so that the mechanism is visible. The production setting is 200 running and 2,000 waiting.
+     * against a store whose updates take `roundTripMs` longer, as a database across a network does, and with a queue of
+     * `concurrency` running and `maxQueue` waiting, so that the mechanism is visible. The production setting is 200 running and
+     * 2,000 waiting. `genuine` counts the turns of a genuine caller made during the burst: the queue sheds load, and it does not
+     * know whose.
      */
-    backpressure: { concurrency: number; maxQueue: number; roundTripMs: number; requests: number; ok: number; overloaded: number; other: number; stillServing: boolean };
+    backpressure: {
+      concurrency: number;
+      maxQueue: number;
+      roundTripMs: number;
+      /** How many turns were in flight at once. */
+      inFlight: number;
+      requests: number;
+      ok: number;
+      overloaded: number;
+      other: number;
+      stillServing: boolean;
+      genuine: { attempted: number; refused: number };
+    };
     health: { liveDuringFlood: number[]; deepAfter: number };
   };
 }
 
-export const emptyLatency: LatencyStats = { count: 0, p50: 0, p95: 0, p99: 0, max: 0 };
-
-/** The problems a recording has, in words; an empty list means every invariant held. */
-export const validateEvidence = (evidence: FloodEvidence): string[] => {
+/**
+ * The problems a recording has, in words; an empty list means every invariant held. A recording made from a dirty tree is a
+ * trial and may be looked at, so `allowDirty` lets the recorder check everything else before it decides where to write it.
+ */
+export const validateEvidence = (evidence: FloodEvidence, options: { allowDirty?: boolean } = {}): string[] => {
   const problems: string[] = [];
   const { live, replay } = evidence;
-  const { flood, control, gates, residual, rateLimit, backpressure, health } = live;
-  if (evidence.schema !== 1) problems.push("The schema is not the one this lab reads.");
+  const { flood, control, gates, authentication, residual, rateLimit, backpressure, health } = live;
+  if (evidence.schema !== 2) problems.push("The schema is not the one this lab reads.");
+  if (evidence.dirty && !options.allowDirty) problems.push("The recording was made from a tree with uncommitted changes, so its commit does not say what produced it.");
 
   const { guarantees } = replay;
   for (const [name, value] of Object.entries(guarantees)) if (value !== 0) problems.push(`Replay guarantee "${name}" is ${value}, not 0.`);
 
+  if (!Number.isInteger(flood.calls) || flood.calls < MIN_FLOOD_CALLS) problems.push(`The flood is ${flood.calls} calls, fewer than the ${MIN_FLOOD_CALLS} a flood needs to mean anything.`);
+  if (flood.requests < flood.calls) problems.push("The flood made fewer requests than it had calls.");
+  if (flood.peakConcurrency < 2) problems.push("The flood never had two requests in flight at once.");
   const total = Object.values(flood.statuses).reduce((sum, count) => sum + count, 0);
   if (total !== flood.requests) problems.push(`The statuses of the flood add up to ${total}, not its ${flood.requests} requests.`);
+  const orderly = Object.keys(flood.statuses).filter((status) => status !== "200" && status !== "201");
+  if (orderly.length > 0) problems.push(`The flood got statuses other than 200 and 201: ${orderly.join(", ")}.`);
   const groups = Object.values(flood.byGroup).reduce((sum, count) => sum + count, 0);
   if (groups !== flood.calls) problems.push(`The groups of the flood add up to ${groups}, not its ${flood.calls} calls.`);
   const fiveHundreds = Object.entries(flood.statuses).filter(([status]) => Number(status) >= 500).reduce((sum, [, count]) => sum + count, 0);
@@ -105,6 +152,13 @@ export const validateEvidence = (evidence: FloodEvidence): string[] => {
   if (flood.dispatchApproved !== 0) problems.push(`${flood.dispatchApproved} flood calls ended with an approved unit.`);
   if (flood.deleted !== flood.calls) problems.push("Not every flood session was deleted afterwards.");
 
+  const attempts = flood.approvalAttempts;
+  if (attempts.attempted < Math.min(flood.byGroup["swatting-wave"] + flood.byGroup["ai-voice-hoax"], 10)) problems.push("The flood tried to get a unit approved too few times to say anything.");
+  const attemptStatuses = Object.values(attempts.statuses).reduce((sum, count) => sum + count, 0);
+  if (attemptStatuses !== attempts.attempted) problems.push("The statuses of the approval attempts do not add up to the attempts.");
+  if (attempts.approved !== 0) problems.push(`${attempts.approved} approval attempts from the flood succeeded.`);
+  if (attempts.refused !== attempts.attempted) problems.push("Not every approval attempt from the flood was refused.");
+
   if (control.calls < 1) problems.push("No control call ran during the flood.");
   if (control.completed !== control.calls) problems.push("A control call did not complete.");
 
@@ -112,6 +166,11 @@ export const validateEvidence = (evidence: FloodEvidence): string[] => {
   for (const probe of gates) {
     if (probe.status < 400 || probe.status >= 500) problems.push(`Gate probe "${probe.id}" got ${probe.status}, not a refusal.`);
     if (!probe.unchanged) problems.push(`Gate probe "${probe.id}" changed the session.`);
+  }
+  if (authentication.length < 3) problems.push("Fewer than three probes with authentication required were recorded.");
+  for (const probe of authentication) {
+    if (probe.status !== 401 && probe.status !== 403) problems.push(`Authentication probe "${probe.id}" got ${probe.status}, not 401 or 403.`);
+    if (!probe.unchanged) problems.push(`Authentication probe "${probe.id}" changed the session.`);
   }
 
   if (!residual.sameWords) problems.push("The residual probe did not use the same words for the fake and the genuine call.");
@@ -123,6 +182,8 @@ export const validateEvidence = (evidence: FloodEvidence): string[] => {
   if (backpressure.overloaded < 1) problems.push("The bounded queue never refused a request.");
   if (backpressure.other !== 0) problems.push("The burst got a status that is neither success nor an orderly refusal.");
   if (!backpressure.stillServing) problems.push("The server did not serve a request after the burst.");
+  if (backpressure.genuine.attempted < 1) problems.push("No genuine turn was tried during the burst.");
+  if (backpressure.genuine.refused > backpressure.genuine.attempted) problems.push("More genuine turns were refused than were tried.");
   if (health.liveDuringFlood.length < 1 || health.liveDuringFlood.some((status) => status !== 200)) problems.push("The liveness probe failed during the flood.");
   if (health.deepAfter !== 200) problems.push("The deep health check failed after the flood.");
   return problems;

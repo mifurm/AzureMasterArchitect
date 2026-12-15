@@ -13,8 +13,6 @@ export type CallerKind = (typeof callerKinds)[number];
 export const positions = ["handset", "network", "none"] as const;
 export type Position = (typeof positions)[number];
 
-export const isRogue = (kind: CallerKind): kind is ArchetypeId => kind !== "genuine" && kind !== "nuisance";
-
 /** Where a number comes from. Anything the Agency has not published is `assumed`, shown as a slider and never as a fact. */
 export type ParameterStatus = "published" | "assumed";
 
@@ -49,6 +47,12 @@ export interface GenuineProfile {
   position: Record<Position, number>;
   /** Callers who cannot speak (a stroke, a hiding child, a person in danger): the needle a silent flood hides. */
   silentShare: number;
+  /**
+   * Share of genuine callers who come from the same origin as a campaign (the same carrier or number range) and so carry its
+   * signature. A campaign from a rarely used range shares it with almost nobody; one that borrows a big carrier's numbers
+   * shares it with many. It decides how many genuine callers a signature lane delays.
+   */
+  campaignSignatureShare: number;
 }
 
 export interface ArchetypeProfile {
@@ -81,16 +85,24 @@ export interface OperationsProfile {
   supervisorApprovalSeconds: number;
   /** Without the AI plane: time from noticing the overload to a supervisor declaring a lane. */
   manualDetectionSeconds: number;
-  /** The overload is noticed when the longest wait in the network stays above `waitSeconds` for `sustainedSeconds`. */
-  overload: { waitSeconds: number; sustainedSeconds: number };
+  /**
+   * The duty manager watches the service level: of the calls answered or hung up on in the last ten minutes, the share that
+   * were answered within 30 s, the Agency's own measure. The overload is noticed when it stays below `serviceLevelBelow` for
+   * `sustainedSeconds`, and is over when it is back above `recoveredAbove`.
+   */
+  overload: { serviceLevelBelow: number; recoveredAbove: number; sustainedSeconds: number };
   callIn: { delaySeconds: number; extraShare: number; durationSeconds: number };
   lane: {
     /** Share of service starts the slow lane is guaranteed while the normal lane also has callers waiting. */
     fairShare: number;
-    /** A lane lapses after this long without a call routed to it, and has to be detected and approved again. */
+    /**
+     * A signature lane lapses after this long without a call carrying the signature, and has to be detected and approved again.
+     * The located-first lane lapses after the waits have been back under the overload limit for this long.
+     */
     quietSeconds: number;
   };
-  throttle: { delayWithEvidenceSeconds: number; delayManualSeconds: number; efficacy: number };
+  /** The carrier acts after a delay, removes `efficacy` of the calls from the origin, and lifts the block once it has been quiet for `liftAfterQuietSeconds`. */
+  throttle: { delayWithEvidenceSeconds: number; delayManualSeconds: number; efficacy: number; liftAfterQuietSeconds: number };
   /** Chance that an operator releases a flagged call that was in fact a genuine caller who could not speak (automation bias). */
   releaseBias: number;
   /** Share of handling time the assistant removes from genuine calls. Zero here: that is the surge twin's hypothesis, not the flood's. */

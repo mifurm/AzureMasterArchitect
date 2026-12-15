@@ -25,17 +25,42 @@ describe("flood traffic", () => {
   it("keeps ordinary callers exactly as they are when a flood is added: the flood only adds callers", () => {
     const quiet = generateFloodDay("same", model, day());
     const flooded = generateFloodDay("same", model, day(wave()));
+    // Everything about an ordinary caller is the same, except the signature of those who share the campaign's origin.
     const ordinary = (draws: ReturnType<typeof generateFloodDay>) => {
       const rows: string[] = [];
       for (let person = 0; person < draws.persons; person += 1) {
         if (draws.wave[person] >= 0) continue;
-        rows.push([draws.firstArrival[person], draws.kind[person], draws.home[person], draws.position[person], draws.signature[person],
+        rows.push([draws.firstArrival[person], draws.kind[person], draws.home[person], draws.position[person],
           draws.serviceSeconds[person], draws.needsUnit[person], draws.silent[person], draws.patience[draws.attemptBase[person]]].join(":"));
       }
       return rows;
     };
     expect(ordinary(flooded)).toEqual(ordinary(quiet));
     expect(flooded.persons).toBeGreaterThan(quiet.persons + 900);
+    const signatures = (draws: ReturnType<typeof generateFloodDay>) => Array.from(draws.signature).filter((_, person) => draws.wave[person] < 0);
+    const moved = signatures(flooded).filter((signature, index) => signature !== signatures(quiet)[index]);
+    expect(moved.every((signature) => signature === flooded.waveSignature[0])).toBe(true);
+  });
+
+  it("puts the share of ordinary callers that is asked for on the campaign's origin, and nobody else", () => {
+    const sharing = (campaignSignatureShare: number) => {
+      const profiles = { ...defaultProfiles, genuine: { ...defaultProfiles.genuine, campaignSignatureShare } };
+      const draws = generateFloodDay("origin", model, day(wave()), profiles);
+      let ordinary = 0;
+      let onOrigin = 0;
+      for (let person = 0; person < draws.persons; person += 1) {
+        if (draws.wave[person] >= 0) continue;
+        ordinary += 1;
+        if (draws.signature[person] === draws.waveSignature[0]) onOrigin += 1;
+      }
+      return onOrigin / ordinary;
+    };
+    expect(sharing(0)).toBeLessThan(0.01);
+    expect(sharing(0.1)).toBeGreaterThan(0.08);
+    expect(sharing(0.1)).toBeLessThan(0.12);
+    // Without a campaign there is no origin to share, so the day is the same for any share.
+    const quietWith = (share: number) => generateFloodDay("origin", model, day(), { ...defaultProfiles, genuine: { ...defaultProfiles.genuine, campaignSignatureShare: share } });
+    expect(Array.from(quietWith(0.5).signature)).toEqual(Array.from(quietWith(0).signature));
   });
 
   it("does not let one wave move another when it changes", () => {

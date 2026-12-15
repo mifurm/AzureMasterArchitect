@@ -175,6 +175,8 @@ export default {
   "{title}: peak {today} as today, {chosen} with {rung}": "{title}: szczyt {today} jak dziś, {chosen} przy szczeblu „{rung}”",
   "A campaign is found": "Wykryto kampanię",
   "The carrier throttles": "Operator telekomunikacyjny ogranicza ruch",
+  "The carrier lifts the block": "Operator telekomunikacyjny zdejmuje blokadę",
+  "before the flood began": "przed rozpoczęciem fali",
   "Called-in staff arrive": "Wezwany personel przybywa",
   "The overload is noticed": "Zauważono przeciążenie",
   "A supervisor approves the campaign lane": "Kierownik zmiany zatwierdza pas kampanii",
@@ -183,13 +185,20 @@ export default {
 
   // What it cost, in detail
   "of them never reached a person": "z nich nigdy nie dodzwoniło się do człowieka",
+  "{share} of them never reached a person": "{share} z nich nigdy nie dodzwoniło się do człowieka",
   "none held: this rung has no lane, or the flood carried too few signatures":
     "nikt nie został zatrzymany: ten szczebel nie ma pasa albo fala niosła zbyt mało sygnatur",
-  "as today": "jak dziś",
+  "none cut off: this rung has no block, or no genuine caller shared the blocked origin":
+    "nikt nie został odcięty: ten szczebel nie ma blokady albo żaden prawdziwy dzwoniący nie dzielił zablokowanego źródła",
+  "Genuine callers cut off by a carrier's block": "Prawdziwi dzwoniący odcięci blokadą operatora telekomunikacyjnego",
+  "with no extra defence {share}": "bez dodatkowej obrony {share}",
+  "the rung before: {share}": "poprzedni szczebel: {share}",
+  "the rung before: {count}": "poprzedni szczebel: {count}",
+  "{count} such callers in the window": "{count} takich dzwoniących w oknie",
   "of all operator time in the day": "całego czasu operatorów w ciągu doby",
-  "such callers in the window": "takich dzwoniących w oknie",
   "this rung has no assistant": "ten szczebel nie ma asystenta",
-  "from {count} calls dialled in the day: the seats are the bulkhead, not the flood": "z {count} połączeń w ciągu doby: stanowiska są grodzią, a nie falą",
+  "from {count} calls dialled in the day: the seats on duty limit the AI plane, not the size of the flood":
+    "z {count} połączeń w ciągu doby: warstwę AI ogranicza liczba stanowisk na dyżurze, a nie wielkość fali",
 
   // Which defence against which attack, in detail
   "Share of genuine callers who got a person within 30 seconds, by attack and rung":

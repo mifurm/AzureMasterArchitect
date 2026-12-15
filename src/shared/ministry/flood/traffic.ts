@@ -1,6 +1,6 @@
 import { illustrativeCentreWeights } from "../core/baseline.js";
 import { createRng, type Rng } from "../core/rng.js";
-import { centreIds, generateDay, normalDay, type NetworkModel, type Scenario } from "../capacity/queue-sim.js";
+import { centreIds, DAY_SECONDS, generateDay, normalDay, type NetworkModel, type Scenario } from "../capacity/queue-sim.js";
 import { archetypeProfiles, assertArchetype, assertGenuine, assertOperations, defaultGenuine, defaultOperations } from "./profiles.js";
 import {
   callerKinds, positions,
@@ -74,13 +74,10 @@ export const defaultProfiles: FloodProfiles = { genuine: defaultGenuine, archety
 /** The most persons one day may hold. It bounds memory and run time whatever a slider asks for. */
 export const MAX_PERSONS = 400_000;
 
-const DAY_SECONDS = 86_400;
 const kindIndex = Object.fromEntries(callerKinds.map((kind, index) => [kind, index])) as Record<CallerKind, number>;
 const positionIndex = Object.fromEntries(positions.map((position, index) => [position, index])) as Record<Position, number>;
 const centreCount = centreIds.length;
 
-export const kindOfIndex = (index: number): CallerKind => callerKinds[index];
-export const positionOfIndex = (index: number): Position => positions[index];
 export const noPosition = positionIndex.none;
 export const genuineKind = kindIndex.genuine;
 export const nuisanceKind = kindIndex.nuisance;
@@ -189,6 +186,9 @@ export const generateFloodDay = (
 
   // Ordinary callers: the twin's arrivals and handling times, with the attributes the twin has no use for.
   const ordinary = createRng(`${seed}:flood:ordinary`);
+  // Some ordinary callers come from the same origin as a campaign and so carry its signature. They are drawn from a stream of
+  // their own, so the rest of the day is the same whatever share is asked for.
+  const sharedOrigin = createRng(`${seed}:flood:shared-origin`);
   const slots = 1 + genuine.redial.maxRedials;
   const base = newSegment(day.count, slots);
   for (let index = 0; index < day.count; index += 1) {
@@ -201,6 +201,9 @@ export const generateFloodDay = (
     base.home[index] = day.home[index];
     base.position[index] = pickPosition(ordinary, genuine.position);
     base.signature[index] = ordinary.int(0, buckets - 1);
+    const shares = sharedOrigin.next() < genuine.campaignSignatureShare;
+    const whose = sharedOrigin.next();
+    if (shares && signatures.length > 0) base.signature[index] = signatures[Math.min(signatures.length - 1, Math.floor(whose * signatures.length))];
     base.time[index] = day.time[index];
     base.service[index] = service;
     base.flagged[index] = service;

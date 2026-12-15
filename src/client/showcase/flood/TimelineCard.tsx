@@ -35,7 +35,7 @@ export const niceCeiling = (value: number): number => {
   return Math.max(4, step * magnitude);
 };
 
-type MarkKind = "noticed" | "detected" | "approved" | "callin" | "throttle";
+type MarkKind = "noticed" | "detected" | "approved" | "callin" | "throttle" | "lifted";
 
 interface Mark {
   at: number;
@@ -128,17 +128,23 @@ const waveLabel = (study: Study, wave: number): string => {
 };
 
 const marksOf = (study: Study, run: FloodRun, tr: (text: string) => string): Mark[] => {
-  const { mitigation } = run;
+  const { mitigation, window } = run;
+  // A step of the response that came before the flood began was set off by an ordinary morning: the model's own false alarm.
+  const before = (at: number): string => (at < window.startSecond ? ` (${tr("before the flood began")})` : "");
   const marks: Mark[] = [];
-  if (mitigation.overloadDeclaredAt !== null) marks.push({ at: mitigation.overloadDeclaredAt, kind: "noticed", text: tr("The overload is noticed") });
+  for (const at of mitigation.overloads.slice(0, 4)) marks.push({ at, kind: "noticed", text: `${tr("The overload is noticed")}${before(at)}` });
   for (const detection of mitigation.detections.slice(0, 3)) {
     marks.push({ at: detection.at, kind: "detected", text: `${tr("A campaign is found")}: ${tr(waveLabel(study, detection.wave))}` });
   }
-  for (const approval of mitigation.approvals.slice(0, 3)) {
-    marks.push({ at: approval.at, kind: "approved", text: approval.target === "signature" ? tr("A supervisor approves the campaign lane") : tr("A supervisor approves the located-first lane") });
+  for (const approval of mitigation.approvals.slice(0, 4)) {
+    marks.push({
+      at: approval.at, kind: "approved",
+      text: `${approval.target === "signature" ? tr("A supervisor approves the campaign lane") : tr("A supervisor approves the located-first lane")}${before(approval.at)}`
+    });
   }
-  if (mitigation.callInAt !== null) marks.push({ at: mitigation.callInAt, kind: "callin", text: tr("Called-in staff arrive") });
+  for (const at of mitigation.callIns.slice(0, 3)) marks.push({ at, kind: "callin", text: `${tr("Called-in staff arrive")}${before(at)}` });
   for (const throttle of mitigation.throttles.slice(0, 2)) marks.push({ at: throttle.at, kind: "throttle", text: `${tr("The carrier throttles")}: ${tr(waveLabel(study, throttle.wave))}` });
+  for (const lift of mitigation.lifts.slice(0, 2)) marks.push({ at: lift.at, kind: "lifted", text: `${tr("The carrier lifts the block")}: ${tr(waveLabel(study, lift.wave))}` });
   return marks.sort((a, b) => a.at - b.at);
 };
 
@@ -202,7 +208,8 @@ export function TimelineCard({ study, selected, fmt }: TimelineCardProps) {
         {marks.map((mark, index) => <li key={`${mark.kind}-${mark.at}`}><b>{index + 1}</b> {fmt.time(mark.at)} {mark.text}</li>)}
       </ol>
       <p className="fl-note">
-        {tr("The shaded band is the flood and the half hour after it. Each number is a step of the response on the chosen rung; the clock is the representative day's.")}
+        {tr("The shaded band is the flood and the half hour after it. Each number is a step of the response on the chosen rung; the clock is the representative day's.")}{" "}
+        {tr("The waits are those of the callers who were answered: a caller who hung up is in the queue but not in the wait, so a long wait can mean that many callers gave up before it.")}
       </p>
     </Card>
   );

@@ -25,20 +25,20 @@ export interface Rung {
  */
 export const rungs: readonly Rung[] = [
   {
-    id: "r0", label: "As today", defences: none,
+    id: "r0", label: "No extra defence", defences: none,
     adds: "Nothing beyond the network's own overflow to another centre after ten seconds.",
     decidedBy: "No one: calls are taken in the order they arrive.",
     canHurt: "Everybody equally. Nothing is sorted."
   },
   {
     id: "r1", label: "Surge call-in", defences: { ...none, callIn: true },
-    adds: "Off-duty staff are called in once the duty manager has noticed that waits stay long.",
+    adds: "Off-duty staff are called in once the duty manager has noticed that too few calls are being answered within 30 seconds.",
     decidedBy: "The duty manager.",
     canHurt: "Nobody. It is capacity, and it takes time to arrive."
   },
   {
     id: "r2", label: "AI assist and campaign detection", defences: { ...none, callIn: true, assist: true },
-    adds: "A detector finds the campaign from call metadata alone. A flagged call is still answered by a person, who confirms and releases it, so a fake costs seconds instead of minutes.",
+    adds: "A detector finds the campaign from call metadata alone. A flagged call is still answered by a person, who confirms and releases it: a silent or looped call then costs seconds instead of a minute, and a convincing hoax only a little less than before, because a person still has to judge it.",
     decidedBy: "The operator, call by call.",
     canHurt: "A genuine caller who cannot speak and is released by mistake (automation bias). The lab counts them."
   },
@@ -46,19 +46,19 @@ export const rungs: readonly Rung[] = [
     id: "r3", label: "Campaign lane", defences: { ...none, callIn: true, assist: true, signatureLane: true },
     adds: "Calls that carry the detected signature wait behind the rest, with a guaranteed share of service. The lane expires when the campaign goes quiet.",
     decidedBy: "A supervisor approves it after reading the campaign card.",
-    canHurt: "Genuine callers who share the campaign's signature, and anybody who is in the lane when the flood is larger than the share."
+    canHurt: "Genuine callers who come from the same origin as the campaign (the same carrier or number range), however few or many they are."
   },
   {
     id: "r4", label: "Located-first lane", defences: { ...none, callIn: true, assist: true, signatureLane: true, unlocatableLane: true },
-    adds: "Calls with no usable position wait behind calls that can be placed on a map. It needs no detector, so it works when the AI plane is down.",
+    adds: "Calls with no usable position wait behind calls that can be placed on a map. It needs no detector, so it works when the AI plane is down. It is lifted when the service level has been back to normal for a while.",
     decidedBy: "A supervisor approves it once the overload is declared.",
     canHurt: "Genuine callers who cannot be located: the people who are hardest to help are the ones it delays."
   },
   {
     id: "r5", label: "Carrier throttle", defences: { callIn: true, assist: true, signatureLane: true, unlocatableLane: true, throttle: true },
-    adds: "The carrier removes most of the campaign's traffic at the source, on the evidence the detector gives it.",
+    adds: "The carrier removes most of the campaign's traffic at the source, on the evidence the detector gives it, and lifts the block when the calls have stopped.",
     decidedBy: "The carriers and the regulator, outside Northstar. The lab only prices their delay.",
-    canHurt: "Genuine callers on the throttled origin."
+    canHurt: "Genuine callers who share the throttled origin: the block removes most of their calls too, until the carrier lifts it."
   }
 ];
 
@@ -83,7 +83,10 @@ export interface Preset {
   waves: readonly Wave[];
 }
 
-/** The afternoon's published volume: the busiest hours of the day carry about 1.4 times the average, so about 420 notifications an hour. */
+/**
+ * About 420 notifications an hour in the afternoon: the published daily average spread over the day and raised by the surge
+ * twin's assumed afternoon peak of 1.38 times the average. The peak comes from the twin's day profile, not from a published figure.
+ */
 export const normalAfternoonPerHour = Math.round((actual2025.notificationsPerDay / 24) * 1.38);
 
 const times = (rate: number): string => `${Math.round(rate / normalAfternoonPerHour)} times`;
@@ -92,7 +95,7 @@ const wave = (archetype: ArchetypeId, overrides: Partial<Wave> & Pick<Wave, "ini
   archetype, startHour: 14, rampMinutes: 2, ...overrides
 });
 
-const normalBasis = `The published 2025 average is ${actual2025.notificationsPerDay.toLocaleString("en-GB")} notifications a day, about ${normalAfternoonPerHour} an hour in the afternoon, and ${actual2025.maliciousOrInappropriate.toLocaleString("en-GB")} malicious or inappropriate ones in the whole year (about ${Math.round(actual2025.maliciousOrInappropriate / 365)} a day).`;
+const normalBasis = `The published 2025 average is ${actual2025.notificationsPerDay.toLocaleString("en-GB")} notifications a day, about ${Math.round(actual2025.notificationsPerDay / 24)} an hour; the surge twin's assumed day profile puts the afternoon at about ${normalAfternoonPerHour} an hour. The published count of malicious or inappropriate notifications in the whole of 2025 is ${actual2025.maliciousOrInappropriate.toLocaleString("en-GB")} (about ${Math.round(actual2025.maliciousOrInappropriate / 365)} a day).`;
 
 /**
  * Where the numbers come from: the size of each flood is illustrative, chosen so that the network is stressed and the
@@ -103,7 +106,7 @@ export const presets: readonly Preset[] = [
   {
     id: "ai-voice", label: "AI-voice hoax wave", archetypes: ["ai-voice-hoax"], baseline: normalDay,
     summary: "800 convincing calls an hour for three hours, in synthetic voices, most of them with no usable position.",
-    basis: `Illustrative: ${times(800)} the afternoon's normal volume. ${normalBasis} In a US survey of 766 dispatchers about 14 % said they had been targeted with AI tools.`,
+    basis: `Illustrative: ${times(800)} the afternoon's normal volume. ${normalBasis} In a US survey with 766 responses about 14 % of dispatchers said they had been targeted with AI tools.`,
     source: sources.swattingSurvey2026,
     waves: [wave("ai-voice-hoax", { initiationsPerHour: 800, durationMinutes: 180, rampMinutes: 5 })]
   },
