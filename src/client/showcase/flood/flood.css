@@ -5,6 +5,8 @@
 }
 
 .fl-stack { display: grid; gap: 14px; }
+/* A card's body is a grid, whose children would not shrink below the width of their widest table: let them, and let the table scroll. */
+.fl-root .k-card-body > * { min-width: 0; }
 .fl-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 14px; align-items: start; }
 .fl-note { margin: 8px 0 0; color: var(--text-2); font-size: 12.5px; line-height: 1.5; }
 .fl-muted { color: var(--muted); }
@@ -32,6 +34,8 @@
 .fl-preset[aria-pressed="true"] { border-color: var(--accent); background: var(--surface-3); box-shadow: inset 3px 0 0 var(--accent); }
 
 .fl-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 14px 22px; margin-top: 14px; align-items: start; }
+/* A range input has a margin of its own, which at a width of 100% makes the slider two pixels wider than the box it sits in. */
+.fl-root .k-slider input[type="range"] { margin: 0; }
 .fl-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 14px; }
 .fl-stale { color: var(--amber-hi); font-size: 12.5px; }
 .fl-outcome-badge { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 8px 0 0; color: var(--text-2); font-size: 12px; }

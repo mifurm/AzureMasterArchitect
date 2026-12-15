@@ -173,6 +173,48 @@ describe("flood matrix", () => {
   });
 });
 
+/**
+ * The headline results the documentation quotes (docs/rogue-call-flood.md, section 9.2), at the six days the lab runs. Each
+ * is pinned to a band around the number in the table, so that a change to the model that moves a published result has to say
+ * so: either the band is widened and the table rewritten, or the change is wrong.
+ */
+describe("the results the documentation quotes", () => {
+  const six = runMatrix(settings({ reps: 6 }));
+  const share = (preset: string, rung: string): number => six.cells.find((item) => item.preset === preset && item.rung === rung)!.within30.mean * 100;
+  const lost = (preset: string, rung: string): number => six.cells.find((item) => item.preset === preset && item.rung === rung)!.emergenciesNotReached.mean;
+  const within = (value: number, low: number, high: number, label: string) => {
+    expect(value, label).toBeGreaterThanOrEqual(low);
+    expect(value, label).toBeLessThanOrEqual(high);
+  };
+
+  it("holds for the AI-voice wave: the ladder lifts the share from a fifth to the high eighties, and the last rung raises the share without lowering the emergencies lost", () => {
+    within(share("ai-voice", "r0"), 15, 26, "AI-voice R0");
+    within(share("ai-voice", "r3"), 65, 77, "AI-voice R3");
+    within(share("ai-voice", "r4"), 78, 90, "AI-voice R4");
+    within(share("ai-voice", "r5"), 82, 93, "AI-voice R5");
+    within(lost("ai-voice", "r0"), 150, 250, "AI-voice emergencies at R0");
+    expect(lost("ai-voice", "r5"), "the throttle helps the headline and not the emergencies").toBeGreaterThan(lost("ai-voice", "r4"));
+  });
+
+  it("holds for a flood that only holds the seats: recognised, it is cheap to beat", () => {
+    within(share("silent", "r0"), 9, 20, "silent R0");
+    within(share("silent", "r2"), 70, 88, "silent R2");
+    expect(share("silent", "r3")).toBeGreaterThan(94);
+    expect(share("tarpit", "r0")).toBeLessThan(9);
+    within(share("tarpit", "r2"), 82, 96, "tarpit R2");
+    expect(share("tarpit", "r3")).toBeGreaterThan(94);
+  });
+
+  it("holds for the attacks no rung beats: real handsets, a hoax that needs a person, and the combined day", () => {
+    for (const rung of rungs) within(share("autodial", rung.id), 52, 67, `autodial ${rung.id}`);
+    for (const rung of rungs) expect(share("swatting", rung.id), `swatting ${rung.id}`).toBeLessThan(93);
+    within(share("swatting", "r0"), 67, 79, "swatting R0");
+    expect(share("blended", "r0")).toBeLessThan(19);
+    within(share("blended", "r3"), 36, 51, "Midsummer R3");
+    within(share("blended", "r4"), 70, 85, "Midsummer R4");
+  });
+});
+
 describe("flood sensitivity", () => {
   it("ranks the unknowns by how far each moves the answer, and says what it moved from", () => {
     const sensitivity = runSensitivity(settings({ presetId: "silent", reps: 2 }), "r3");
