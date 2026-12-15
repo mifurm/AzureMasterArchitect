@@ -603,7 +603,6 @@ export const runFlood = (input: FloodInput): FloodRun => {
       }
     }
     if (!slow && defences.unlocatableLane && unlocatableOn && draws.position[person] === noPosition) slow = true;
-    if (slow) everInSlowLane[person] = 1;
     const home = draws.home[person];
     queueCentre[attempt] = home;
     if (busy[home] < onDuty[home]) {
@@ -611,6 +610,7 @@ export const runFlood = (input: FloodInput): FloodRun => {
     } else {
       state[attempt] = WAITING;
       countWaiting(attempt, 1);
+      if (slow) everInSlowLane[person] = 1;
       (slow ? slowQueue : normalQueue)[home].push(attempt);
       heap.push(time + model.overflowAfterSeconds, OVERFLOW, attempt);
       if (Number.isFinite(draws.patience[attempt])) heap.push(time + draws.patience[attempt], ABANDON, attempt);

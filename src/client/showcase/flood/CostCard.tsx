@@ -65,9 +65,9 @@ export function CostCard({ study, selected, fmt }: CostCardProps) {
         />
         <Stat
           label="Genuine silent callers released by mistake"
-          value={!defences.assist ? "–" : released >= 0.005 ? fmt.number(released, 2) : tr("none")} provenance="modelled"
+          value={!study.settings.aiPlaneUp || !defences.assist ? "–" : released >= 0.005 ? fmt.number(released, 2) : tr("none")} provenance="modelled"
           tone="plain"
-          sub={!defences.assist
+          sub={!study.settings.aiPlaneUp || !defences.assist
             ? tr("this rung has no assistant, so no call is flagged and none is released")
             : released >= 0.005
               ? tr("per day: the price of a flag, when an operator trusts it on a caller who could not speak")

@@ -47,6 +47,7 @@ export const describeOutcome = (study: Study, selected: number, fmt: Format, { t
   const { defences } = chosen.rung;
   const sorts = defences.signatureLane || defences.unlocatableLane || defences.throttle;
   // The campaign lane and the carrier's block need the detector's evidence: with the AI plane down nothing is found to hold back.
+  const assistActive = study.settings.aiPlaneUp && defences.assist;
   const nothingFound = !study.settings.aiPlaneUp && chosen.timing.firstDetectionAt === null && defences.signatureLane && !defences.unlocatableLane;
   const price: string[] = [];
   const released = chosen.releasedWrongly.mean;
@@ -54,7 +55,7 @@ export const describeOutcome = (study: Study, selected: number, fmt: Format, { t
   else if (!sorts) {
     price.push(t("This rung holds no genuine caller back: it has no lane and no block. It costs staff, and the waits of the callers behind the fakes."));
     // A flag is the one thing the assistant adds that can cost a genuine caller: one who could not speak, released on a flag.
-    if (defences.assist) {
+    if (assistActive) {
       price.push(released >= 0.005
         ? t("A flag can cost a caller: a genuine caller who could not speak, released on a flag: {count} a day here.", { count: fmt.number(released, 2) })
         : t("A flag can cost a caller too, a genuine one who could not speak and is released on it: none in these days, because that is rare by assumption, not because it cannot happen."));

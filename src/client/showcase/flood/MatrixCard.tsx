@@ -101,7 +101,7 @@ export function MatrixCard({ settings, fmt }: MatrixCardProps) {
               <b>{tr(preset.label)}</b>: {tr("no rung gets nine in ten genuine callers through. Nothing in this ladder is enough; what is left is capacity, and what the people in charge decide.")}
             </li>
           ))}
-          <li>{tr("The rungs are ordered by the risk to genuine callers: the first that works against an attack is the one to prefer, because every later rung adds a way to hurt a genuine caller.")}</li>
+          <li>{tr("The rungs are ordered by the risk to genuine callers: the first that works against an attack is the least intrusive one that clears the bar, because every later rung adds a way to hurt a genuine caller.")}</li>
         </ul>
       )}
       <p className="fl-note">{tr("Attack sizes are illustrative: nobody has published how large a real flood in Finland would be.")}</p>

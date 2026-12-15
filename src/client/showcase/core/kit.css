@@ -195,7 +195,8 @@
 }
 
 /* A slider that does nothing until something else is switched on: still readable, clearly not in use. */
-.k-slider-off { opacity: 0.7; }
+.k-slider-off .k-slider-top > :not(.k-badge),
+.k-slider-off input[type="range"] { opacity: 0.7; }
 .k-slider-off input[type="range"] { cursor: not-allowed; }
 .k-slider-off .k-slider-top b { font-weight: 500; font-style: italic; }
 

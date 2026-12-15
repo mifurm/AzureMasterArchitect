@@ -26,12 +26,14 @@ export const weaknesses = [
   "Text messages to 112 are not modelled. The text service for people who are deaf or cannot speak lost its registration requirement at the end of June 2025, so a text can now be sent from any number: 23,000 texts in the first half of 2026 against 4,600 a year before, only a small share of them about an urgent emergency (112.fi). A flood of fake texts would meet a different queue and different defences, and this lab does not say how it would fare.",
   "The assistant's script for a caller who says they dialled by mistake is not in the queue model. In the replay it finishes 15 of 40 autodial calls, and its reply invites the caller to say so if help is needed; in the model every call is answered by a person, so the saving is not counted. A caller who says \"wrong number\" under duress, or a flood that learns to say it, is not examined.",
   "The AI plane is assumed to work. A flood aimed at it, or a model that is fooled by a hoax, belongs to the AI assurance gate and to the safety replay, not to the queue model.",
+  "False dispatches are not modelled. Swatting and hoax waves exist to send a unit to a fake address; the lab counts the fakes that only a person can judge, but it does not estimate how many of them a tired operator would believe and dispatch on.",
   "The safety replay uses fake calls written by the people who wrote what they are replayed through. The live test ran on one machine against an in-memory database, in one process shared with the load generator, with authentication off and the rate limiter lifted for the flood, and called no hosted model. Both show how the software behaves, not how a deployment would."
 ] as const;
 
 export const pilotQuestions = [
   "What share of genuine calls arrives without a usable position, by network and by device?",
   "How long does an operator really spend on a silent call, a looped recording or a doubtful emergency, with and without a flag, and how often do they trust a wrong one?",
+  "How often does a convincing hoax without a handset position fool an operator into approving a unit, and how does that rate change under a flood?",
   "How long do genuine callers wait before they hang up, and how many dial again?",
   "How fast can a duty manager, a supervisor and the carriers act, and who is reachable at three in the morning?",
   "How skewed is real traffic by carrier and number range, and how often would a carrier outage look like a campaign?",

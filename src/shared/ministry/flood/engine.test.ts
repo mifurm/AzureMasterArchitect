@@ -637,17 +637,18 @@ const campaign = (from: number, signature = 7, count = 20): HandCall[] =>
 
 describe("flood engine: what the documentation says it does, with the calls placed by hand (RF-38)", () => {
   it("finds the campaign at the call that completes the pattern and opens its lane when a supervisor has approved it, and keeps it open only while calls with its signature keep coming", () => {
+    const oneSeat: NetworkModel = { ...roomy, minSeatsPerCentre: 1 };
     const sharer = (at: number): HandCall => ({ at, signature: 7 });
-    const calls = [...campaign(100), sharer(500), sharer(2_000), sharer(2_100), { at: 600, signature: 3 }];
-    const result = runHand(calls, only("assist", "signatureLane"), { waveSignature: [7] });
+    const calls = [...campaign(100), { at: 495, service: 50 }, sharer(500), { at: 1_995, service: 120 }, sharer(2_000), sharer(2_100), { at: 600, signature: 3 }];
+    const result = runHand(calls, only("assist", "signatureLane"), { waveSignature: [7], model: oneSeat });
     // Twelve calls a second apart leave a decayed count of 11.8, so the thirteenth, at 112 s, is the one that completes it.
     expect(result.mitigation.detections).toEqual([{ at: 112, signature: 7, wave: 0 }]);
     // The supervisor takes 120 s: the lane opens at 232 s and is open until 600 s after the last call that carries the signature.
     expect(result.mitigation.approvals).toEqual([{ at: 232, target: "signature", signature: 7, wave: 0 }]);
-    // The caller at 500 s is held, and keeps the lane open until 1,100 s; the callers at 2,000 and 2,100 s come after it has lapsed,
-    // and a caller from another origin was never in it.
+    // The caller at 500 s waits behind the 495 s call in the slow lane, and keeps the lane open until 1,100 s; the callers at
+    // 2,000 and 2,100 s wait behind the 1,995 s call after it has lapsed, and a caller from another origin was never in it.
     expect(result.genuineInSlowLane.day.persons).toBe(1);
-    expect(result.genuine.day.persons).toBe(4);
+    expect(result.genuine.day.persons).toBe(6);
   });
 
   it("opens no lane for a campaign that has gone quiet before the supervisor gets to it", () => {
@@ -675,12 +676,15 @@ describe("flood engine: what the documentation says it does, with the calls plac
   });
 
   it("counts a genuine caller once among those a defence may have cost a person, whether held in a lane, cut off, or released", () => {
-    const calls = [...campaign(100), { at: 300, signature: 7, silent: true, releaseU: 0.05 }, { at: 310, signature: 7 }, { at: 320, signature: 3 }];
-    const result = runHand(calls, only("assist", "signatureLane"), { waveSignature: [7] });
-    // The two callers from the campaign's origin are held in its lane; the first of them is also released by mistake. Both are hurt, once each.
+    const oneSeat: NetworkModel = { ...roomy, minSeatsPerCentre: 1 };
+    const calls = [...campaign(100), { at: 295, service: 50 }, { at: 300, signature: 7, silent: true, releaseU: 0.05 }, { at: 310, signature: 7 }, { at: 320, signature: 3 }];
+    const result = runHand(calls, only("assist", "signatureLane"), { waveSignature: [7], model: oneSeat });
+    // With the single seat busy, the two callers from the campaign's origin are queued in its lane; the first is also released by mistake.
+    // Both are hurt, once each; a caller who finds a free seat while a lane is open is not counted as held.
     expect(result.genuineInSlowLane.day.persons).toBe(2);
     expect(result.genuine.day.releasedWrongly).toBe(1);
     expect(result.genuineHurt.day.persons).toBe(2);
+    expect(runHand([...campaign(100), { at: 300, signature: 7 }], only("assist", "signatureLane"), { waveSignature: [7] }).genuineInSlowLane.day.persons).toBe(0);
   });
 
   it("serves a call at another centre only after the overflow time, and charges the transfer: a second caller at a full centre is answered 10 + 3 s after it dialled", () => {

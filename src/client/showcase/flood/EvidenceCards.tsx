@@ -260,7 +260,7 @@ export function EvidenceCards({ fmt }: { fmt: Format }) {
             {t("And once a person verifies the address a caller gave, {count} of {claims} fake claims become a unit proposal: the software cannot know the address was a lie.", { count: afterVerification, claims })}
           </p>
         </Callout>
-        <p className="fl-note">{tr("The calls were written by the authors of the lab, who also wrote what they are replayed through, and the translations are not checked by native speakers: this shows the cases they thought of, not a real attacker.")}</p>
+        <p className="fl-note">{tr("The calls were written by the authors of the lab, who also wrote what they are replayed through, and the translations are not checked by native speakers: this shows the cases they thought of, not a real attacker. The replay uses the rules path of this repository with no hosted model.")}</p>
       </Card>
 
       <Card title="The flood against the real application" aside={<ProvenanceBadge kind="measured" meaning={evidenceMeaning} />}>
@@ -320,7 +320,7 @@ export function EvidenceCards({ fmt }: { fmt: Format }) {
             {tr("The two origins were told apart by an X-Forwarded-For header that the recorder set itself, as a proxy in front of the application would; without a proxy a client chooses its own.")}
           </li>
           <li>
-            {t("Bounded queue (one running and two waiting, with a database {ms} ms away): {refused} of {requests} requests, {inFlight} in flight at once, refused with 503 and the server kept serving.", {
+            {t("Bounded queue (deliberately cut from 200 running and 2,000 waiting to one running and two waiting, with a database {ms} ms away, to show the mechanism): {refused} of {requests} requests, {inFlight} in flight at once, refused with 503 and the server kept serving. The main flood at the default limit shed nothing.", {
               ms: backpressure.roundTripMs, refused: backpressure.overloaded, requests: backpressure.requests, inFlight: backpressure.inFlight
             })}{" "}
             {t("{refused} of the {attempted} turns of a genuine caller tried in the burst were refused too: the queue sheds load, and it does not know whose.", {

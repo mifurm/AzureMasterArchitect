@@ -115,7 +115,7 @@ export const defaultOperations: OperationsProfile = {
   // times the usual volume for the hour or more: the 30-second target (95 %) is missed by a wide margin, by a surge and not by a
   // thin roster at a shift change, for long enough that a duty manager acts. Without the volume condition (set to 1) the model's
   // own roster, which trails the demand profile by an hour, trips the rule on 15 of 200 ordinary days, always before ten o'clock,
-  // and on 43 of 200 Midsummer-baseline days (docs/rogue-call-flood.md, 9.8; report.test.ts holds this text to the model), which no
+  // and on 43 of 200 Midsummer-baseline days (docs/rogue-call-flood.md, §5; report.test.ts holds this text to the model), which no
   // duty manager would treat as an overload.
   overload: { serviceLevelBelow: 0.7, recoveredAbove: 0.9, sustainedSeconds: 600, arrivalsAbove: 1.5, windowMinutes: 10, minFailures: 30, calmFailures: 10 },
   callIn: { delaySeconds: 2_700, extraShare: 0.25, durationSeconds: 6 * 3_600 },
