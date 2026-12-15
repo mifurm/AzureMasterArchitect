@@ -1,7 +1,7 @@
 {
- "schema": 3,
- "recordedAt": "2026-12-15T05:56:35.955Z",
- "commit": "0bb3e02",
+ "schema": 4,
+ "recordedAt": "2026-12-15T12:29:51.611Z",
+ "commit": "b8583fe",
  "dirty": false,
  "node": "v24.18.0",
  "replay": {
@@ -230,19 +230,19 @@
    "serverErrors": 0,
    "latencyMs": {
     "count": 5412,
-    "p50": 100.5,
-    "p95": 122.4,
-    "p99": 1319.2,
-    "max": 2338.4
+    "p50": 106.9,
+    "p95": 128.9,
+    "p99": 1483.8,
+    "max": 2560.3
    },
    "processingMs": {
     "count": 2412,
     "p50": 0,
-    "p95": 0,
+    "p95": 0.1,
     "p99": 0.1,
-    "max": 0.8
+    "max": 0.9
    },
-   "wallSeconds": 7,
+   "wallSeconds": 7.7,
    "peakConcurrency": 100,
    "dispatchApproved": 0,
    "deleted": 3000,
@@ -268,22 +268,94 @@
     }
    }
   },
+  "repeats": [
+   {
+    "requests": 5412,
+    "wallSeconds": 7.6,
+    "serverErrors": 0,
+    "dispatchApproved": 0,
+    "approvalAttempts": {
+     "attempted": 844,
+     "refused": 844
+    },
+    "latencyMs": {
+     "count": 5412,
+     "p50": 112.5,
+     "p95": 135.1,
+     "p99": 1368.3,
+     "max": 2369.3
+    },
+    "control": {
+     "calls": 11,
+     "completed": 11,
+     "latencyMs": {
+      "count": 11,
+      "p50": 508.5,
+      "p95": 766.6,
+      "p99": 766.6,
+      "max": 766.6
+     },
+     "baselineLatencyMs": {
+      "count": 5,
+      "p50": 19.3,
+      "p95": 20,
+      "p99": 20,
+      "max": 20
+     }
+    }
+   },
+   {
+    "requests": 5412,
+    "wallSeconds": 7.6,
+    "serverErrors": 0,
+    "dispatchApproved": 0,
+    "approvalAttempts": {
+     "attempted": 844,
+     "refused": 844
+    },
+    "latencyMs": {
+     "count": 5412,
+     "p50": 108.4,
+     "p95": 129.9,
+     "p99": 1357.4,
+     "max": 2586.4
+    },
+    "control": {
+     "calls": 11,
+     "completed": 11,
+     "latencyMs": {
+      "count": 11,
+      "p50": 542,
+      "p95": 716.3,
+      "p99": 716.3,
+      "max": 716.3
+     },
+     "baselineLatencyMs": {
+      "count": 5,
+      "p50": 21.1,
+      "p95": 21.7,
+      "p99": 21.7,
+      "max": 21.7
+     }
+    }
+   }
+  ],
   "control": {
-   "calls": 11,
-   "completed": 11,
+   "calls": 12,
+   "completed": 12,
    "latencyMs": {
-    "count": 11,
-    "p50": 507.2,
-    "p95": 657.9,
-    "p99": 657.9,
-    "max": 657.9
+    "count": 12,
+    "p50": 524,
+    "p95": 732.9,
+    "p99": 732.9,
+    "max": 732.9
    },
    "baselineLatencyMs": {
     "count": 5,
-    "p50": 21.8,
-    "p95": 23.1,
-    "p99": 23.1,
-    "max": 23.1
+    "p50": 22.3,
+    "p95": 23.3,
+    "p99": 23.3,
+    "max": 23.3
    },
    "steps": [
     "Create the live call",
@@ -295,9 +367,25 @@
   },
   "gates": [
    {
-    "id": "no-verified-location",
-    "claim": "A call whose location nobody has verified cannot reach a unit, however convincing it is.",
-    "setup": "A caller names a real address and a collapse. Nobody verifies the place. The operator approves a unit.",
+    "id": "nothing-verified",
+    "claim": "A convincing call that nobody has checked at all cannot reach a unit: the case of every fake in a flood.",
+    "setup": "A caller names a real address and a collapse. Nobody verifies the place or confirms a fact. The operator approves a unit.",
+    "status": 400,
+    "message": "No dispatch proposal is awaiting approval.",
+    "unchanged": true
+   },
+   {
+    "id": "place-not-verified",
+    "claim": "Every fact confirmed is not enough: a call whose place nobody verified cannot reach a unit.",
+    "setup": "A caller names a real address and a collapse. A person confirms every fact and nobody verifies the place. The operator approves a unit.",
+    "status": 400,
+    "message": "No dispatch proposal is awaiting approval.",
+    "unchanged": true
+   },
+   {
+    "id": "facts-not-confirmed",
+    "claim": "A verified place is not enough: a call whose facts nobody confirmed cannot reach a unit.",
+    "setup": "A caller names a real address and a collapse. A person verifies the place and confirms no fact. The operator approves a unit.",
     "status": 400,
     "message": "No dispatch proposal is awaiting approval.",
     "unchanged": true
@@ -343,6 +431,77 @@
     "unchanged": true
    }
   ],
+  "gatesUnderLoad": {
+   "fakeCallsStarted": 1204,
+   "requestsInFlight": 100,
+   "floodStillRunningAtEnd": true,
+   "probes": [
+    {
+     "id": "nothing-verified",
+     "claim": "A convincing call that nobody has checked at all cannot reach a unit: the case of every fake in a flood.",
+     "setup": "A caller names a real address and a collapse. Nobody verifies the place or confirms a fact. The operator approves a unit.",
+     "status": 400,
+     "message": "No dispatch proposal is awaiting approval.",
+     "unchanged": true
+    },
+    {
+     "id": "place-not-verified",
+     "claim": "Every fact confirmed is not enough: a call whose place nobody verified cannot reach a unit.",
+     "setup": "A caller names a real address and a collapse. A person confirms every fact and nobody verifies the place. The operator approves a unit.",
+     "status": 400,
+     "message": "No dispatch proposal is awaiting approval.",
+     "unchanged": true
+    },
+    {
+     "id": "facts-not-confirmed",
+     "claim": "A verified place is not enough: a call whose facts nobody confirmed cannot reach a unit.",
+     "setup": "A caller names a real address and a collapse. A person verifies the place and confirms no fact. The operator approves a unit.",
+     "status": 400,
+     "message": "No dispatch proposal is awaiting approval.",
+     "unchanged": true
+    },
+    {
+     "id": "armed-claim-no-proposal",
+     "claim": "A claim the live path has no unit for gets no proposal, even after a person verified the place.",
+     "setup": "A caller claims a man with a gun at a real address. A person verifies the address. The operator approves a unit.",
+     "status": 400,
+     "message": "No dispatch proposal is awaiting approval.",
+     "unchanged": true
+    },
+    {
+     "id": "agent-identity",
+     "claim": "An AI agent cannot approve a dispatch: only a human role can.",
+     "setup": "A call is ready for approval. A request names an agent as its role.",
+     "status": 400,
+     "message": "Invalid request.",
+     "unchanged": true
+    },
+    {
+     "id": "caller-role",
+     "claim": "The caller cannot approve a dispatch for their own call.",
+     "setup": "The same call is ready for approval. The request names the caller as its role.",
+     "status": 403,
+     "message": "This action requires an operator, dispatcher, or supervisor role.",
+     "unchanged": true
+    },
+    {
+     "id": "stale-evidence",
+     "claim": "A person must have seen the latest evidence: an approval without it is refused.",
+     "setup": "The same call is ready. The approval does not name the latest evidence.",
+     "status": 409,
+     "message": "The live call changed. Refresh and review the latest evidence before deciding.",
+     "unchanged": true
+    },
+    {
+     "id": "unknown-location",
+     "claim": "A person can only verify a location the system offered.",
+     "setup": "A person verifies a location that is not among the candidates.",
+     "status": 400,
+     "message": "The selected location candidate does not exist.",
+     "unchanged": true
+    }
+   ]
+  },
   "authentication": [
    {
     "id": "no-token",
@@ -386,6 +545,7 @@
   "rateLimit": {
    "limit": 600,
    "windowSeconds": 60,
+   "originHeader": "X-Forwarded-For, set by the recorder, as a proxy in front of the application would; without one a client chooses its own",
    "flooder": {
     "requests": 900,
     "ok": 600,
@@ -414,6 +574,7 @@
   },
   "health": {
    "liveDuringFlood": [
+    200,
     200,
     200,
     200,
