@@ -2,8 +2,8 @@ import { calibratedModel, intervalOf, type Interval, type NetworkModel } from ".
 import { runFlood, type FloodRun } from "./engine.js";
 import { presetById, presets, rungById, rungs, type PresetId, type Rung, type RungId } from "./ladder.js";
 import { firstAtOrAfter, lost, middleDay, share, typicalDay } from "./measures.js";
-import { defaultProfiles, generateFloodDay, type FloodProfiles, type FloodScenario } from "./traffic.js";
-import { archetypeIds, callerKinds, type ArchetypeId, type ArchetypeProfile, type Wave } from "./types.js";
+import { countByKind, defaultProfiles, generateFloodDay, type FloodProfiles, type FloodScenario } from "./traffic.js";
+import { archetypeIds, type ArchetypeId, type ArchetypeProfile, type Wave } from "./types.js";
 
 /** What the screen sets: which flood, how big, whether the AI plane is up, and every assumption behind it. */
 export interface StudySettings {
@@ -213,12 +213,10 @@ export function* studySteps(
   for (let replication = 0; replication < settings.reps; replication += 1) {
     const seed = replicationSeed(settings, replication);
     const draws = generateFloodDay(seed, model, scenario, settings.profiles);
-    for (let person = 0; person < draws.persons; person += 1) {
-      const kind = callerKinds[draws.kind[person]];
-      if (kind === "genuine") callers.genuine += 1;
-      else if (kind === "nuisance") callers.nuisance += 1;
-      else callers.rogue += 1;
-    }
+    const census = countByKind(draws);
+    callers.genuine += census.genuine;
+    callers.nuisance += census.nuisance;
+    callers.rogue += archetypeIds.reduce((sum, id) => sum + census[id], 0);
     rungSet.forEach((rung, index) => {
       samples[index].push(sampleOf(runFlood({
         draws, model, profiles: settings.profiles, scenario, defences: rung.defences, aiPlaneUp: settings.aiPlaneUp

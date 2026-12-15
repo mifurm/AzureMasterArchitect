@@ -103,7 +103,8 @@ export interface OperationsProfile {
     fairShare: number;
     /**
      * A signature lane lapses after this long without a call carrying the signature, and has to be detected and approved again.
-     * The located-first lane lapses after the waits have been back under the overload limit for this long.
+     * The located-first lane lapses after the service level has been back to normal (few calls late or lost, or the level above its
+     * recovery limit) for this long.
      */
     quietSeconds: number;
   };

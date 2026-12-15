@@ -320,7 +320,7 @@ export const generateFloodDay = (
   return draws;
 };
 
-/** How many persons of each kind a day holds, for the screen and the tests. */
+/** How many persons of each kind a day holds: who is in the day, and what the accounting of a run is held to. */
 export const countByKind = (draws: FloodDraws): Record<CallerKind, number> => {
   const counts = Object.fromEntries(callerKinds.map((kind) => [kind, 0])) as Record<CallerKind, number>;
   for (let person = 0; person < draws.persons; person += 1) counts[callerKinds[draws.kind[person]]] += 1;
