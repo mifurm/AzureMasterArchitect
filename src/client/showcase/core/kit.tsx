@@ -96,7 +96,7 @@ export function Stat({ label, value, sub, provenance, provenanceMeaning, tone = 
   );
 }
 
-export function Slider({ label, value, min, max, step = 1, unit = "", onChange, hint, format, provenance, id }: {
+export function Slider({ label, value, min, max, step = 1, unit = "", onChange, hint, format, provenance, id, disabled }: {
   label: string;
   value: number;
   min: number;
@@ -108,16 +108,18 @@ export function Slider({ label, value, min, max, step = 1, unit = "", onChange, 
   format?: (value: number) => string;
   provenance?: Provenance;
   id?: string;
+  /** A slider that does nothing until something else is switched on says so, and cannot be moved. */
+  disabled?: boolean;
 }) {
   const { tr } = useI18n();
   const inputId = id ?? `k-slider-${label.replace(/\W+/g, "-").toLowerCase()}`;
   return (
-    <label className="k-slider" htmlFor={inputId}>
+    <label className={`k-slider${disabled ? " k-slider-off" : ""}`} htmlFor={inputId}>
       <span className="k-slider-top">
         <span>{tr(label)}</span>
         <b>{format ? format(value) : `${value}${unit}`}</b>
       </span>
-      <input id={inputId} type="range" min={min} max={max} step={step} value={value}
+      <input id={inputId} type="range" min={min} max={max} step={step} value={value} disabled={disabled}
         onChange={(event) => onChange(Number(event.target.value))} />
       {(hint || provenance) && (
         <span className="k-slider-hint">{hint && tr(hint)} {provenance && <ProvenanceBadge kind={provenance} />}</span>

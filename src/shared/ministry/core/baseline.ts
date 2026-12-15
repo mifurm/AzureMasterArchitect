@@ -26,6 +26,11 @@ export const sources = {
     url: "https://112.fi/-/hatatekstiviestien-maara-kasvoi",
     date: "2026-09-03"
   },
+  midsummer2026: {
+    label: "112.fi: Juhannuksena eniten tehtäviä ensihoidolle, hätäilmoituksia yhteensä 28 115 (22 Jun 2026)",
+    url: "https://112.fi/-/juhannuksena-eniten-tehtavia-ensihoidolle-hatailmoituksia-yhteensa-28-115",
+    date: "2026-06-22"
+  },
   budget2027: {
     label: "Talousarvioesitys 2027: Hätäkeskuslaitos (2025 actuals, 2026–2027 targets)",
     url: "https://budjetti.vm.fi/indox/sisalto.jsp?lang=fi&maindoc=/2027/tae/hallituksenEsitys/hallituksenEsitys.xml&id=/2027/tae/hallituksenEsitys/YksityiskohtaisetPerustelut/26/30/02/02.html"

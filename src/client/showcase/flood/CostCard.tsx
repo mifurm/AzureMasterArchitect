@@ -18,6 +18,8 @@ export function CostCard({ study, selected, fmt }: CostCardProps) {
   const worse = chosen.unlocatable.notReached.mean > today.unlocatable.notReached.mean + 0.005;
   const held = chosen.inSlowLane.persons.mean >= 0.5;
   const cut = chosen.throttled.persons.mean >= 0.5;
+  const { defences } = chosen.rung;
+  const released = chosen.releasedWrongly.mean;
   /** The same figure on the rung before this one, so that what this rung adds to the price is not hidden behind the first rung. */
   const rungBefore = (text: string | null): string => (before && text ? ` · ${text}` : "");
   const heldNote = held
@@ -59,12 +61,17 @@ export function CostCard({ study, selected, fmt }: CostCardProps) {
         <Stat
           label="Calls only a person can judge" value={fmt.number(chosen.humanJudgementCalls.mean)} provenance="modelled"
           tone={chosen.humanJudgementCalls.mean > 0 ? "warn" : "plain"}
-          sub="answered calls that claim an emergency at a real address: with no position to compare, nothing in the software can tell them from a real one"
+          sub="answered fake calls that name an address and have no handset position to compare it with: nothing in the software can tell them from a real one"
         />
         <Stat
-          label="Genuine silent callers released by mistake" value={fmt.number(chosen.releasedWrongly.mean, 2)} provenance="modelled"
+          label="Genuine silent callers released by mistake"
+          value={!defences.assist ? "–" : released >= 0.005 ? fmt.number(released, 2) : tr("none")} provenance="modelled"
           tone="plain"
-          sub="per day: the price of a flag, when an operator trusts it on a caller who could not speak"
+          sub={!defences.assist
+            ? tr("this rung has no assistant, so no call is flagged and none is released")
+            : released >= 0.005
+              ? tr("per day: the price of a flag, when an operator trusts it on a caller who could not speak")
+              : tr("in these days. A release needs a genuine caller who cannot speak, who shares the campaign's origin and whose call is flagged, and an operator who trusts the flag: rare by assumption, and not shown to be impossible")}
         />
       </div>
       <p className="fl-note">

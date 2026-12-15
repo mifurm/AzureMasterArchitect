@@ -5,6 +5,10 @@
 }
 
 .fl-stack { display: grid; gap: 14px; }
+/* The kit sets a provenance badge in 8.5px and a stat label in 9.5px, enough for a glance; on this page they are read. */
+.fl-root .k-badge { font-size: max(11px, var(--fs-floor, 0px)); }
+.fl-root .k-stat-label { font-size: max(11px, var(--fs-floor, 0px)); }
+.fl-lede { margin: 0; color: var(--text-2); font-size: 14px; line-height: 1.6; max-width: 80ch; }
 /* A card's body is a grid, whose children would not shrink below the width of their widest table: let them, and let the table scroll. */
 .fl-root .k-card-body > * { min-width: 0; }
 .fl-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 14px; align-items: start; }

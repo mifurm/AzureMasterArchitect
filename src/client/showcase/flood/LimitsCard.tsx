@@ -20,9 +20,12 @@ export const weaknesses = [
   "A lane or a block takes effect for the calls that arrive after it is approved: calls already waiting stay where they are. Staff called in stay until the next whole-hour roster change after their time is up.",
   "The located-first lane is assumed to know a call's position the moment the call arrives. In life the network's positioning request takes up to ten seconds, and a HarmonyOS phone sends its position once, at about twenty, so a lane would decide a little later.",
   "The model has no limit on how many calls the line can hold: every call waits for as long as its caller does. A real network has a limit, beyond which a caller hears a busy tone.",
-  "A carrier's block assumes that the carriers may, and can, remove most of an origin's calls at the Agency's request. Whether they may do so for an origin that also carries emergency calls is not examined here.",
+  "The lanes and the block rest on a legal and operational premise that is not examined: that the Agency may hold a call back on what the network says about where it came from (the campaign lane and the located-first lane), and that the carriers may, and can, remove most of an origin's calls at the Agency's request, for an origin that also carries emergency calls (the block).",
+  "The defences are a target too. An attacker who knows that a lane holds back what looks like one campaign, and that a block cuts off one origin, can make a campaign look like a hospital, an alarm centre or a carrier's busiest number range, so that a defence delays or cuts off the genuine callers who share it. The lab prices the genuine callers who happen to share an origin, but not an attacker who chooses the origin on purpose.",
+  "Text messages to 112 are not modelled. The text service for people who are deaf or cannot speak lost its registration requirement at the end of June 2025, so a text can now be sent from any number: 23,000 texts in the first half of 2026 against 4,600 a year before, only a small share of them about an urgent emergency (112.fi). A flood of fake texts would meet a different queue and different defences, and this lab does not say how it would fare.",
+  "The assistant's script for a caller who says they dialled by mistake is not in the queue model. In the replay it finishes 15 of 40 autodial calls, and its reply invites the caller to say so if help is needed; in the model every call is answered by a person, so the saving is not counted. A caller who says \"wrong number\" under duress, or a flood that learns to say it, is not examined.",
   "The AI plane is assumed to work. A flood aimed at it, or a model that is fooled by a hoax, belongs to the AI assurance gate and to the safety replay, not to the queue model.",
-  "The safety replay uses fake calls written by the people who wrote what they are replayed through. The live test ran on one machine against an in-memory database, with authentication off and the rate limiter lifted for the flood, and called no hosted model. Both show how the software behaves, not how a deployment would."
+  "The safety replay uses fake calls written by the people who wrote what they are replayed through. The live test ran on one machine against an in-memory database, in one process shared with the load generator, with authentication off and the rate limiter lifted for the flood, and called no hosted model. Both show how the software behaves, not how a deployment would."
 ] as const;
 
 export const pilotQuestions = [
@@ -31,7 +34,8 @@ export const pilotQuestions = [
   "How long do genuine callers wait before they hang up, and how many dial again?",
   "How fast can a duty manager, a supervisor and the carriers act, and who is reachable at three in the morning?",
   "How skewed is real traffic by carrier and number range, and how often would a carrier outage look like a campaign?",
-  "How many of the genuine callers a lane would catch are the ones who cannot be found, and what happens to them?"
+  "How many of the genuine callers a lane would catch are the ones who cannot be found, and what happens to them?",
+  "How many of the texts to 112, which anyone can now send from any number, are fakes, and what would a flood of them cost the people who answer them?"
 ] as const;
 
 const percent = (share: number): string => `${Math.round(share * 1_000) / 10} %`;
@@ -139,7 +143,7 @@ export function LimitsCard({ settings }: { settings: StudySettings }) {
         </details>
       </Card>
       <Card title="Sources">
-        <SourceList sources={[sources.cisaTdos, sources.arizonaAutodial2016, sources.callerLocation, sources.statistics2025, sources.swattingSurvey2026]} />
+        <SourceList sources={[sources.cisaTdos, sources.arizonaAutodial2016, sources.callerLocation, sources.accounts2025, sources.statistics2025, sources.midsummer2026, sources.statisticsH12026, sources.swattingSurvey2026]} />
       </Card>
     </div>
   );

@@ -16,14 +16,14 @@ interface ControlsProps {
   fmt: Format;
 }
 
-const percent = (value: number): string => `${Math.round(value * 100)} %`;
+const percent = (value: number): string => `${Math.round(value * 100)}\u00a0%`;
 
 /** Which flood, how big, how hard to place on a map, and the few assumptions the answer leans on most. */
 export function Controls({ inputs, onInputs, onRun, stale, running, progress, fmt }: ControlsProps) {
   const { t, tr, locale } = useI18n();
   const preset = presetById(inputs.presetId);
   const set = (change: Partial<LabInputs>) => onInputs({ ...inputs, ...change });
-  const fraction = (value: number): string => `${(value * 100).toLocaleString(locale, { maximumFractionDigits: 1 })} %`;
+  const fraction = (value: number): string => `${(value * 100).toLocaleString(locale, { maximumFractionDigits: 1 })}\u00a0%`;
   return (
     <Card title="Choose the flood" aside={<ProvenanceBadge kind="modelled" />}>
       <ul className="fl-presets" aria-label={tr("Attacks")}>
@@ -48,14 +48,16 @@ export function Controls({ inputs, onInputs, onRun, stale, running, progress, fm
         <div>
           <Toggle label="Set the share of fake calls that cannot be placed on a map" checked={inputs.setNoPosition}
             hint="otherwise each attack uses its own" onChange={(setNoPosition) => set({ setNoPosition })} />
-          <Slider label="Fake calls with no usable position" value={inputs.noPositionShare} min={0} max={1} step={0.05} format={percent}
-            provenance="modelled" onChange={(noPositionShare) => set({ noPositionShare, setNoPosition: true })} />
+          <Slider label="Fake calls with no usable position" value={inputs.noPositionShare} min={0} max={1} step={0.05}
+            format={(value) => (inputs.setNoPosition ? percent(value) : tr("each attack's own"))} disabled={!inputs.setNoPosition}
+            provenance="modelled" onChange={(noPositionShare) => set({ noPositionShare })} />
         </div>
         <div>
           <Toggle label="Set the share of the flood that hides from the detector" checked={inputs.setEvasion}
             hint="rotating numbers, other carriers" onChange={(setEvasion) => set({ setEvasion })} />
-          <Slider label="Calls that evade the signature" value={inputs.evasion} min={0} max={0.9} step={0.05} format={percent}
-            provenance="modelled" onChange={(evasion) => set({ evasion, setEvasion: true })} />
+          <Slider label="Calls that evade the signature" value={inputs.evasion} min={0} max={0.9} step={0.05}
+            format={(value) => (inputs.setEvasion ? percent(value) : tr("each attack's own"))} disabled={!inputs.setEvasion}
+            provenance="modelled" onChange={(evasion) => set({ evasion })} />
         </div>
         <Slider label="Genuine calls with no usable position" value={inputs.genuineNoPosition} min={0.01} max={0.2} step={0.01} format={percent}
           hint="not published; decides what a located-first lane costs" provenance="modelled"

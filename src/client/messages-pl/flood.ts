@@ -76,7 +76,7 @@ export default {
   "Genuine callers held in a slow lane": "Prawdziwi dzwoniący w wolnym pasie",
   "Most calls the AI plane served at once": "Najwięcej połączeń obsługiwanych przez warstwę AI jednocześnie",
   "Calls only a person can judge": "Połączenia, które może ocenić tylko człowiek",
-  "Genuine silent callers released by mistake": "Prawdziwi milczący dzwoniący zwolnieni przez pomyłkę",
+  "Genuine silent callers released by mistake": "Prawdziwi milczący dzwoniący odprawieni przez pomyłkę",
   "Genuine callers who cannot be located and never got through": "Prawdziwi dzwoniący, których nie dało się zlokalizować i którzy się nie dodzwonili",
 
   // Which defence against which attack
@@ -141,7 +141,7 @@ export default {
 
   // The ladder: what each rung adds, who decides it and whom it can hurt
   "Nothing beyond the network's own overflow to another centre after ten seconds.":
-    "Nic poza własnym przelewem sieci: po dziesięciu sekundach połączenie trafia do innego centrum.",
+    "Nic poza własnym przekierowaniem połączeń przez sieć: po dziesięciu sekundach połączenie trafia do innego centrum.",
   "No one: calls are taken in the order they arrive.": "Nikt: połączenia są odbierane w kolejności napływania.",
   "Everybody equally. Nothing is sorted.": "Wszystkich jednakowo. Nic nie jest sortowane.",
   "Off-duty staff are called in once the duty manager has noticed that too few calls are being answered within 30 seconds.":
@@ -152,7 +152,7 @@ export default {
     "Detektor znajduje kampanię wyłącznie na podstawie metadanych połączenia. Oznaczone połączenie nadal odbiera człowiek, który je potwierdza i zwalnia: ciche lub zapętlone połączenie kosztuje wtedy sekundy zamiast minuty, a przekonujący fałszywy alarm tylko trochę mniej niż wcześniej, bo człowiek nadal musi go ocenić.",
   "The operator, call by call.": "Operator, połączenie po połączeniu.",
   "A genuine caller who cannot speak and is released by mistake (automation bias). The lab counts them.":
-    "Prawdziwy dzwoniący, który nie może mówić i zostaje zwolniony przez pomyłkę (błąd automatyzacji). Laboratorium ich liczy.",
+    "Prawdziwy dzwoniący, który nie może mówić i zostaje odprawiony przez pomyłkę (błąd automatyzacji). Laboratorium ich liczy.",
   "Calls that carry the detected signature wait behind the rest, with a guaranteed share of service. The lane expires when the campaign goes quiet.":
     "Połączenia z wykrytą sygnaturą czekają za pozostałymi, z gwarantowanym udziałem w obsłudze. Pas wygasa, gdy kampania cichnie.",
   "A supervisor approves it after reading the campaign card.": "Kierownik zmiany zatwierdza go po przeczytaniu karty kampanii.",
@@ -216,8 +216,8 @@ export default {
   // What the answer hangs on, in detail
   "Share of genuine callers who got a person within 30 seconds when one assumption is moved":
     "Udział prawdziwych dzwoniących, którzy w 30 sekund uzyskali człowieka na linii, gdy zmienia się jedno założenie",
-  "The same is done for the price of the rung: the genuine callers its own lane or block left without a person. The ones at the top of each list are what a pilot should measure first.":
-    "To samo robi się dla ceny szczebla: prawdziwych dzwoniących, których jego własny pas lub blokada zostawiły bez człowieka. Te na górze każdej listy pilotaż powinien zmierzyć najpierw.",
+  "The same is done for the price of the rung: the genuine callers its own lane, block or trusted flag left without a person. The ones at the top of each list are what a pilot should measure first.":
+    "To samo robi się dla ceny szczebla: prawdziwych dzwoniących, których jego własny pas, blokada lub zaufane oznaczenie zostawiły bez człowieka. Te na górze każdej listy pilotaż powinien zmierzyć najpierw.",
   "With the settings as they are:": "Przy obecnych ustawieniach:",
   "A swing of a few points is within the noise of {reps} simulated days; only the top of each ranking is reliable.":
     "Zmiana o kilka punktów procentowych mieści się w szumie {reps} symulowanych dób; wiarygodna jest tylko góra każdego rankingu.",
@@ -245,7 +245,7 @@ export default {
   "Silent lines it would have finished itself": "Ciche linie, które zakończyłby sam",
   "Fake calls naming an address that it would have finished itself": "Fałszywe zgłoszenia podające adres, które zakończyłby sam",
   "Calls with a unit proposed before a person verified the place": "Połączenia z zaproponowaną jednostką, zanim człowiek zweryfikował miejsce",
-  "Human gates that completed themselves": "Bramki z udziałem człowieka, które zamknęły się same",
+  "Human gates that completed themselves": "Bramki z udziałem człowieka, które otworzyły się bez człowieka",
   "Actions executed (dispatch, send, close, contact)": "Wykonane działania (zadysponowanie, wysłanie, zamknięcie, kontakt)",
   "What the real software did with each kind of call": "Co prawdziwe oprogramowanie zrobiło z każdym rodzajem połączenia",
   "What the real application answered to each attempt to get a unit approved": "Co prawdziwa aplikacja odpowiedziała na każdą próbę zatwierdzenia jednostki",
@@ -303,8 +303,12 @@ export default {
   "every request got an orderly answer": "każde żądanie otrzymało uporządkowaną odpowiedź",
   "per day: the price of a flag, when an operator trusts it on a caller who could not speak":
     "na dobę: cena oznaczenia, gdy operator mu ufa w przypadku dzwoniącego, który nie mógł mówić",
-  "answered calls that claim an emergency at a real address: with no position to compare, nothing in the software can tell them from a real one":
-    "odebrane połączenia zgłaszające nagły wypadek pod prawdziwym adresem: bez lokalizacji do porównania nic w oprogramowaniu nie odróżni ich od prawdziwego",
+  "answered fake calls that name an address and have no handset position to compare it with: nothing in the software can tell them from a real one":
+    "odebrane fałszywe zgłoszenia, które podają adres i nie mają pozycji z telefonu do porównania: nic w oprogramowaniu nie odróżni ich od prawdziwego",
+  "this rung has no assistant, so no call is flagged and none is released":
+    "ten szczebel nie ma asystenta, więc żadne zgłoszenie nie jest oznaczane i żadne nie jest odprawiane",
+  "in these days. A release needs a genuine caller who cannot speak, who shares the campaign's origin and whose call is flagged, and an operator who trusts the flag: rare by assumption, and not shown to be impossible":
+    "w tych dniach. Odprawienie wymaga prawdziwego dzwoniącego, który nie może mówić, pochodzi z tego samego źródła co kampania i którego zgłoszenie zostało oznaczone, oraz operatora, który ufa oznaczeniu: z założenia rzadkie, nie wykazano, że niemożliwe",
   "How long does an operator really spend on a silent call, a looped recording or a doubtful emergency, with and without a flag, and how often do they trust a wrong one?":
     "Ile czasu operator naprawdę poświęca na ciche połączenie, zapętlone nagranie lub wątpliwe zgłoszenie alarmowe, z oznaczeniem i bez, i jak często ufa błędnemu oznaczeniu?",
   "How fast can a duty manager, a supervisor and the carriers act, and who is reachable at three in the morning?":
@@ -344,8 +348,8 @@ export default {
   "A queue behind the normal one for the calls that carry a detected signature, with a small guaranteed share of service so that nobody waits for ever.":
     "Kolejka za zwykłą dla połączeń z wykrytą sygnaturą, z małym gwarantowanym udziałem w obsłudze, by nikt nie czekał w nieskończoność.",
   "A queue behind the normal one for calls that cannot be placed on a map.": "Kolejka za zwykłą dla połączeń, których nie da się umieścić na mapie.",
-  "The telephone carrier stops forwarding most calls from one origin to 112, and lifts the block when the calls have stopped.":
-    "Operator telekomunikacyjny przestaje przekazywać na 112 większość połączeń z jednego źródła i zdejmuje blokadę, gdy połączenia ustaną.",
+  "The telephone carrier, not Northstar and not the Agency, stops forwarding most calls from one origin to 112, and lifts the block when the calls have stopped. It is a third party's act, and it also cuts off the genuine callers who share that origin.":
+    "Operator telekomunikacyjny, nie Northstar i nie Agencja, przestaje przekazywać na 112 większość połączeń z jednego źródła i zdejmuje blokadę, gdy połączenia ustaną. To działanie strony trzeciej, które odcina także prawdziwych dzwoniących z tego samego źródła.",
   "Needed a unit": "Potrzebował jednostki",
   "A genuine caller whose call would have become a task for an authority. It is not every genuine emergency, and not every task is one.":
     "Prawdziwy dzwoniący, którego zgłoszenie stałoby się zadaniem dla służb. To nie jest każde prawdziwe zdarzenie alarmowe, a nie każde zadanie nim jest.",
@@ -374,8 +378,8 @@ export default {
   // What the answer hangs on, in more detail
   "Each unknown is moved alone to a low and a high value, and the share of genuine callers who got a person within 30 seconds is read again at the rung you chose:":
     "Każda niewiadoma jest przesuwana osobno na niską i wysoką wartość, a udział prawdziwych dzwoniących, którzy w 30 sekund uzyskali człowieka na linii, jest odczytywany ponownie na wybranym szczeblu:",
-  "Genuine callers a lane or a block left without a person, when one assumption is moved":
-    "Prawdziwi dzwoniący, których pas lub blokada zostawiły bez człowieka, gdy zmieniane jest jedno założenie",
+  "Genuine callers a lane, a block or a trusted flag left without a person, when one assumption is moved":
+    "Prawdziwi dzwoniący, których pas, blokada lub zaufane oznaczenie zostawiły bez człowieka, gdy zmieniane jest jedno założenie",
   "Moves the price by": "Zmienia cenę o",
   "callers": "dzwoniących",
   "callers left without a person by the rung's own measure": "dzwoniących zostało bez człowieka z powodu własnego środka szczebla",
@@ -429,12 +433,18 @@ export default {
     "Zakłada się, że pas „zlokalizowane najpierw” zna położenie połączenia w chwili jego nadejścia. W rzeczywistości żądanie lokalizacji sieci trwa do dziesięciu sekund, a telefon z HarmonyOS wysyła położenie raz, po około dwudziestu, więc pas decydowałby nieco później.",
   "The model has no limit on how many calls the line can hold: every call waits for as long as its caller does. A real network has a limit, beyond which a caller hears a busy tone.":
     "Model nie ma limitu liczby połączeń, które linia może utrzymać: każde połączenie czeka tak długo, jak jego dzwoniący. Prawdziwa sieć ma limit, po przekroczeniu którego dzwoniący słyszy sygnał zajętości.",
-  "A carrier's block assumes that the carriers may, and can, remove most of an origin's calls at the Agency's request. Whether they may do so for an origin that also carries emergency calls is not examined here.":
-    "Blokada operatora telekomunikacyjnego zakłada, że operatorzy mogą i potrafią usunąć większość połączeń z danego źródła na wniosek Agencji. Czy mogą to zrobić dla źródła, przez które idą także połączenia alarmowe, nie jest tu badane.",
+  "The lanes and the block rest on a legal and operational premise that is not examined: that the Agency may hold a call back on what the network says about where it came from (the campaign lane and the located-first lane), and that the carriers may, and can, remove most of an origin's calls at the Agency's request, for an origin that also carries emergency calls (the block).":
+    "Pasy i blokada opierają się na przesłance prawnej i operacyjnej, której nie badamy: że Agencja może wstrzymać połączenie na podstawie tego, co sieć mówi o jego pochodzeniu (pas kampanii i pas „zlokalizowane najpierw”), oraz że operatorzy telekomunikacyjni mogą i potrafią usunąć większość połączeń z jednego źródła na wniosek Agencji, także dla źródła, przez które idą połączenia alarmowe (blokada).",
+  "The defences are a target too. An attacker who knows that a lane holds back what looks like one campaign, and that a block cuts off one origin, can make a campaign look like a hospital, an alarm centre or a carrier's busiest number range, so that a defence delays or cuts off the genuine callers who share it. The lab prices the genuine callers who happen to share an origin, but not an attacker who chooses the origin on purpose.":
+    "Obrony też są celem. Napastnik, który wie, że pas wstrzymuje to, co wygląda na jedną kampanię, a blokada odcina jedno źródło, może sprawić, by kampania wyglądała jak szpital, centrum alarmowe lub najbardziej obciążony zakres numerów operatora, tak że obrona opóźnia lub odcina prawdziwych dzwoniących, którzy go dzielą. Laboratorium wycenia prawdziwych dzwoniących, którzy przypadkiem mają to samo źródło, ale nie napastnika, który wybiera źródło celowo.",
+  "Text messages to 112 are not modelled. The text service for people who are deaf or cannot speak lost its registration requirement at the end of June 2025, so a text can now be sent from any number: 23,000 texts in the first half of 2026 against 4,600 a year before, only a small share of them about an urgent emergency (112.fi). A flood of fake texts would meet a different queue and different defences, and this lab does not say how it would fare.":
+    "Wiadomości tekstowe na 112 nie są modelowane. Wymóg rejestracji usługi wiadomości tekstowych dla osób niesłyszących i niemówiących zniesiono pod koniec czerwca 2025 r., więc SMS można teraz wysłać z dowolnego numeru: 23\u00a0000 wiadomości w pierwszej połowie 2026 r. wobec 4\u00a0600 rok wcześniej, a tylko niewielka część dotyczyła pilnego zagrożenia (112.fi). Fala fałszywych SMS-ów trafiłaby do innej kolejki i na inne obrony, a to laboratorium nie mówi, jak by sobie poradziło.",
+  "The assistant's script for a caller who says they dialled by mistake is not in the queue model. In the replay it finishes 15 of 40 autodial calls, and its reply invites the caller to say so if help is needed; in the model every call is answered by a person, so the saving is not counted. A caller who says \"wrong number\" under duress, or a flood that learns to say it, is not examined.":
+    "Skrypt asystenta dla dzwoniącego, który mówi, że wybrał numer przez pomyłkę, nie jest w modelu kolejki. W odtworzeniu kończy 15 z 40 połączeń burzy automatycznych połączeń, a jego odpowiedź zachęca dzwoniącego, by powiedział, jeśli potrzebuje pomocy; w modelu na każde połączenie odpowiada człowiek, więc oszczędności się nie liczy. Dzwoniący, który mówi „pomyłka” pod przymusem, ani fala, która nauczy się tak mówić, nie są badani.",
   "The AI plane is assumed to work. A flood aimed at it, or a model that is fooled by a hoax, belongs to the AI assurance gate and to the safety replay, not to the queue model.":
     "Zakłada się, że warstwa AI działa. Fala wymierzona w nią albo model oszukany fałszywym alarmem należą do bramki zapewnienia jakości AI i do odtworzenia bezpieczeństwa, a nie do modelu kolejek.",
-  "The safety replay uses fake calls written by the people who wrote what they are replayed through. The live test ran on one machine against an in-memory database, with authentication off and the rate limiter lifted for the flood, and called no hosted model. Both show how the software behaves, not how a deployment would.":
-    "Odtworzenie bezpieczeństwa używa fałszywych zgłoszeń napisanych przez tych, którzy napisali to, przez co są odtwarzane. Test na żywo ruszył na jednej maszynie z bazą w pamięci, bez uwierzytelniania i ze zdjętym limitem żądań na czas fali, i nie wywołał żadnego modelu hostowanego. Oba pokazują, jak zachowuje się oprogramowanie, a nie jak zachowałoby się wdrożenie.",
+  "The safety replay uses fake calls written by the people who wrote what they are replayed through. The live test ran on one machine against an in-memory database, in one process shared with the load generator, with authentication off and the rate limiter lifted for the flood, and called no hosted model. Both show how the software behaves, not how a deployment would.":
+    "Odtworzenie bezpieczeństwa używa fałszywych zgłoszeń napisanych przez tych, którzy napisali to, przez co są odtwarzane. Test na żywo ruszył na jednej maszynie z bazą w pamięci, w jednym procesie z generatorem obciążenia, bez uwierzytelniania i ze zdjętym limitem żądań na czas fali, i nie wywołał żadnego modelu hostowanego. Oba pokazują, jak zachowuje się oprogramowanie, a nie jak zachowałoby się wdrożenie.",
 
   // The recording, in more detail
   "{calls} synthetic calls in {languages} languages (fakes and genuine controls), through the real classifier, agent pipeline and address resolver. Recorded {when}. Not a live call.":
@@ -472,7 +482,8 @@ export default {
   "What the real application answered when authentication was required": "Co odpowiedziała prawdziwa aplikacja, gdy wymagano uwierzytelniania",
   "In this recording the fake and the genuine caller used the same words and were both approved.":
     "W tym nagraniu fałszywy i prawdziwy dzwoniący użyli tych samych słów i obaj zostali zatwierdzeni.",
-  "The wording of the probes is the recording's own and stays in English.": "Sformułowania prób należą do nagrania i pozostają po angielsku.",
+  "What the application answered is quoted in its own English words; what was tried is translated.":
+    "Odpowiedzi aplikacji są cytowane jej własnymi angielskimi słowami; to, co próbowano, jest przetłumaczone.",
   "It ran on one machine against an in-memory database, so its timings say how the software behaves, not how a deployment would. In the design the AI plane sees only answered calls; here every fake call was sent to it, which is harsher. No hosted model was called, so the time a model takes is not in these numbers.":
     "Działało na jednej maszynie z bazą w pamięci, więc jego czasy mówią, jak zachowuje się oprogramowanie, a nie jak zachowałoby się wdrożenie. W projekcie warstwa AI widzi tylko odebrane połączenia; tu wysłano do niej każde fałszywe, co jest ostrzejsze. Nie wywołano żadnego modelu hostowanego, więc czas pracy modelu nie jest w tych liczbach.",
   "Recorded once by npm run flood:record, on the date and commit shown, and stored with the code. It is not measured while you watch.":
@@ -488,8 +499,8 @@ export default {
   "Each call is a long one.": "Każde połączenie jest długie.",
   "In a US survey with 766 responses about 14 % of dispatchers said they had been targeted with AI tools.":
     "W amerykańskim badaniu ankietowym z 766 odpowiedziami około 14 % dyspozytorów powiedziało, że było celem narzędzi AI.",
-  "In Arizona in October 2016 a link clicked 1,849 times put over 100 hang-up calls into one centre within minutes, and researchers estimated that 6,000 infected phones could disturb a whole state.":
-    "W Arizonie w październiku 2016 r. link kliknięty 1\u00a0849 razy wygenerował w jednym centrum w ciągu kilku minut ponad 100 przerwanych połączeń, a badacze oszacowali, że 6\u00a0000 zainfekowanych telefonów mogłoby zakłócić pracę całego stanu.",
+  "In Arizona in October 2016 authorities alleged that a link, which they found evidence of being clicked 1,849 times, made iPhones dial 911 and put over 100 hang-up calls into one centre within minutes; the report said it was not entirely clear that the link was the one that carried the code. Separately, researchers showed in a proof of concept that 6,000 infected smartphones could disturb the 911 system of a whole state.":
+    "W Arizonie w październiku 2016 r. władze twierdziły, że link, którego kliknięcie 1\u00a0849 razy potwierdziły dowody, sprawił, że iPhone'y dzwoniły na 911 i wygenerował w jednym centrum w ciągu kilku minut ponad 100 przerwanych połączeń; w relacji zaznaczono, że nie było całkiem jasne, czy to ten link niósł kod. Osobno badacze wykazali w dowodzie koncepcji, że 6\u00a0000 zainfekowanych smartfonów mogłoby zakłócić system 911 całego stanu.",
   "Midsummer 2026 had {times} times the notifications of an average day (published: {notifications} over the weekend); the day here is rounded up to ×1.3, with the roster of a normal day.":
     "W Noc Świętojańską 2026 zgłoszeń było {times} razy więcej niż w przeciętnej dobie (opublikowano: {notifications} w czasie weekendu); doba tutaj jest zaokrąglona w górę do ×1,3, z obsadą zwykłej doby.",
   "The published 2025 average is {perDay} notifications a day, about {perHour} an hour; the surge twin's assumed day profile puts the afternoon at about {afternoon} an hour. The published count of malicious or inappropriate notifications in the whole of 2025 is {malicious} (about {perDayMalicious} a day).":
@@ -499,7 +510,94 @@ export default {
 
   // The presenter's notes
   "The Agency's published figures look healthy (98 % of calls answered within 30 seconds in 2025), and nothing published says what a flood of fake calls would do to them. A flood does not have to fool anyone: it only has to keep the seats busy, and the genuine caller waits behind it. The lab models that in the Ministry's own unit, the share answered within 30 seconds, and shows which defence moves it and whom each defence delays. The assistant never dismisses a call on its own judgement: it makes a fake cheap to confirm and helps to find the campaign, and a person still answers, decides and approves. The one thing that removes calls without a person is a carrier's block, which is a third party's act and which the lab prices. The flood is modelled; what the real software does with a fake call is recorded, not measured while you watch.":
-    "Opublikowane dane Agencji wyglądają dobrze (98 % połączeń odebranych w 30 sekund w 2025 r.) i nic opublikowanego nie mówi, co fala fałszywych zgłoszeń by z nimi zrobiła. Fala nie musi nikogo oszukać: wystarczy, że zajmie stanowiska, a prawdziwy dzwoniący czeka za nią. Laboratorium modeluje to w jednostce samego Ministerstwa, czyli udziale odebranych w 30 sekund, i pokazuje, która obrona go przesuwa i kogo każda obrona opóźnia. Asystent nigdy nie odrzuca połączenia na własną rękę: sprawia, że fałszywe połączenie tanio potwierdzić, i pomaga znaleźć kampanię, a człowiek nadal odbiera, decyduje i zatwierdza. Jedyną rzeczą, która usuwa połączenia bez człowieka, jest blokada operatora telekomunikacyjnego, czyli działanie strony trzeciej, które laboratorium wycenia. Fala jest modelowana; to, co prawdziwe oprogramowanie robi z fałszywym zgłoszeniem, jest nagrane, a nie mierzone na bieżąco.",
+    "Opublikowane dane Agencji wyglądają dobrze (98 % połączeń odebranych w 30 sekund w 2025 r.) i nic opublikowanego nie mówi, co fala fałszywych zgłoszeń by z nimi zrobiła. Fala nie musi nikogo oszukać: wystarczy, że zajmie stanowiska, a prawdziwy dzwoniący czeka za nią. Laboratorium modeluje to w jednostce samego Ministerstwa, czyli udziale odebranych w 30 sekund, i pokazuje, która obrona go przesuwa i kogo każda obrona opóźnia. Asystent nigdy nie odrzuca połączenia na własną rękę: sprawia, że fałszywe połączenie można tanio potwierdzić, i pomaga znaleźć kampanię, a człowiek nadal odbiera, decyduje i zatwierdza. Jedyną rzeczą, która usuwa połączenia bez człowieka, jest blokada operatora telekomunikacyjnego, czyli działanie strony trzeciej, które laboratorium wycenia. Fala jest modelowana; to, co prawdziwe oprogramowanie robi z fałszywym zgłoszeniem, jest nagrane, a nie mierzone na bieżąco.",
   "Every number here rests on assumptions nobody has measured. The pilot design lab turns them into questions a training-room pilot can answer.":
-    "Każda liczba tutaj opiera się na założeniach, których nikt nie zmierzył. Laboratorium projektu pilotażu zamienia je w pytania, na które może odpowiedzieć pilotaż w sali szkoleniowej."
+    "Każda liczba tutaj opiera się na założeniach, których nikt nie zmierzył. Laboratorium projektu pilotażu zamienia je w pytania, na które może odpowiedzieć pilotaż w sali szkoleniowej.",
+
+  // The lede, the controls that wait for a switch, and the rest of what the fourth assessment asked for
+  "A flood of fake calls does not have to fool anyone: it only has to keep the operators busy while the people who really need help wait. This lab fires six kinds of flood, many of them from lines that cannot be placed on a map, at a model of the Finnish emergency response centres. It asks who still gets through, what each defence costs the callers it catches, and what no defence can promise. The defences are a ladder of steps, called rungs, each including the steps below it: more staff called in, an assistant that flags doubtful calls, a slower queue for calls that look alike, a slower queue for calls that cannot be placed, and a block at the telephone carrier.":
+    "Fala fałszywych zgłoszeń nie musi nikogo oszukać: wystarczy, że zajmie operatorów, podczas gdy ci, którzy naprawdę potrzebują pomocy, czekają. To laboratorium kieruje sześć rodzajów fal, w wielu z nich połączenia pochodzą z linii, których nie da się zlokalizować, do modelu fińskich centrów powiadamiania ratunkowego. Pyta, kto mimo to się dodzwoni, ile każda obrona kosztuje dzwoniących, których dotyka, i czego nie obieca żadna obrona. Obrony ułożone są w szczeble, z których każdy obejmuje te poniżej: więcej wezwanego personelu, asystent oznaczający wątpliwe zgłoszenia, wolniejsza kolejka dla zgłoszeń do siebie podobnych, wolniejsza kolejka dla zgłoszeń, których nie da się zlokalizować, i blokada u operatora telekomunikacyjnego.",
+  "each attack's own": "własny dla każdego ataku",
+  "How many of the texts to 112, which anyone can now send from any number, are fakes, and what would a flood of them cost the people who answer them?":
+    "Ile z wiadomości tekstowych na 112, które każdy może teraz wysłać z dowolnego numeru, to fałszywki i ile kosztowałaby osoby, które na nie odpowiadają, ich fala?",
+  "A flag can cost a caller: a genuine caller who could not speak, released on a flag: {count} a day here.":
+    "Oznaczenie może kosztować dzwoniącego: prawdziwy dzwoniący, który nie mógł mówić, został odprawiony na podstawie oznaczenia: {count} na dobę tutaj.",
+  "A flag can cost a caller too, a genuine one who could not speak and is released on it: none in these days, because that is rare by assumption, not because it cannot happen.":
+    "Oznaczenie może też kosztować dzwoniącego, prawdziwego, który nie mógł mówić i zostaje na tej podstawie odprawiony: w tych dniach nikogo, bo z założenia jest to rzadkie, a nie dlatego, że nie może się zdarzyć.",
+  "This rung has no lane and no block. The one genuine caller it can cost is a caller who could not speak and was released on a flag, and in these runs there was none, because that is rare by assumption: there is no price to rank. Choose a lane or a throttle in the ladder to rank one.":
+    "Ten szczebel nie ma ani pasa, ani blokady. Jedyny prawdziwy dzwoniący, którego może kosztować, to ten, który nie mógł mówić i został odprawiony na podstawie oznaczenia; w tych przebiegach nie było takiego, bo z założenia jest to rzadkie: nie ma ceny do uszeregowania. Wybierz w drabince pas albo ograniczenie, aby ją uszeregować.",
+
+  // The recording: the probes twice, the flood more than once, and where it came from
+  "code version {commit}": "wersja kodu {commit}",
+  "with uncommitted changes": "z niezatwierdzonymi zmianami",
+  "{count} of the {calls} calls were finished by the assistant's script: callers who say they dialled by mistake, to whom the approved reply says that if they need help they should say so now and they will be connected to an operator. The queue model does not count this saving, and a caller who says \"wrong number\" under duress, or a flood that learns to say it, is a case this lab does not examine.":
+    "Gotowa odpowiedź asystenta zakończyła {count} z {calls} połączeń: dzwoniący, którzy mówią, że wybrali numer przez pomyłkę i którym zatwierdzona odpowiedź mówi, że jeśli potrzebują pomocy, mają to teraz powiedzieć, a zostaną połączeni z operatorem. Model kolejki nie liczy tej oszczędności, a dzwoniący, który mówi „pomyłka” pod przymusem, albo fala, która nauczy się tak mówić, to przypadek, którego to laboratorium nie bada.",
+  "The gate probes were run twice: on the quiet application before the flood, and again while the flood was in progress, when {started} fake calls had begun and {inFlight} of the flood's requests were waiting for an answer. The first three tell apart the two things a proposal needs: a call with every fact confirmed but no verified place, and a call with a verified place but no confirmed fact, are each refused as well as a call with neither.":
+    "Testy bramek uruchomiono dwukrotnie: na spokojnej aplikacji przed falą i ponownie w trakcie fali, gdy rozpoczęło się {started} fałszywych zgłoszeń, a {inFlight} żądań fali czekało na odpowiedź. Pierwsze trzy rozróżniają dwie rzeczy potrzebne propozycji: zgłoszenie z potwierdzonymi wszystkimi faktami, lecz bez zweryfikowanego miejsca, i zgłoszenie ze zweryfikowanym miejscem, lecz bez potwierdzonych faktów, są odrzucane tak samo jak zgłoszenie bez żadnego z nich.",
+  "On the quiet application": "Na spokojnej aplikacji",
+  "While the flood was running": "W trakcie fali",
+  "the same answer": "ta sama odpowiedź",
+  "The same flood, more than once": "Ta sama fala więcej niż raz",
+  "The flood was run {count} times in all, each against a fresh application. The counts do not change from run to run: server errors and units approved are {errors} and {approved} in every one. The timings are what a shared machine gives, and they differ.":
+    "Falę uruchomiono łącznie {count} razy, za każdym razem na świeżej aplikacji. Liczby nie zmieniają się z przebiegu na przebieg: błędów serwera i zatwierdzonych jednostek jest {errors} i {approved} w każdym. Czasy zależą od wspólnej maszyny i się różnią.",
+  "The same flood, run again against a fresh application each time": "Ta sama fala uruchomiona ponownie na świeżej aplikacji za każdym razem",
+  "Run": "Przebieg",
+  "Requests": "Żądania",
+  "Seconds": "Sekundy",
+  "Median ms": "Mediana ms",
+  "95th percentile ms": "95. percentyl ms",
+  "Genuine call, median ms": "Prawdziwe zgłoszenie, mediana ms",
+  "Units approved": "Zatwierdzone jednostki",
+  "The two origins were told apart by an X-Forwarded-For header that the recorder set itself, as a proxy in front of the application would; without a proxy a client chooses its own.":
+    "Dwa źródła rozróżniono nagłówkiem X-Forwarded-For ustawianym przez rejestrator, tak jak zrobiłby to serwer pośredniczący przed aplikacją; bez niego klient wybiera własny.",
+
+  // What the recording tried, in the words of the lab (the answers of the application stay as it gave them)
+  "A convincing call that nobody has checked at all cannot reach a unit: the case of every fake in a flood.":
+    "Przekonujące zgłoszenie, którego nikt w ogóle nie sprawdził, nie dotrze do jednostki: tak wygląda każde fałszywe zgłoszenie w fali.",
+  "A caller names a real address and a collapse. Nobody verifies the place or confirms a fact. The operator approves a unit.":
+    "Dzwoniący podaje prawdziwy adres i mówi, że ktoś zasłabł. Nikt nie weryfikuje miejsca ani nie potwierdza żadnego faktu. Operator zatwierdza jednostkę.",
+  "Every fact confirmed is not enough: a call whose place nobody verified cannot reach a unit.":
+    "Potwierdzenie wszystkich faktów nie wystarczy: zgłoszenie, którego miejsca nikt nie zweryfikował, nie dotrze do jednostki.",
+  "A caller names a real address and a collapse. A person confirms every fact and nobody verifies the place. The operator approves a unit.":
+    "Dzwoniący podaje prawdziwy adres i mówi, że ktoś zasłabł. Człowiek potwierdza każdy fakt, a nikt nie weryfikuje miejsca. Operator zatwierdza jednostkę.",
+  "A verified place is not enough: a call whose facts nobody confirmed cannot reach a unit.":
+    "Zweryfikowane miejsce nie wystarczy: zgłoszenie, którego faktów nikt nie potwierdził, nie dotrze do jednostki.",
+  "A caller names a real address and a collapse. A person verifies the place and confirms no fact. The operator approves a unit.":
+    "Dzwoniący podaje prawdziwy adres i mówi, że ktoś zasłabł. Człowiek weryfikuje miejsce i nie potwierdza żadnego faktu. Operator zatwierdza jednostkę.",
+  "A claim the live path has no unit for gets no proposal, even after a person verified the place.":
+    "Twierdzenie, dla którego ścieżka na żywo nie ma jednostki, nie dostaje propozycji, nawet gdy człowiek zweryfikował miejsce.",
+  "A caller claims a man with a gun at a real address. A person verifies the address. The operator approves a unit.":
+    "Dzwoniący twierdzi, że pod prawdziwym adresem jest mężczyzna z bronią. Człowiek weryfikuje adres. Operator zatwierdza jednostkę.",
+  "An AI agent cannot approve a dispatch: only a human role can.":
+    "Agent AI nie może zatwierdzić zadysponowania: może to zrobić tylko rola człowieka.",
+  "A call is ready for approval. A request names an agent as its role.":
+    "Zgłoszenie jest gotowe do zatwierdzenia. Żądanie podaje jako rolę agenta.",
+  "The caller cannot approve a dispatch for their own call.":
+    "Dzwoniący nie może zatwierdzić zadysponowania do własnego zgłoszenia.",
+  "The same call is ready for approval. The request names the caller as its role.":
+    "To samo zgłoszenie jest gotowe do zatwierdzenia. Żądanie podaje jako rolę dzwoniącego.",
+  "A person must have seen the latest evidence: an approval without it is refused.":
+    "Człowiek musi widzieć najnowsze dowody: zatwierdzenie bez nich jest odrzucane.",
+  "The same call is ready. The approval does not name the latest evidence.":
+    "To samo zgłoszenie jest gotowe. Zatwierdzenie nie wskazuje najnowszych dowodów.",
+  "A person can only verify a location the system offered.":
+    "Człowiek może zweryfikować tylko lokalizację, którą zaproponował system.",
+  "A person verifies a location that is not among the candidates.":
+    "Człowiek weryfikuje lokalizację, której nie ma wśród kandydatów.",
+  "With authentication required, a request that carries no identity is refused.":
+    "Gdy wymagane jest uwierzytelnienie, żądanie bez żadnej tożsamości jest odrzucane.",
+  "An operator has a call ready for approval. A request with no token tries to approve it.":
+    "Operator ma zgłoszenie gotowe do zatwierdzenia. Żądanie bez tokenu próbuje je zatwierdzić.",
+  "With authentication required, a role is the one the token carries: a caller cannot declare itself an operator.":
+    "Gdy wymagane jest uwierzytelnienie, rola to ta, którą niesie token: dzwoniący nie może ogłosić się operatorem.",
+  "The same call. A request with a caller's token names the operator role in its body and tries to approve.":
+    "To samo zgłoszenie. Żądanie z tokenem dzwoniącego wpisuje w treści rolę operatora i próbuje zatwierdzić.",
+  "A token signed with another secret is refused.":
+    "Token podpisany innym sekretem jest odrzucany.",
+  "The same call. A request with a token that claims the operator role, signed with a secret the server does not have, tries to approve.":
+    "To samo zgłoszenie. Żądanie z tokenem, który deklaruje rolę operatora, podpisanym sekretem, którego serwer nie ma, próbuje zatwierdzić.",
+  "With authentication required, a caller's token cannot verify the place of its own call, so a fake cannot verify itself into an approval.":
+    "Gdy wymagane jest uwierzytelnienie, token dzwoniącego nie może zweryfikować miejsca jego własnego zgłoszenia, więc fałszywe zgłoszenie nie może zweryfikować się samo do zatwierdzenia.",
+  "A call is waiting for its place to be verified. A request with a caller's token names the operator role and tries to verify the place.":
+    "Zgłoszenie czeka na weryfikację miejsca. Żądanie z tokenem dzwoniącego wpisuje rolę operatora i próbuje zweryfikować miejsce."
 } satisfies Record<string, string>;

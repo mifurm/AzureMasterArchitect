@@ -82,6 +82,9 @@ export function RogueFloodLab({ replications = defaultStudySettings.reps, initia
     <div data-lab="rogue-flood" className="fl-root">
       <LabFrame eyebrow="Resilience under attack" title="The rogue flood" subtitle={rogueFloodMeta.tagline}>
         <div className="fl-stack">
+          <p className="fl-lede">
+            {tr("A flood of fake calls does not have to fool anyone: it only has to keep the operators busy while the people who really need help wait. This lab fires six kinds of flood, many of them from lines that cannot be placed on a map, at a model of the Finnish emergency response centres. It asks who still gets through, what each defence costs the callers it catches, and what no defence can promise. The defences are a ladder of steps, called rungs, each including the steps below it: more staff called in, an assistant that flags doubtful calls, a slower queue for calls that look alike, a slower queue for calls that cannot be placed, and a block at the telephone carrier.")}
+          </p>
           {study && <OutcomeCallout study={study} selected={selected} fmt={fmt} />}
           {study && <Glossary />}
           <Controls inputs={inputs} onInputs={change} onRun={() => fire(inputs)} stale={stale} running={running} progress={progress} fmt={fmt} />

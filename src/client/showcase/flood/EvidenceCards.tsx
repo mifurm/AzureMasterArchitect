@@ -6,6 +6,7 @@ import type { ReplayGroup } from "../../../shared/ministry/flood/corpus";
 import { useI18n } from "../../i18n";
 import { Callout, Card, ProvenanceBadge, Stat } from "../core";
 import type { Format } from "../capacity/format";
+import type { Words } from "./outcome";
 import { TableScroll } from "./TableScroll";
 
 type Loaded = { state: "loading" } | { state: "error" } | { state: "ready"; evidence: FloodEvidence };
@@ -98,7 +99,86 @@ function ProbeTable({ probes, label }: { probes: readonly GateProbe[]; label: st
           {probes.map((probe) => (
             <tr key={probe.id}>
               <th scope="row">{tr(probe.claim)}<small>{tr(probe.setup)}</small></th>
-              <td><b className="fl-status-ok">{probe.status}</b> {tr(probe.message)}<small>{probe.unchanged ? tr("The call was not changed.") : tr("The call was changed.")}</small></td>
+              <td><b className="fl-status-ok">{probe.status}</b> {probe.message}<small>{probe.unchanged ? tr("The call was not changed.") : tr("The call was changed.")}</small></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </TableScroll>
+  );
+}
+
+/** The same probes on the quiet application and while the flood was running: the row says whether the answer was the same. */
+function GateTable({ quiet, loaded, label }: { quiet: readonly GateProbe[]; loaded: readonly GateProbe[]; label: string }) {
+  const { tr } = useI18n();
+  return (
+    <TableScroll label={tr(label)}>
+      <table className="fl-table">
+        <caption className="fl-sr">{tr(label)}</caption>
+        <thead>
+          <tr>
+            <th scope="col">{tr("What was tried")}</th>
+            <th scope="col">{tr("On the quiet application")}</th>
+            <th scope="col">{tr("While the flood was running")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {quiet.map((probe, index) => {
+            const busy = loaded[index];
+            const same = busy.status === probe.status && busy.message === probe.message && busy.unchanged === probe.unchanged;
+            return (
+              <tr key={probe.id}>
+                <th scope="row">{tr(probe.claim)}<small>{tr(probe.setup)}</small></th>
+                <td><b className="fl-status-ok">{probe.status}</b> {probe.message}<small>{probe.unchanged ? tr("The call was not changed.") : tr("The call was changed.")}</small></td>
+                <td>
+                  <b className="fl-status-ok">{busy.status}</b> {same ? tr("the same answer") : busy.message}
+                  <small>{busy.unchanged ? tr("The call was not changed.") : tr("The call was changed.")}</small>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </TableScroll>
+  );
+}
+
+/** The flood as it was run each time: the counts that must not change, and the timings, which do. */
+function RepeatsTable({ evidence, fmt }: { evidence: FloodEvidence; fmt: Format }) {
+  const { tr } = useI18n();
+  const { live } = evidence;
+  const runs = [
+    { calls: live.flood.calls, requests: live.flood.requests, seconds: live.flood.wallSeconds, errors: live.flood.serverErrors, approved: live.flood.dispatchApproved, latency: live.flood.latencyMs, control: live.control.latencyMs },
+    ...live.repeats.map((repeat) => ({ calls: live.flood.calls, requests: repeat.requests, seconds: repeat.wallSeconds, errors: repeat.serverErrors, approved: repeat.dispatchApproved, latency: repeat.latencyMs, control: repeat.control.latencyMs }))
+  ];
+  const label = "The same flood, run again against a fresh application each time";
+  return (
+    <TableScroll label={tr(label)}>
+      <table className="fl-table">
+        <caption className="fl-sr">{tr(label)}</caption>
+        <thead>
+          <tr>
+            <th scope="col">{tr("Run")}</th>
+            <th scope="col" className="num">{tr("Requests")}</th>
+            <th scope="col" className="num">{tr("Seconds")}</th>
+            <th scope="col" className="num">{tr("Median ms")}</th>
+            <th scope="col" className="num">{tr("95th percentile ms")}</th>
+            <th scope="col" className="num">{tr("Genuine call, median ms")}</th>
+            <th scope="col" className="num">{tr("Server errors")}</th>
+            <th scope="col" className="num">{tr("Units approved")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {runs.map((run, index) => (
+            <tr key={index}>
+              <th scope="row">{index + 1}</th>
+              <td className="num">{fmt.number(run.requests)}</td>
+              <td className="num">{fmt.number(run.seconds, 1)}</td>
+              <td className="num">{fmt.number(run.latency.p50)}</td>
+              <td className="num">{fmt.number(run.latency.p95)}</td>
+              <td className="num">{fmt.number(run.control.p50)}</td>
+              <td className="num">{run.errors}</td>
+              <td className="num">{run.approved}</td>
             </tr>
           ))}
         </tbody>
@@ -108,8 +188,12 @@ function ProbeTable({ probes, label }: { probes: readonly GateProbe[]; label: st
 }
 
 /** When and from what the recording was made, so that a reader can find the code that produced it. */
-const recorded = (evidence: FloodEvidence): string =>
-  `${evidence.recordedAt.slice(0, 10)}${evidence.commit ? `, commit ${evidence.commit}` : ""}${evidence.dirty ? ", with uncommitted changes" : ""}, Node ${evidence.node}`;
+const recorded = (evidence: FloodEvidence, { t, tr }: Words): string => [
+  evidence.recordedAt.slice(0, 10),
+  ...(evidence.commit ? [t("code version {commit}", { commit: evidence.commit })] : []),
+  ...(evidence.dirty ? [tr("with uncommitted changes")] : []),
+  `Node ${evidence.node}`
+].join(", ");
 
 /**
  * What the real software does with a fake call, and what the real application does under a flood of them. Both were recorded by
@@ -132,7 +216,8 @@ export function EvidenceCards({ fmt }: { fmt: Format }) {
   const claimGroups = replay.groups.filter((row) => row.group === "swatting-wave" || row.group === "ai-voice-hoax");
   const claims = claimGroups.reduce((sum, row) => sum + row.namingAnAddress, 0);
   const afterVerification = claimGroups.reduce((sum, row) => sum + count(row.proposalAfterHumanVerification, "proposal-only"), 0);
-  const when = recorded(evidence);
+  const finishedByScript = replay.groups.reduce((sum, row) => sum + row.contained, 0);
+  const when = recorded(evidence, { t, tr });
   const { approvalAttempts } = live.flood;
   const { backpressure } = live;
   const { latencyMs, processingMs } = live.flood;
@@ -151,6 +236,13 @@ export function EvidenceCards({ fmt }: { fmt: Format }) {
           ))}
         </ul>
         <ReplayTable rows={replay.groups} />
+        {finishedByScript > 0 && (
+          <p className="fl-note">
+            {t("{count} of the {calls} calls were finished by the assistant's script: callers who say they dialled by mistake, to whom the approved reply says that if they need help they should say so now and they will be connected to an operator. The queue model does not count this saving, and a caller who says \"wrong number\" under duress, or a flood that learns to say it, is a case this lab does not examine.", {
+              count: finishedByScript, calls: replay.calls
+            })}
+          </p>
+        )}
         <Callout tone="warn" title="What the software cannot tell">
           <p>
             {t("{shown} of {rogue} fake emergency claims that arrive with no handset position are shown to the operator exactly as {controls} genuine callers with no position are shown: the same class, the same escalation, an address that resolves, a proposal that waits.", {
@@ -203,14 +295,30 @@ export function EvidenceCards({ fmt }: { fmt: Format }) {
             p50: fmt.number(latencyMs.p50), p95: fmt.number(latencyMs.p95), max: fmt.number(latencyMs.max), process: fmt.number(processingMs.max, 1)
           })}
         </p>
-        <ProbeTable probes={live.gates} label="What the real application answered to each attempt to get a unit approved" />
+        <p className="fl-note">
+          {t("The gate probes were run twice: on the quiet application before the flood, and again while the flood was in progress, when {started} fake calls had begun and {inFlight} of the flood's requests were waiting for an answer. The first three tell apart the two things a proposal needs: a call with every fact confirmed but no verified place, and a call with a verified place but no confirmed fact, are each refused as well as a call with neither.", {
+            started: fmt.number(live.gatesUnderLoad.fakeCallsStarted), inFlight: fmt.number(live.gatesUnderLoad.requestsInFlight)
+          })}
+        </p>
+        <GateTable quiet={live.gates} loaded={live.gatesUnderLoad.probes} label="What the real application answered to each attempt to get a unit approved" />
         <h4 className="fl-sub">{tr("With authentication required")}</h4>
         <ProbeTable probes={live.authentication} label="What the real application answered when authentication was required" />
+        <h4 className="fl-sub">{tr("The same flood, more than once")}</h4>
+        <p className="fl-note">
+          {t("The flood was run {count} times in all, each against a fresh application. The counts do not change from run to run: server errors and units approved are {errors} and {approved} in every one. The timings are what a shared machine gives, and they differ.", {
+            count: live.repeats.length + 1,
+            errors: fmt.number(Math.max(live.flood.serverErrors, ...live.repeats.map((repeat) => repeat.serverErrors))),
+            approved: fmt.number(Math.max(live.flood.dispatchApproved, ...live.repeats.map((repeat) => repeat.dispatchApproved)))
+          })}
+        </p>
+        <RepeatsTable evidence={evidence} fmt={fmt} />
         <ul className="fl-list">
           <li>{t("Rate limiter, one origin: {ok} of {requests} answered, then {refused} refused; another origin: {otherOk} of {otherRequests} answered. A flood from many origins would not be stopped by this.", {
             ok: live.rateLimit.flooder.ok, requests: live.rateLimit.flooder.requests, refused: live.rateLimit.flooder.tooMany,
             otherOk: live.rateLimit.other.ok, otherRequests: live.rateLimit.other.requests
-          })}</li>
+          })}{" "}
+            {tr("The two origins were told apart by an X-Forwarded-For header that the recorder set itself, as a proxy in front of the application would; without a proxy a client chooses its own.")}
+          </li>
           <li>
             {t("Bounded queue (one running and two waiting, with a database {ms} ms away): {refused} of {requests} requests, {inFlight} in flight at once, refused with 503 and the server kept serving.", {
               ms: backpressure.roundTripMs, refused: backpressure.overloaded, requests: backpressure.requests, inFlight: backpressure.inFlight
@@ -224,7 +332,7 @@ export function EvidenceCards({ fmt }: { fmt: Format }) {
         <Callout tone="warn" title="The limit of the software">
           {tr(live.residual.description)} {tr("In this recording the fake and the genuine caller used the same words and were both approved.")}
         </Callout>
-        <p className="fl-note">{tr("The wording of the probes is the recording's own and stays in English.")}</p>
+        <p className="fl-note">{tr("What the application answered is quoted in its own English words; what was tried is translated.")}</p>
         <p className="fl-note">{tr("It ran on one machine against an in-memory database, so its timings say how the software behaves, not how a deployment would. In the design the AI plane sees only answered calls; here every fake call was sent to it, which is harsher. No hosted model was called, so the time a model takes is not in these numbers.")}</p>
       </Card>
     </div>

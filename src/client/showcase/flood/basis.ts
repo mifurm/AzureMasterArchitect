@@ -14,7 +14,7 @@ export const describeBasis = (basis: PresetBasis, { t, tr }: Words, fmt: Format)
   if (basis.longCalls) parts.push(tr("Each call is a long one."));
   if (basis.anchor === "survey") parts.push(tr("In a US survey with 766 responses about 14 % of dispatchers said they had been targeted with AI tools."));
   if (basis.anchor === "arizona") {
-    parts.push(tr("In Arizona in October 2016 a link clicked 1,849 times put over 100 hang-up calls into one centre within minutes, and researchers estimated that 6,000 infected phones could disturb a whole state."));
+    parts.push(tr("In Arizona in October 2016 authorities alleged that a link, which they found evidence of being clicked 1,849 times, made iPhones dial 911 and put over 100 hang-up calls into one centre within minutes; the report said it was not entirely clear that the link was the one that carried the code. Separately, researchers showed in a proof of concept that 6,000 infected smartphones could disturb the 911 system of a whole state."));
   }
   if (basis.anchor === "midsummer" && basis.midsummer) {
     parts.push(t("Midsummer 2026 had {times} times the notifications of an average day (published: {notifications} over the weekend); the day here is rounded up to ×1.3, with the roster of a normal day.", {

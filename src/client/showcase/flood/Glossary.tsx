@@ -16,7 +16,7 @@ export function Glossary() {
     ["Flag", "The assistant's note to the operator that a call looks fake. The operator still answers the call and confirms it."],
     ["Campaign lane", "A queue behind the normal one for the calls that carry a detected signature, with a small guaranteed share of service so that nobody waits for ever."],
     ["Located-first lane", "A queue behind the normal one for calls that cannot be placed on a map."],
-    ["Carrier block", "The telephone carrier stops forwarding most calls from one origin to 112, and lifts the block when the calls have stopped."],
+    ["Carrier block", "The telephone carrier, not Northstar and not the Agency, stops forwarding most calls from one origin to 112, and lifts the block when the calls have stopped. It is a third party's act, and it also cuts off the genuine callers who share that origin."],
     ["Needed a unit", "A genuine caller whose call would have become a task for an authority. It is not every genuine emergency, and not every task is one."]
   ];
   return (

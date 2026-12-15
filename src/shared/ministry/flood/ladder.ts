@@ -168,7 +168,7 @@ export const presets: readonly Preset[] = [
       timesNormal: null, longCalls: false, anchor: "midsummer",
       midsummer: { timesAverageDay: actualH12026.midsummer2026Notifications / (3 * actual2025.notificationsPerDay), notifications: actualH12026.midsummer2026Notifications }
     },
-    source: sources.statisticsH12026,
+    source: sources.midsummer2026,
     waves: [
       wave("silent-bot", { initiationsPerHour: 4_000, durationMinutes: 150, startHour: 15 }),
       wave("ai-voice-hoax", { initiationsPerHour: 500, durationMinutes: 180, startHour: 15, rampMinutes: 5 }),

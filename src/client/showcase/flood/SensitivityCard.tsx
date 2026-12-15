@@ -20,7 +20,7 @@ const TOP = 6;
 
 /**
  * Which unknown the answer hangs on. Every assumption is moved alone to a low and a high value, and both what the rung gains
- * (the share of genuine callers reached within 30 seconds) and what it costs (the genuine callers its own lane or block leaves
+ * (the share of genuine callers reached within 30 seconds) and what it costs (the genuine callers its own lane, block or trusted flag leaves
  * without a person) are read again, so the pilot knows what to measure first, and for which of the two.
  */
 export function SensitivityCard({ settings, rungId, fmt }: SensitivityCardProps) {
@@ -67,7 +67,7 @@ export function SensitivityCard({ settings, rungId, fmt }: SensitivityCardProps)
     <Card title="What the answer hangs on" aside={<ProvenanceBadge kind="modelled" />}>
       <p className="fl-note">
         {tr("Each unknown is moved alone to a low and a high value, and the share of genuine callers who got a person within 30 seconds is read again at the rung you chose:")} <b>{tr(rung.label)}</b>.
-        {" "}{tr("The same is done for the price of the rung: the genuine callers its own lane or block left without a person. The ones at the top of each list are what a pilot should measure first.")}
+        {" "}{tr("The same is done for the price of the rung: the genuine callers its own lane, block or trusted flag left without a person. The ones at the top of each list are what a pilot should measure first.")}
       </p>
       <div className="fl-actions">
         <button type="button" className="fl-btn" onClick={run} disabled={running}>
@@ -104,12 +104,16 @@ export function SensitivityCard({ settings, rungId, fmt }: SensitivityCardProps)
         </TableScroll>
       )}
       {rows.length > 0 && !hasPrice && (
-        <p className="fl-note">{tr("This rung has no lane and no block, so nothing it does can leave a genuine caller without a person: there is no price to rank. Choose a lane or a throttle in the ladder to rank that.")}</p>
+        <p className="fl-note">
+          {rung.defences.assist
+            ? tr("This rung has no lane and no block. The one genuine caller it can cost is a caller who could not speak and was released on a flag, and in these runs there was none, because that is rare by assumption: there is no price to rank. Choose a lane or a throttle in the ladder to rank one.")
+            : tr("This rung has no lane and no block, so nothing it does can leave a genuine caller without a person: there is no price to rank. Choose a lane or a throttle in the ladder to rank that.")}
+        </p>
       )}
       {rows.length > 0 && hasPrice && (
-        <TableScroll label={tr("Genuine callers a lane or a block left without a person, when one assumption is moved")}>
+        <TableScroll label={tr("Genuine callers a lane, a block or a trusted flag left without a person, when one assumption is moved")}>
           <table className="fl-table">
-            <caption>{tr("Genuine callers a lane or a block left without a person, when one assumption is moved")}</caption>
+            <caption>{tr("Genuine callers a lane, a block or a trusted flag left without a person, when one assumption is moved")}</caption>
             <thead>
               <tr>
                 <th scope="col">{tr("Assumption")}</th>
