@@ -113,9 +113,10 @@ export const defaultOperations: OperationsProfile = {
   manualDetectionSeconds: 600,
   // The service level is below 70 % for ten minutes with at least 30 calls late or lost, and the calls are coming at one and a half
   // times the usual volume for the hour or more: the 30-second target (95 %) is missed by a wide margin, by a surge and not by a
-  // thin roster at a shift change, for long enough that a duty manager acts. Without the volume condition the model's own roster
-  // (which trails the demand profile by an hour) trips the rule on about one ordinary day in six, which no duty manager would
-  // treat as an overload.
+  // thin roster at a shift change, for long enough that a duty manager acts. Without the volume condition (set to 1) the model's
+  // own roster, which trails the demand profile by an hour, trips the rule on one ordinary day in ten, always before ten o'clock,
+  // and on one Midsummer-baseline day in five (200 days each; docs/rogue-call-flood.md, 5), which no duty manager would treat as
+  // an overload.
   overload: { serviceLevelBelow: 0.7, recoveredAbove: 0.9, sustainedSeconds: 600, arrivalsAbove: 1.5, windowMinutes: 10, minFailures: 30, calmFailures: 10 },
   callIn: { delaySeconds: 2_700, extraShare: 0.25, durationSeconds: 6 * 3_600 },
   lane: { fairShare: 0.1, quietSeconds: 600 },
@@ -255,7 +256,7 @@ export const describeAssumptions = (
   add("Genuine callers", "Genuine calls with no usable position", percent(genuine.position.none), {
     status: "assumed",
     meaning: `Handset position ${percent(genuine.position.handset)}, network position ${percent(genuine.position.network)}, none ${percent(genuine.position.none)}.`,
-    why: "112.fi says that AML is in every phone sold in Europe since March 2022, that in Finland the AML position of a foreign subscription arrives only from Android phones, that the positioning request reaches only phones on the networks of operators operating in Finland, and that a flat or a floor cannot be located precisely. What share of genuine calls arrives without a usable position has not been published. It decides who a located-first lane delays.",
+    why: "112.fi says that AML is in every phone sold in Europe since March 2022, that in Finland the AML position of a foreign subscription arrives only from Android phones, that the positioning request can be made to phones on the networks of the mobile operators operating in Finland, and that a flat or a floor cannot be located precisely. What share of genuine calls arrives without a usable position has not been published. It decides who a located-first lane delays.",
     source: sources.callerLocation
   }, ["genuine.position"], true);
   add("Genuine callers", "Callers who cannot speak", percent(genuine.silentShare), {
@@ -321,7 +322,7 @@ export const describeAssumptions = (
   add("People and procedures", "Overload noticed", `service level under ${percent(operations.overload.serviceLevelBelow)} for ${seconds(operations.overload.sustainedSeconds)}, with at least ${operations.overload.minFailures} calls late or lost in the last ${operations.overload.windowMinutes} minutes and calls at ${operations.overload.arrivalsAbove} times the usual volume or more; over when fewer than ${operations.overload.calmFailures} are late or lost, or the service level is back above ${percent(operations.overload.recoveredAbove)}`, {
     status: "assumed",
     meaning: "The share of the last minutes' calls that were answered within 30 s, with enough calls late or hung up on, held for this long, while the calls arrive at this multiple of what an ordinary day brings in the same minutes.",
-    why: "The Agency's own measure, read the way a duty manager reads a wallboard, with the volume of first calls beside it. Nobody publishes the level at which staff are called in. The volume condition is there because the model's roster, which trails the demand profile by an hour, dips below the level at a shift change on about one ordinary day in six, and a duty manager does not treat that as an overload."
+    why: "The Agency's own measure, read the way a duty manager reads a wallboard, with the volume of first calls beside it. Nobody publishes the level at which staff are called in. The volume condition is there because the model's roster, which trails the demand profile by an hour, dips below the level at a shift change on one ordinary day in ten (one Midsummer day in five) when the condition is taken away, and a duty manager does not treat that as an overload."
   }, ["overload"]);
   add("People and procedures", "Supervisor approves a lane", seconds(operations.supervisorApprovalSeconds), {
     status: "assumed", meaning: "From the campaign card to a decision.", why: "A person reads, checks and decides; nothing here can be automatic."

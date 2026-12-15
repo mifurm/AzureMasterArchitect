@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { defaultStudySettings, runMatrix, runSensitivity, runStudy, scenarioFor, sensitivityKnobCount, studySteps, type StudySettings } from "./study.js";
 import { presets, rungs } from "./ladder.js";
 import { TIMELINE_STEPS } from "./engine.js";
+import { defaultProfiles } from "./traffic.js";
 
 const settings = (overrides: Partial<StudySettings> = {}): StudySettings => ({ ...defaultStudySettings, reps: 4, ...overrides });
 
@@ -229,6 +230,61 @@ describe("the results the documentation quotes (RF-38)", () => {
   });
 });
 
+/**
+ * The price of every rung the documentation quotes (docs/rogue-call-flood.md, 9.2), for every attack, over six days: the genuine
+ * callers held in a slow lane and the share of them who never got a person, the genuine callers a carrier's block cut off and the
+ * share of them lost, the share of the callers who cannot be located who never got through, the share of all genuine callers
+ * who never got a person, the share of operator time spent on fakes, the calls dialled in the day and the calls only a person can
+ * judge. Each is [held, held lost %, cut off, cut off lost %, cannot be located lost %, lost %, operator time on fakes %, dialled, judge].
+ */
+const prices: Record<string, readonly (readonly number[])[]> = {
+  "ai-voice": [
+    [0.0, 0.0, 0.0, 0.0, 25.3, 30.4, 15.0, 10759, 1580], [0.0, 0.0, 0.0, 0.0, 13.5, 17.1, 16.2, 10329, 1783], [0.0, 0.0, 0.0, 0.0, 10.0, 11.6, 14.8, 10106, 1843],
+    [27.5, 27.5, 0.0, 0.0, 6.4, 4.8, 13.4, 9953, 1627], [64.3, 21.0, 0.0, 0.0, 15.7, 2.9, 13.1, 9884, 1614], [27.8, 38.3, 18.2, 81.0, 13.7, 3.6, 10.3, 10027, 1165]
+  ],
+  "silent": [
+    [0.0, 0.0, 0.0, 0.0, 33.6, 30.5, 15.4, 71039, 0], [0.0, 0.0, 0.0, 0.0, 29.6, 27.4, 18.8, 65126, 0], [0.0, 0.0, 0.0, 0.0, 2.3, 3.6, 11.7, 33651, 0],
+    [25.8, 8.0, 0.0, 0.0, 0.0, 0.2, 11.2, 38824, 0], [42.3, 7.8, 0.0, 0.0, 3.4, 0.3, 11.2, 37514, 0], [25.2, 11.5, 17.2, 74.5, 4.3, 1.3, 8.1, 61035, 0]
+  ],
+  "tarpit": [
+    [0.0, 0.0, 0.0, 0.0, 94.0, 94.1, 27.8, 21448, 0], [0.0, 0.0, 0.0, 0.0, 77.0, 73.3, 26.8, 21006, 0], [0.0, 0.0, 0.0, 0.0, 0.9, 1.3, 8.2, 19274, 0],
+    [25.8, 9.4, 0.0, 0.0, 0.4, 0.3, 8.2, 19231, 0], [34.7, 12.0, 0.0, 0.0, 4.3, 0.4, 8.2, 19238, 0], [21.7, 8.1, 17.2, 71.1, 2.3, 1.2, 5.4, 19269, 0]
+  ],
+  "autodial": [
+    [0.0, 0.0, 0.0, 0.0, 0.0, 4.7, 1.5, 65162, 0], [0.0, 0.0, 0.0, 0.0, 0.0, 4.7, 1.5, 65161, 0], [0.0, 0.0, 0.0, 0.0, 1.5, 3.9, 1.5, 63536, 0],
+    [5.2, 28.9, 0.0, 0.0, 3.6, 4.3, 1.5, 64734, 0], [10.5, 27.4, 0.0, 0.0, 12.2, 4.5, 1.5, 64716, 0], [10.5, 27.4, 0.0, 0.0, 12.2, 4.5, 1.5, 64726, 0]
+  ],
+  "swatting": [
+    [0.0, 0.0, 0.0, 0.0, 3.2, 3.6, 8.4, 8389, 716], [0.0, 0.0, 0.0, 0.0, 1.0, 2.3, 8.4, 8340, 717], [0.0, 0.0, 0.0, 0.0, 1.3, 2.1, 8.1, 8326, 719],
+    [19.5, 6.4, 0.0, 0.0, 0.7, 1.9, 8.1, 8319, 713], [30.3, 4.5, 0.0, 0.0, 1.5, 1.5, 8.0, 8305, 706], [22.2, 5.5, 9.3, 75.9, 2.1, 1.9, 7.4, 8320, 641]
+  ],
+  "blended": [
+    [0.0, 0.0, 0.0, 0.0, 37.3, 40.3, 12.8, 42678, 1165], [0.0, 0.0, 0.0, 0.0, 31.7, 33.1, 15.1, 40358, 1322], [0.0, 0.0, 0.0, 0.0, 25.8, 24.5, 13.1, 34702, 1399],
+    [26.8, 69.5, 0.0, 0.0, 13.8, 13.1, 10.5, 42116, 1117], [80.3, 48.1, 0.0, 0.0, 40.9, 5.4, 8.7, 41076, 978], [64.2, 40.4, 19.0, 86.3, 31.5, 5.4, 8.4, 41274, 857]
+  ]
+};
+
+describe("the price of every rung the documentation quotes (RF-38)", () => {
+  for (const preset of presets) {
+    it(`${preset.label}: who each rung held back, cut off and left without a person, and what it spent, are the figures of the table`, () => {
+      const study = runStudy(settings({ presetId: preset.id, reps: 6 }));
+      study.rungs.forEach((summary, index) => {
+        const [held, heldLost, cut, cutLost, noPositionLost, notReached, rogue, dialled, judge] = prices[preset.id][index];
+        const at = `${preset.id} ${summary.rung.id}`;
+        expect(summary.inSlowLane.persons.mean, `${at} held`).toBeCloseTo(held, 0);
+        expect(summary.inSlowLane.notReached.mean * 100, `${at} held, lost`).toBeCloseTo(heldLost, 0);
+        expect(summary.throttled.persons.mean, `${at} cut off`).toBeCloseTo(cut, 0);
+        expect(summary.throttled.notReached.mean * 100, `${at} cut off, lost`).toBeCloseTo(cutLost, 0);
+        expect(summary.unlocatable.notReached.mean * 100, `${at} cannot be located, lost`).toBeCloseTo(noPositionLost, 0);
+        expect(summary.notReached.mean * 100, `${at} lost`).toBeCloseTo(notReached, 0);
+        expect(summary.rogueShare.mean * 100, `${at} operator time on fakes`).toBeCloseTo(rogue, 0);
+        expect(Math.abs(summary.callsDialled.mean - dialled) / dialled, `${at} calls dialled`).toBeLessThan(0.005);
+        expect(Math.abs(summary.humanJudgementCalls.mean - judge), `${at} calls only a person can judge`).toBeLessThanOrEqual(1);
+      });
+    });
+  }
+});
+
 describe("flood sensitivity", () => {
   it("ranks the unknowns by how far each moves the answer, and says what it moved from", () => {
     const sensitivity = runSensitivity(settings({ presetId: "silent", reps: 2 }), "r3");
@@ -263,6 +319,26 @@ describe("flood sensitivity", () => {
     expect(sensitivity.rows[3].swing).toBeLessThan(sensitivity.rows[2].swing);
     // The volume that counts as a surge does not move the answer to a flood this size: its price is in the false trips of an ordinary day.
     expect(sensitivity.rows.find((row) => row.id === "overload-volume")!.swing).toBeLessThan(0.02);
+  });
+
+  it("RF-46: counts what a rung's own measure costs, the callers an operator released by mistake on a flag included, and ranks the assumptions that decide it", () => {
+    const wanted = settings({ presetId: "ai-voice", reps: 6 });
+    // At the campaign lane and at the located-first lane, the callers held or cut off who never got a person, as in the table of 9.2.
+    expect(runSensitivity(wanted, "r3").base.casualties).toBeCloseTo(7.67, 1);
+    expect(runSensitivity(wanted, "r4").base.casualties).toBeCloseTo(13.67, 1);
+    // A rung with a flag and no lane or block costs nobody a person on the assumptions of the lab...
+    const flagOnly = runSensitivity(settings({ presetId: "ai-voice", reps: 3 }), "r2");
+    expect(flagOnly.base.casualties).toBe(0);
+    expect(flagOnly.rows.map((row) => row.id)).toEqual(expect.arrayContaining(["release-bias", "silent-share"]));
+    // ...and costs some when the callers who cannot speak are many, share a campaign's origin and an operator always trusts the flag.
+    const trusting: StudySettings = settings({
+      presetId: "ai-voice", reps: 3,
+      profiles: { ...defaultProfiles, genuine: { ...defaultProfiles.genuine, silentShare: 0.2, campaignSignatureShare: 0.2 }, operations: { ...defaultProfiles.operations, releaseBias: 1 } }
+    });
+    const costly = runSensitivity(trusting, "r2");
+    expect(costly.base.casualties).toBeGreaterThan(0);
+    const bias = costly.rows.find((row) => row.id === "release-bias")!;
+    expect(bias.low.casualties).toBeLessThan(bias.high.casualties + 1e-9);
   });
 
   it("ranks the price as well as the benefit: how many genuine callers share the campaign's origin decides who a lane hurts", () => {

@@ -1,6 +1,6 @@
 import { DAY_SECONDS, centreIds, hourlyShare, plannedSeats, type NetworkModel } from "../capacity/queue-sim.js";
 import { createDetector, type Detection } from "./detector.js";
-import { nuisanceKind, noPosition, type FloodDraws, type FloodProfiles, type FloodScenario } from "./traffic.js";
+import { nuisanceKind, noPosition, handsetPosition, type FloodDraws, type FloodProfiles, type FloodScenario } from "./traffic.js";
 import { callerKinds, type CallerKind, type DefenceSet } from "./types.js";
 
 /**
@@ -16,7 +16,7 @@ import { callerKinds, type CallerKind, type DefenceSet } from "./types.js";
  *     The attempt counts add up: `dialled = started + abandoned + throttled + waitingAtEnd`, and a test checks it.
  *   - A lane delays. A slow-lane call is routed like any other (its own centre first, another centre after the overflow
  *     time), is served whenever no normal call is waiting, and otherwise gets `lane.fairShare` of the calls taken, so it is
- *     answered late, never never.
+ *     answered late and never dropped by the lane; a caller who would have hung up anyway still hangs up, and is counted.
  *   - A flagged call still has a person answer it, and a flagged call from a genuine caller who spoke is handled in full.
  *   - The assistant only works on a call that has been answered (a copy of its audio): its load is bounded by the seats, not
  *     by the flood. Detection works on the metadata of every call and cannot act on one.
@@ -66,8 +66,9 @@ export interface GroupStats {
 
 export interface Mitigation {
   /**
-   * Each time the longest wait had stayed above the limit long enough for the duty manager to notice, and that set something
-   * going. After a declaration the limit has to be left and reached again before the next one.
+   * Each time an overload was declared and set something going: the service level of the last ten minutes had stayed below the
+   * limit for long enough, with the calls coming in above the usual volume for the hour. After a declaration the service level
+   * has to recover before the next one, so each measure is asked for once per overload.
    */
   overloads: number[];
   detections: { at: number; signature: number; wave: number }[];
@@ -102,18 +103,22 @@ export interface FloodRun {
   genuineInSlowLane: { day: GroupStats; window: GroupStats };
   /** Genuine callers at least one of whose calls a carrier's block removed: the price of a throttle. */
   genuineThrottled: { day: GroupStats; window: GroupStats };
+  /** Genuine callers whom a defence's own measure may have cost a person: held in a slow lane, cut off by a block, or released by mistake on a flag. Each counted once. */
+  genuineHurt: { day: GroupStats; window: GroupStats };
   /** The flood's window: from the first wave's start to half an hour after the last one ends (the whole day without a wave). */
   window: { startSecond: number; endSecond: number };
   operator: {
     /** Seat-seconds of operator time spent on each kind of caller. */
     seconds: Record<CallerKind, number>;
-    /** Seat-seconds on duty in the day, and the share of them that were busy. */
+    /** Seat-seconds on duty in the day. */
     capacitySeconds: number;
-    occupancy: number;
     rogueShare: number;
     peakBusySeats: number;
   };
-  /** Answered rogue calls that name a real address and claim an emergency: with no position to compare, nothing in the software can tell them from a real call. */
+  /**
+   * Answered rogue calls that name a real address and claim an emergency, from a caller with no handset position to compare:
+   * nothing in the software can tell them from a real call.
+   */
   humanJudgementCalls: number;
   /**
    * The most calls the AI assistant had to serve at once. The assistant works on a copy of the audio of a call a person has
@@ -128,8 +133,10 @@ export interface FloodRun {
    */
   attempts: {
     slots: number; dialled: number; started: number; abandoned: number; throttled: number; waitingAtEnd: number;
-    /** Callers who have at least one call still waiting at the end; each is a caller still waiting in `byKind`. */
+    /** Callers who have at least one call still waiting at the end. */
     personsWaitingAtEnd: number;
+    /** Callers who have not been reached and have no call waiting at the end: between a hang-up and the next try, which falls after the run. */
+    personsRedialingAtEnd: number;
     /** Calls served by another centre than their own, and how many of them were served before the overflow time: always none, in either lane. */
     transfers: number;
     earlyTransfers: number;
@@ -346,7 +353,6 @@ export const runFlood = (input: FloodInput): FloodRun => {
   };
 
   const operatorSeconds = Object.fromEntries(callerKinds.map((kind) => [kind, 0])) as Record<CallerKind, number>;
-  let busyInDay = 0;
   let capacityInDay = 0;
   let lastCapacityAt = 0;
   let peakBusy = 0;
@@ -481,12 +487,12 @@ export const runFlood = (input: FloodInput): FloodRun => {
     const end = start + seconds;
     heap.push(end, END, attempt);
     operatorSeconds[callerKinds[kind]] += penalty + seconds;
-    busyInDay += Math.max(0, Math.min(end, DAY_SECONDS) - time);
     if (outcome[person] === PENDING) {
       outcome[person] = released ? RELEASED : REACHED;
       timeToReach[person] = pickup + start - draws.firstArrival[person];
     }
-    if (rogue && draws.claimsAddress[person] === 1) humanJudgement += 1;
+    // A fake that names a real address and has no handset position to compare it with looks like a real call to everyone.
+    if (rogue && draws.claimsAddress[person] === 1 && draws.position[person] !== handsetPosition) humanJudgement += 1;
     queueCentre[attempt] = centre;
   };
 
@@ -725,6 +731,7 @@ export const runFlood = (input: FloodInput): FloodRun => {
   let waitingAtEnd = 0;
   let dialled = 0;
   let personsWaitingAtEnd = 0;
+  let personsRedialingAtEnd = 0;
   for (let person = 0; person < persons; person += 1) {
     let waiting = false;
     for (let slot = 0; slot < draws.attemptCount[person]; slot += 1) {
@@ -736,6 +743,7 @@ export const runFlood = (input: FloodInput): FloodRun => {
       if (arrival[attempt] >= 0) dialled += 1;
     }
     if (waiting) personsWaitingAtEnd += 1;
+    else if (outcome[person] === PENDING) personsRedialingAtEnd += 1;
   }
 
   const waves = scenario.waves;
@@ -816,11 +824,11 @@ export const runFlood = (input: FloodInput): FloodRun => {
     genuineNoPosition: pair((person) => isGenuine(person) && draws.position[person] === noPosition),
     genuineInSlowLane: pair((person) => isGenuine(person) && everInSlowLane[person] === 1),
     genuineThrottled: pair((person) => isGenuine(person) && everThrottled[person] === 1),
+    genuineHurt: pair((person) => isGenuine(person) && (everInSlowLane[person] === 1 || everThrottled[person] === 1 || outcome[person] === RELEASED)),
     window: { startSecond: windowStart, endSecond: windowEnd },
     operator: {
       seconds: operatorSeconds,
       capacitySeconds: capacityInDay,
-      occupancy: capacityInDay > 0 ? Math.min(1, busyInDay / capacityInDay) : 0,
       rogueShare: allSeconds > 0 ? rogueSeconds / allSeconds : 0,
       peakBusySeats: peakBusy
     },
@@ -828,7 +836,7 @@ export const runFlood = (input: FloodInput): FloodRun => {
     peakAssistedSessions: peakAssisted,
     mitigation,
     attempts: {
-      slots: total, dialled, started: startedAttempts, abandoned: abandonedAttempts, throttled: throttledAttempts, waitingAtEnd, personsWaitingAtEnd,
+      slots: total, dialled, started: startedAttempts, abandoned: abandonedAttempts, throttled: throttledAttempts, waitingAtEnd, personsWaitingAtEnd, personsRedialingAtEnd,
       transfers, earlyTransfers
     },
     timeline

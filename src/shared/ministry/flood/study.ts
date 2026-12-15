@@ -1,6 +1,7 @@
 import { calibratedModel, intervalOf, type Interval, type NetworkModel } from "../capacity/queue-sim.js";
-import { runFlood, type FloodRun, type GroupStats } from "./engine.js";
+import { runFlood, type FloodRun } from "./engine.js";
 import { presetById, presets, rungById, rungs, type PresetId, type Rung, type RungId } from "./ladder.js";
+import { firstAtOrAfter, lost, middleDay, share, typicalDay } from "./measures.js";
 import { defaultProfiles, generateFloodDay, type FloodProfiles, type FloodScenario } from "./traffic.js";
 import { archetypeIds, callerKinds, type ArchetypeId, type ArchetypeProfile, type Wave } from "./types.js";
 
@@ -96,16 +97,6 @@ export interface Study {
   representative: { replication: number; runs: FloodRun[] };
 }
 
-const share = (part: number, whole: number): number => (whole === 0 ? 0 : part / whole);
-const lost = (group: GroupStats): number => group.gaveUp + group.stillWaiting + group.releasedWrongly;
-
-const median = (values: readonly number[]): number | null => {
-  if (values.length === 0) return null;
-  const sorted = [...values].sort((a, b) => a - b);
-  const middle = sorted.length >> 1;
-  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
-};
-
 /** The numbers one simulated day gives for one rung. */
 interface Sample {
   within30: number;
@@ -117,7 +108,7 @@ interface Sample {
   slowLaneNotReached: number;
   throttledPersons: number;
   throttledNotReached: number;
-  /** Genuine callers held in a slow lane or cut off by a throttle who never got a person. */
+  /** Genuine callers held in a slow lane, cut off by a throttle or released by mistake on a flag, who never got a person (each counted once). */
   casualties: number;
   rogueShare: number;
   releasedWrongly: number;
@@ -136,10 +127,7 @@ const sampleOf = (run: FloodRun): Sample => {
   const { mitigation } = run;
   // What happened before the flood (a busy morning, say) is not a step of the response to it.
   const from = run.window.startSecond;
-  const firstFrom = (values: readonly number[]): number | null => {
-    const later = values.filter((at) => at >= from);
-    return later.length ? Math.min(...later) : null;
-  };
+  const firstFrom = (values: readonly number[]): number | null => firstAtOrAfter(values, from);
   const times = (values: readonly { at: number }[]): number[] => values.map((item) => item.at);
   return {
     within30: share(window.reachedWithin30, window.persons),
@@ -151,7 +139,7 @@ const sampleOf = (run: FloodRun): Sample => {
     slowLaneNotReached: share(lost(run.genuineInSlowLane.window), run.genuineInSlowLane.window.persons),
     throttledPersons: run.genuineThrottled.window.persons,
     throttledNotReached: share(lost(run.genuineThrottled.window), run.genuineThrottled.window.persons),
-    casualties: lost(run.genuineInSlowLane.window) + lost(run.genuineThrottled.window),
+    casualties: lost(run.genuineHurt.window),
     rogueShare: run.operator.rogueShare,
     releasedWrongly: run.genuine.day.releasedWrongly,
     humanJudgementCalls: run.humanJudgementCalls,
@@ -169,10 +157,8 @@ const summarise = (rung: Rung, samples: readonly Sample[], previous: readonly Sa
   const interval = (pick: (sample: Sample) => number): Measure => intervalOf(samples.map(pick));
   const difference = (other: readonly Sample[], pick: (sample: Sample) => number = (sample) => sample.within30): Measure =>
     intervalOf(samples.map((sample, index) => pick(sample) - pick(other[index])));
-  const when = (pick: (sample: Sample) => number | null): number | null => {
-    const seen = samples.flatMap((sample) => { const value = pick(sample); return value === null ? [] : [value]; });
-    return seen.length * 2 >= samples.length ? median(seen) : null;
-  };
+  const when = (pick: (sample: Sample) => number | null): number | null =>
+    typicalDay(samples.flatMap((sample) => { const value = pick(sample); return value === null ? [] : [value]; }), samples.length);
   return {
     rung,
     within30: interval((sample) => sample.within30),
@@ -248,8 +234,7 @@ export function* studySteps(
   }
 
   const reps = settings.reps;
-  const withNoDefence = samples[0].map((sample) => sample.within30);
-  const middle = [...withNoDefence.keys()].sort((a, b) => withNoDefence[a] - withNoDefence[b])[(reps - 1) >> 1];
+  const middle = middleDay(samples[0].map((sample) => sample.within30));
   const seed = replicationSeed(settings, middle);
   const draws = generateFloodDay(seed, model, scenario, settings.profiles);
   const runs = rungSet.map((rung) => runFlood({
@@ -328,7 +313,7 @@ export interface SensitivityPoint {
   /** The share of genuine callers reached within 30 s. */
   within30: number;
   emergenciesNotReached: number;
-  /** Genuine callers per day who were held in a slow lane or cut off by a throttle and never got a person: what the rung's own measure cost. */
+  /** Genuine callers per day who were held in a slow lane, cut off by a throttle or released by mistake on a flag, and never got a person: what the rung's own measure cost. */
   casualties: number;
 }
 
@@ -426,6 +411,14 @@ const knobs: readonly Knob[] = [
   {
     id: "shared-origin", label: "Genuine callers who share the campaign's origin", lowLabel: "0.25 %", highLabel: "10 %",
     apply: (profiles, side) => ({ ...profiles, genuine: { ...profiles.genuine, campaignSignatureShare: side === "low" ? 0.0025 : 0.1 } })
+  },
+  {
+    id: "release-bias", label: "How often an operator trusts a wrong flag", lowLabel: "2 %", highLabel: "50 %",
+    apply: (profiles, side) => ({ ...profiles, operations: { ...profiles.operations, releaseBias: side === "low" ? 0.02 : 0.5 } })
+  },
+  {
+    id: "silent-share", label: "Genuine callers who cannot speak", lowLabel: "0.2 %", highLabel: "2 %",
+    apply: (profiles, side) => ({ ...profiles, genuine: { ...profiles.genuine, silentShare: side === "low" ? 0.002 : 0.02 } })
   },
   {
     id: "lane-share", label: "Slow lane's guaranteed share of service", lowLabel: "2 %", highLabel: "30 %",

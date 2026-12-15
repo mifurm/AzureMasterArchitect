@@ -4,8 +4,8 @@ import { createRng } from "../core/rng.js";
 import { calibratedModel, centreIds, normalDay, plannedSeats, simulateBaseline, type NetworkModel } from "../capacity/queue-sim.js";
 import { HORIZON_SECONDS, TIMELINE_STEPS, runFlood, type FloodRun } from "./engine.js";
 import { archetypeProfiles, defaultGenuine, defaultOperations } from "./profiles.js";
-import { defaultProfiles, genuineKind, generateFloodDay, type FloodDraws, type FloodProfiles, type FloodScenario } from "./traffic.js";
-import { callerKinds, type DefenceSet, type Wave } from "./types.js";
+import { defaultProfiles, countByKind, genuineKind, generateFloodDay, type FloodDraws, type FloodProfiles, type FloodScenario } from "./traffic.js";
+import { callerKinds, positions, type CallerKind, type DefenceSet, type Position, type Wave } from "./types.js";
 
 const model = calibratedModel();
 const off: DefenceSet = { callIn: false, assist: false, signatureLane: false, unlocatableLane: false, throttle: false };
@@ -26,6 +26,55 @@ const run = (
 };
 
 const share = (part: number, whole: number): number => (whole === 0 ? 0 : part / whole);
+
+/** One call placed by hand: when it comes, who it is, and what it costs. Whatever is not said is the plainest call there is. */
+interface HandCall {
+  at: number;
+  kind?: CallerKind;
+  service?: number;
+  flagged?: number;
+  home?: number;
+  position?: Position;
+  signature?: number;
+  wave?: number;
+  silent?: boolean;
+  /** The caller names a real address and claims an emergency there. */
+  claims?: boolean;
+  patience?: number;
+  releaseU?: number;
+}
+
+/** A day made of exactly these calls, so that what the engine must do with them can be worked out on paper. */
+const handBuilt = (calls: readonly HandCall[], waveSignature: readonly number[] = []): FloodDraws => {
+  const list = [...calls].sort((a, b) => a.at - b.at);
+  const count = list.length;
+  return {
+    persons: count, attempts: count,
+    kind: Uint8Array.from(list, (call) => callerKinds.indexOf(call.kind ?? "genuine")),
+    wave: Int16Array.from(list, (call) => call.wave ?? -1),
+    home: Uint8Array.from(list, (call) => call.home ?? 0),
+    position: Uint8Array.from(list, (call) => positions.indexOf(call.position ?? "handset")),
+    signature: Int32Array.from(list, (call) => call.signature ?? 0),
+    firstArrival: Float64Array.from(list, (call) => call.at),
+    serviceSeconds: Float32Array.from(list, (call) => call.service ?? 10),
+    flaggedSeconds: Float32Array.from(list, (call) => call.flagged ?? call.service ?? 10),
+    needsUnit: new Uint8Array(count), silent: Uint8Array.from(list, (call) => (call.silent ? 1 : 0)), claimsAddress: Uint8Array.from(list, (call) => (call.claims ? 1 : 0)),
+    releaseU: Float32Array.from(list, (call) => call.releaseU ?? 0.5),
+    attemptBase: Int32Array.from(list, (_, index) => index), attemptCount: new Uint8Array(count).fill(1),
+    patience: Float32Array.from(list, (call) => call.patience ?? Infinity), tryAgain: new Uint8Array(count), retryDelay: new Float32Array(count),
+    throttleU: new Float32Array(count).fill(0.5), waveSignature: Int32Array.from(waveSignature), seatRounding: new Float64Array(6 * 24)
+  };
+};
+
+/** A network with three seats in every centre all day and nothing else to get in the way, so that only the calls placed by hand matter. */
+const roomy: NetworkModel = { ...model, callsPerDay: 1, minSeatsPerCentre: 3, overflowAfterSeconds: 10, pickupSeconds: 0 };
+
+const runHand = (
+  calls: readonly HandCall[], defences: DefenceSet, options: { waveSignature?: readonly number[]; model?: NetworkModel; profiles?: FloodProfiles; aiPlaneUp?: boolean; timeline?: boolean } = {}
+): FloodRun => runFlood({
+  draws: handBuilt(calls, options.waveSignature), model: options.model ?? roomy, profiles: options.profiles ?? defaultProfiles, scenario: scenarioOf(),
+  defences, aiPlaneUp: options.aiPlaneUp ?? true, timeline: options.timeline
+});
 
 describe("flood engine: validity", () => {
   /** Share of answered calls answered within 30 s, and the mean time to a person, over `reps` days without a flood. */
@@ -124,24 +173,18 @@ describe("flood engine: validity", () => {
     const oneSeat: NetworkModel = { ...model, callsPerDay: 1, minSeatsPerCentre: 1, overflowAfterSeconds: 1e12, pickupSeconds: 0 };
     expect(plannedSeats(oneSeat)[0].every((seats) => seats === 1)).toBe(true);
     const times = [100, 101, 102, 103, 104, 105];
-    const callers = (patience: number): FloodDraws => {
-      const count = times.length;
-      return {
-        persons: count, attempts: count,
-        kind: new Uint8Array(count).fill(genuineKind), wave: new Int16Array(count).fill(-1), home: new Uint8Array(count),
-        position: new Uint8Array(count), signature: new Int32Array(count), firstArrival: Float64Array.from(times),
-        serviceSeconds: new Float32Array(count).fill(10), flaggedSeconds: new Float32Array(count).fill(10),
-        needsUnit: new Uint8Array(count), silent: new Uint8Array(count), claimsAddress: new Uint8Array(count), releaseU: new Float32Array(count).fill(0.5),
-        attemptBase: Int32Array.from(times, (_, index) => index), attemptCount: new Uint8Array(count).fill(1),
-        patience: new Float32Array(count).fill(patience), tryAgain: new Uint8Array(count), retryDelay: new Float32Array(count),
-        throttleU: new Float32Array(count).fill(0.5), waveSignature: new Int32Array(0), seatRounding: new Float64Array(6 * 24)
-      };
-    };
-    const play = (patience: number): FloodRun => runFlood({ draws: callers(patience), model: oneSeat, profiles: defaultProfiles, scenario: scenarioOf(), defences: off, aiPlaneUp: false });
-    const patient = play(Infinity).byKind.genuine;
+    const play = (patience: number): FloodRun => runHand(times.map((at) => ({ at, patience })), off, { model: oneSeat, aiPlaneUp: false, timeline: true });
+    const patientRun = play(Infinity);
+    const patient = patientRun.byKind.genuine;
     expect(patient.reached).toBe(6);
     expect(patient.timeToReach.mean).toBeCloseTo(22.5, 6);
+    // Between the third and the fourth of six waits, and a quarter of the way from the fifth to the sixth: 18 + 9 / 2 and 36 + 9 * 3 / 4.
+    expect(patient.timeToReach.p50).toBeCloseTo(22.5, 6);
+    expect(patient.timeToReach.p95).toBeCloseTo(42.75, 6);
     expect(patient.answeredWithin30).toBe(4);
+    // All six dialled in the first five minutes, so the timeline's 95th percentile of that step is the same figure.
+    expect(patientRun.timeline?.ordinaryP95Wait[0]).toBeCloseTo(42.75, 6);
+    expect(patientRun.timeline?.ordinaryP95Wait[1]).toBe(0);
     const impatient = play(20);
     const group = impatient.byKind.genuine;
     expect(group.reached).toBe(3);
@@ -173,9 +216,12 @@ describe("flood engine: validity", () => {
           stillWaiting += stats.stillWaiting;
         }
         expect(persons).toBe(draws.persons);
+        // The population is the draws', which the engine does not touch: each kind of caller ends up in exactly one of the endings.
+        for (const kind of callerKinds) expect(result.byKind[kind].persons, kind).toBe(countByKind(draws)[kind]);
         expect(started).toBe(attempts.started);
-        // Counted a second way, from the calls themselves: a caller still waiting is a caller with a call still in a queue.
-        expect(stillWaiting).toBe(attempts.personsWaitingAtEnd);
+        // Counted a second way, from the calls themselves: a caller still waiting is a caller with a call still in a queue, or one
+        // whose next try falls after the run.
+        expect(stillWaiting).toBe(attempts.personsWaitingAtEnd + attempts.personsRedialingAtEnd);
         expect(attempts.personsWaitingAtEnd).toBeLessThanOrEqual(attempts.waitingAtEnd);
       }
     }
@@ -558,12 +604,129 @@ describe("flood engine: what it reports", () => {
     expect(result.mitigation.detections.map((detection) => detection.wave).sort()).toEqual([0, 1]);
   });
 
+  it("RF-38: opens the flood's window at the first wave and closes it half an hour after the last one ends, whatever the order the waves are listed in", () => {
+    const early = wave({ archetype: "tarpit-bot", startHour: 8, durationMinutes: 120, initiationsPerHour: 2_000 });
+    const late = wave({ startHour: 15, durationMinutes: 60 });
+    const expected = { startSecond: 8 * 3_600, endSecond: 16 * 3_600 + 1_800 };
+    expect(run(scenarioOf(early, late), off).window).toEqual(expected);
+    expect(run(scenarioOf(late, early), off).window).toEqual(expected);
+  });
+
   it("spends the operators' time on the flood in the share the flood takes", () => {
     const scenario = scenarioOf(wave({ initiationsPerHour: 3_000 }));
     const result = run(scenario, off);
+    const total = (seconds: Record<CallerKind, number>): number => callerKinds.reduce((sum, kind) => sum + seconds[kind], 0);
     expect(result.operator.rogueShare).toBeGreaterThan(0.05);
-    expect(result.operator.occupancy).toBeGreaterThan(run(scenarioOf(), off).operator.occupancy);
+    expect(total(result.operator.seconds)).toBeGreaterThan(total(run(scenarioOf(), off).operator.seconds));
     expect(result.operator.seconds["silent-bot"]).toBeGreaterThan(0);
     expect(result.operator.seconds["ai-voice-hoax"]).toBe(0);
+  });
+
+  it("RF-38: divides the operators' time into the flood's share by all the time spent, genuine callers' included: 300 s of a fake and 100 s of a genuine call is three quarters", () => {
+    const result = runHand([{ at: 100, service: 100 }, { at: 400, kind: "silent-bot", service: 300 }], off, { aiPlaneUp: false });
+    expect(result.operator.seconds.genuine).toBe(100);
+    expect(result.operator.seconds["silent-bot"]).toBe(300);
+    expect(result.operator.rogueShare).toBeCloseTo(0.75, 12);
+    expect(runHand([{ at: 100, service: 100 }], off).operator.rogueShare).toBe(0);
+  });
+});
+
+/** Twenty fakes from one origin, a second apart: the plainest campaign the detector finds. */
+const campaign = (from: number, signature = 7, count = 20): HandCall[] =>
+  Array.from({ length: count }, (_, index) => ({ at: from + index, kind: "silent-bot" as const, wave: 0, signature, service: 40, flagged: 10 }));
+
+describe("flood engine: what the documentation says it does, with the calls placed by hand (RF-38)", () => {
+  it("finds the campaign at the call that completes the pattern and opens its lane when a supervisor has approved it, and keeps it open only while calls with its signature keep coming", () => {
+    const sharer = (at: number): HandCall => ({ at, signature: 7 });
+    const calls = [...campaign(100), sharer(500), sharer(2_000), sharer(2_100), { at: 600, signature: 3 }];
+    const result = runHand(calls, only("assist", "signatureLane"), { waveSignature: [7] });
+    // Twelve calls a second apart leave a decayed count of 11.8, so the thirteenth, at 112 s, is the one that completes it.
+    expect(result.mitigation.detections).toEqual([{ at: 112, signature: 7, wave: 0 }]);
+    // The supervisor takes 120 s: the lane opens at 232 s and is open until 600 s after the last call that carries the signature.
+    expect(result.mitigation.approvals).toEqual([{ at: 232, target: "signature", signature: 7, wave: 0 }]);
+    // The caller at 500 s is held, and keeps the lane open until 1,100 s; the callers at 2,000 and 2,100 s come after it has lapsed,
+    // and a caller from another origin was never in it.
+    expect(result.genuineInSlowLane.day.persons).toBe(1);
+    expect(result.genuine.day.persons).toBe(4);
+  });
+
+  it("opens no lane for a campaign that has gone quiet before the supervisor gets to it", () => {
+    const slow: FloodProfiles = { ...defaultProfiles, operations: { ...defaultOperations, supervisorApprovalSeconds: 3_600 } };
+    const result = runHand([...campaign(100), { at: 4_000, signature: 7 }], only("assist", "signatureLane"), { waveSignature: [7], profiles: slow });
+    expect(result.mitigation.detections).toHaveLength(1);
+    expect(result.mitigation.approvals).toEqual([]);
+    expect(result.genuineInSlowLane.day.persons).toBe(0);
+  });
+
+  it("flags a call from the campaign's origin as the detector's, and releases a genuine caller who could not speak only if an operator trusts the flag", () => {
+    const silentSharer = (at: number, releaseU: number, signature = 7): HandCall => ({ at, signature, silent: true, releaseU });
+    const calls = [...campaign(100), silentSharer(300, 0.05), silentSharer(310, 0.5), silentSharer(320, 0.05, 3), { at: 330, signature: 7 }];
+    const result = runHand(calls, only("assist"), { waveSignature: [7] });
+    // Only the first is flagged, silent and trusted (0.05 is under the 10 % bias): the second is not trusted, the third is not flagged
+    // (another origin), the fourth could speak. The release costs the operator ten seconds.
+    expect(result.genuine.day.releasedWrongly).toBe(1);
+    expect(result.genuine.day.reached).toBe(3);
+    expect(result.genuineHurt.day.persons).toBe(1);
+    expect(result.genuineHurt.day.releasedWrongly).toBe(1);
+    expect(result.genuineInSlowLane.day.persons).toBe(0);
+    expect(result.operator.seconds.genuine).toBe(10 + 10 + 10 + 10);
+    // Nobody is released when the AI plane is down, because nothing is flagged.
+    expect(runHand(calls, only("assist"), { waveSignature: [7], aiPlaneUp: false }).genuine.day.releasedWrongly).toBe(0);
+  });
+
+  it("counts a genuine caller once among those a defence may have cost a person, whether held in a lane, cut off, or released", () => {
+    const calls = [...campaign(100), { at: 300, signature: 7, silent: true, releaseU: 0.05 }, { at: 310, signature: 7 }, { at: 320, signature: 3 }];
+    const result = runHand(calls, only("assist", "signatureLane"), { waveSignature: [7] });
+    // The two callers from the campaign's origin are held in its lane; the first of them is also released by mistake. Both are hurt, once each.
+    expect(result.genuineInSlowLane.day.persons).toBe(2);
+    expect(result.genuine.day.releasedWrongly).toBe(1);
+    expect(result.genuineHurt.day.persons).toBe(2);
+  });
+
+  it("serves a call at another centre only after the overflow time, and charges the transfer: a second caller at a full centre is answered 10 + 3 s after it dialled", () => {
+    const oneSeat: NetworkModel = { ...roomy, minSeatsPerCentre: 1 };
+    const result = runHand([{ at: 100, service: 1_000 }, { at: 101, service: 10 }], off, { model: oneSeat, aiPlaneUp: false });
+    const genuine = result.byKind.genuine;
+    expect(genuine.reached).toBe(2);
+    // Waits of 0 s and 13 s: the second waited the 10 s the network allows its own centre, then took the 3 s of the transfer.
+    expect(genuine.timeToReach.mean).toBeCloseTo(6.5, 6);
+    expect(genuine.timeToReach.p95).toBeCloseTo(12.35, 6);
+    expect(result.attempts.transfers).toBe(1);
+    expect(result.attempts.earlyTransfers).toBe(0);
+  });
+
+  it("counts as calls only a person can judge the answered fakes that name a real address and have no handset position to compare it with", () => {
+    const fake = (at: number, position: Position, claims: boolean): HandCall => ({ at, kind: "ai-voice-hoax", wave: 0, position, claims, service: 60 });
+    const result = runHand([
+      fake(100, "none", true), fake(200, "network", true), fake(300, "handset", true), fake(400, "none", false),
+      { at: 500, position: "none", claims: true }
+    ], off, { aiPlaneUp: false });
+    // The fake with a handset position can be compared with it, the fake that names no address is not a claim, and the genuine caller is not a fake.
+    expect(result.humanJudgementCalls).toBe(2);
+  });
+
+  it("asks the carriers about the busiest origin, after the manual delay, only when one origin has at least the minimum number of calls", () => {
+    const flood = wave({ initiationsPerHour: 6_000, startHour: 5, durationMinutes: 240 });
+    const concentrated = run(scenarioOf(flood), only("throttle"), { aiPlaneUp: false });
+    expect(concentrated.mitigation.overloads.length).toBeGreaterThan(0);
+    expect(concentrated.mitigation.throttles).toHaveLength(1);
+    expect(concentrated.mitigation.throttles[0].at).toBe(concentrated.mitigation.overloads[0] + defaultOperations.throttle.delayManualSeconds);
+    expect(concentrated.mitigation.throttles[0].wave).toBe(0);
+    // The same flood with every call from an origin of its own: it is noticed all the same, and no origin has calls enough to be asked about.
+    const spread: FloodProfiles = {
+      ...defaultProfiles,
+      archetypes: { ...archetypeProfiles, "silent-bot": { ...archetypeProfiles["silent-bot"], signatureRecall: 0 } },
+      operations: { ...defaultOperations, signatureBuckets: 50_000 }
+    };
+    const diffuse = run(scenarioOf(flood), only("throttle"), { aiPlaneUp: false, profiles: spread });
+    expect(diffuse.mitigation.overloads.length).toBeGreaterThan(0);
+    expect(diffuse.mitigation.throttles).toEqual([]);
+  });
+
+  it("asks for each measure once per overload: a flood that outlasts the called-in staff does not call them in again until the service level has recovered", () => {
+    const longFlood = wave({ initiationsPerHour: 8_000, startHour: 3, durationMinutes: 16 * 60 });
+    const result = run(scenarioOf(longFlood), only("callIn"));
+    expect(result.mitigation.callIns).toHaveLength(1);
+    expect(result.mitigation.overloads).toHaveLength(1);
   });
 });

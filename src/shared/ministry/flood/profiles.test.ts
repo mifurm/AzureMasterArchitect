@@ -54,6 +54,18 @@ describe("flood assumptions", () => {
     expect(silent.flaggedSeconds.mean).toBeLessThan(silent.operatorSeconds.mean * 0.4);
   });
 
+  it("writes a duration in the unit a reader uses: seconds below two minutes, minutes up to an hour, hours after it", () => {
+    const value = (label: string): string => rows.find((row) => row.label === label)!.value;
+    expect(value("Supervisor approves a lane")).toBe("2 min");
+    expect(value("Overload noticed without the AI plane")).toBe("10 min");
+    expect(value("A lane lapses")).toBe("10 min after its calls stop");
+    expect(value("Surge call-in")).toBe("+25 % of the seats for 6 h, after 45 min");
+    expect(value("Carrier throttle")).toMatch(/after 1 h with evidence, 3 h without \(and only when one origin has at least 48 calls\); lifted 1 h after/);
+    expect(value("How long a genuine caller waits before hanging up")).toBe("75 s (cv 0.8)");
+    const quick = describeAssumptions(defaultGenuine, archetypeProfiles, { ...defaultOperations, supervisorApprovalSeconds: 90 });
+    expect(quick.find((row) => row.label === "Supervisor approves a lane")?.value).toBe("90 s");
+  });
+
   it("follows the profiles in force, so that a control and its row cannot disagree", () => {
     const changed = describeAssumptions({ ...defaultGenuine, campaignSignatureShare: 0.1 }, archetypeProfiles, defaultOperations);
     expect(changed.find((row) => row.label === "Genuine callers who share the campaign's origin")?.value).toBe("10 %");

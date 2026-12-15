@@ -79,6 +79,7 @@ const positionIndex = Object.fromEntries(positions.map((position, index) => [pos
 const centreCount = centreIds.length;
 
 export const noPosition = positionIndex.none;
+export const handsetPosition = positionIndex.handset;
 export const genuineKind = kindIndex.genuine;
 export const nuisanceKind = kindIndex.nuisance;
 
