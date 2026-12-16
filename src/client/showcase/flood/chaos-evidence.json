@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "recordedAt": "2026-12-16T06:54:17.230Z",
-  "commit": "55f90b4",
-  "dirty": true,
+  "recordedAt": "2026-12-16T07:02:01.738Z",
+  "commit": "9a9648c",
+  "dirty": false,
   "distributedLoad": {
     "workerProcesses": 4,
     "origins": 8,
@@ -10,11 +10,11 @@
     "accepted": 240,
     "rateLimited": 0,
     "serverErrors": 0,
-    "wallSeconds": 0.5,
+    "wallSeconds": 0.4,
     "latencyMs": {
-      "p50": 3.9,
-      "p95": 6.4,
-      "max": 38.6
+      "p50": 3.3,
+      "p95": 4.8,
+      "max": 37.4
     },
     "controlCallOk": true
   },
