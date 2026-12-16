@@ -70,9 +70,9 @@ const handBuilt = (calls: readonly HandCall[], waveSignature: readonly number[] 
 const roomy: NetworkModel = { ...model, callsPerDay: 1, minSeatsPerCentre: 3, overflowAfterSeconds: 10, pickupSeconds: 0 };
 
 const runHand = (
-  calls: readonly HandCall[], defences: DefenceSet, options: { waveSignature?: readonly number[]; model?: NetworkModel; profiles?: FloodProfiles; aiPlaneUp?: boolean; timeline?: boolean } = {}
+  calls: readonly HandCall[], defences: DefenceSet, options: { waveSignature?: readonly number[]; model?: NetworkModel; profiles?: FloodProfiles; aiPlaneUp?: boolean; timeline?: boolean; scenario?: FloodScenario } = {}
 ): FloodRun => runFlood({
-  draws: handBuilt(calls, options.waveSignature), model: options.model ?? roomy, profiles: options.profiles ?? defaultProfiles, scenario: scenarioOf(),
+  draws: handBuilt(calls, options.waveSignature), model: options.model ?? roomy, profiles: options.profiles ?? defaultProfiles, scenario: options.scenario ?? scenarioOf(),
   defences, aiPlaneUp: options.aiPlaneUp ?? true, timeline: options.timeline
 });
 
@@ -732,5 +732,34 @@ describe("flood engine: what the documentation says it does, with the calls plac
     const result = run(scenarioOf(longFlood), only("callIn"));
     expect(result.mitigation.callIns).toHaveLength(1);
     expect(result.mitigation.overloads).toHaveLength(1);
+  });
+
+  it("models false dispatches as a share of answered unlocated hoax claims, and never from genuine callers or handset-located fakes", () => {
+    const fake = (at: number, position: Position, releaseU: number): HandCall =>
+      ({ at, kind: "ai-voice-hoax", wave: 0, position, claims: true, service: 60, releaseU });
+    const halfTrust: FloodProfiles = { ...defaultProfiles, operations: { ...defaultOperations, falseDispatchRate: 0.5 } };
+    const result = runHand([
+      fake(100, "none", 0.2),
+      fake(200, "none", 0.8),
+      fake(300, "handset", 0.1),
+      { at: 400, position: "none", claims: true, releaseU: 0.1 }
+    ], off, { aiPlaneUp: false, profiles: halfTrust });
+    expect(result.humanJudgementCalls).toBe(2);
+    expect(result.falseDispatches).toBe(1);
+  });
+
+  it("lets an adaptive attacker rotate half of subsequent campaign calls away from a throttled origin", () => {
+    const burst = Array.from({ length: 40 }, (_, index) => ({
+      at: 100 + index, kind: "silent-bot" as const, wave: 0, signature: 7, service: 5, flagged: 5, throttleU: 0
+    }));
+    const lateWave: HandCall[] = Array.from({ length: 20 }, (_, index) => ({
+      at: 4_000 + index, kind: "silent-bot" as const, wave: 0, signature: 7, service: 5, flagged: 5, throttleU: 0
+    }));
+    const calls = [...burst, ...lateWave];
+    const staticRun = runHand(calls, only("assist", "throttle"), { waveSignature: [7] });
+    const adaptiveScenario: FloodScenario = { baseline: defaultProfiles.genuine ? scenarioOf().baseline : scenarioOf().baseline, waves: [{ ...wave(), adaptiveRotation: true }] };
+    const adaptiveRun = runHand(calls, only("assist", "throttle"), { waveSignature: [7], scenario: adaptiveScenario });
+    expect(staticRun.attempts.throttled).toBe(20);
+    expect(adaptiveRun.attempts.throttled).toBeLessThan(staticRun.attempts.throttled);
   });
 });

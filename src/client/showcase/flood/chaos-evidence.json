@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "recordedAt": "2026-12-16T06:54:17.230Z",
+  "commit": "55f90b4",
+  "dirty": true,
+  "distributedLoad": {
+    "workerProcesses": 4,
+    "origins": 8,
+    "requests": 240,
+    "accepted": 240,
+    "rateLimited": 0,
+    "serverErrors": 0,
+    "wallSeconds": 0.5,
+    "latencyMs": {
+      "p50": 3.9,
+      "p95": 6.4,
+      "max": 38.6
+    },
+    "controlCallOk": true
+  },
+  "experiments": [
+    {
+      "id": "db-outage-recovery",
+      "title": "Database outage and automatic recovery",
+      "faultInjected": "StoreUnavailableError on all store reads/writes",
+      "expectedOutcome": "503 on /api/sessions, 200 on /api/health/live, 503 degraded on /api/health, then 200 on recovery",
+      "observedOutcome": "outage=503, deep=503, recovered=200",
+      "livenessStatusDuringFault": 200,
+      "passed": true
+    },
+    {
+      "id": "bounded-queue-burst",
+      "title": "Bounded live-turn queue shedding",
+      "faultInjected": "24 concurrent turns against 1-running / 2-waiting limit (40 ms store delay)",
+      "expectedOutcome": "503 load shedding while /api/health/live returns 200",
+      "observedOutcome": "21 of 24 shed with 503",
+      "livenessStatusDuringFault": 200,
+      "passed": true
+    },
+    {
+      "id": "ai-circuit-breaker",
+      "title": "AI-plane dependency isolation",
+      "faultInjected": "Unreachable Speech endpoint",
+      "expectedOutcome": "Call creation and /api/health/live continue returning 201 and 200",
+      "observedOutcome": "create=201, live=200",
+      "livenessStatusDuringFault": 200,
+      "passed": true
+    }
+  ]
+}

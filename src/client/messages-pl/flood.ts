@@ -680,5 +680,34 @@ export default {
   "The repository's own lab on automation bias measures this on a person, not on a population; this is a placeholder to price the risk.":
     "Własne laboratorium tego repozytorium o błędzie automatyzacji mierzy to na jednej osobie, a nie na populacji; to jest wartość zastępcza do wyceny ryzyka.",
   "Zero: the surge twin hypothesises a saving, the flood lab does not, so that no benefit is counted for the assistant on genuine calls and a flood is not made to look better than it is.":
-    "Zero: bliźniak przeciążeń zakłada oszczędność, laboratorium fali nie, aby nie liczyć korzyści asystenta w prawdziwych połączeniach i nie sprawić, by fala wyglądała lepiej, niż jest."
+    "Zero: bliźniak przeciążeń zakłada oszczędność, laboratorium fali nie, aby nie liczyć korzyści asystenta w prawdziwych połączeniach i nie sprawić, by fala wyglądała lepiej, niż jest.",
+
+  // Adaptive attacker, false dispatches, distributed workers & chaos drills
+  "Adaptive attacker": "Atakujący adaptacyjny",
+  "rotates half of subsequent calls to new origins once a campaign is laned or blocked":
+    "przekierowuje połowę kolejnych połączeń do nowych źródeł, gdy kampania trafi na wolny pas lub zostanie zablokowana",
+  "Modelled false dispatches": "Modelowane fałszywe dyspozycje",
+  "placeholder {rate} of unlocated hoaxes believed under flood fatigue: not measured in life":
+    "wartość zastępcza {rate} niezlokalizowanych fałszywych alarmów uznanych za prawdziwe w zmęczeniu falą: niezmierzone w rzeczywistości",
+  "False dispatches from unlocated hoaxes": "Fałszywe dyspozycje z niezlokalizowanych fałszywych alarmów",
+  "Share of answered unlocated fake emergency claims that an operator believes and dispatches on.":
+    "Udział odebranych niezlokalizowanych fałszywych zgłoszeń alarmowych, w które operator wierzy i wysyła jednostkę.",
+  "Nobody publishes how often a convincing hoax without a handset position fools an operator under flood fatigue; 2 % is an illustrative placeholder for the pilot to measure.":
+    "Nikt nie publikuje, jak często przekonujący fałszywy alarm bez pozycji z telefonu wprowadza operatora w błąd podczas zmęczenia falą; 2 % to ilustracyjna wartość zastępcza do zmierzenia w pilotażu.",
+  "Distributed workers and chaos drills": "Rozproszone procesy robocze i ćwiczenia chaosu",
+  "{workers} separate Node worker processes fired {requests} requests across {origins} origins against the Express application on loopback, alongside three fault-injection drills.":
+    "{workers} osobne procesy robocze Node wysłały {requests} żądań z {origins} źródeł do aplikacji Express na pętli zwrotnej, obok trzech ćwiczeń wstrzykiwania błędów.",
+  "Worker processes": "Procesy robocze",
+  "{accepted} accepted, {errors} server errors": "{accepted} przyjętych, {errors} błędów serwera",
+  "Worker p95 latency": "Opóźnienie p95 procesów roboczych",
+  "p50 {p50} ms, max {max} ms": "p50 {p50} ms, maks. {max} ms",
+  "Fault-injection drills": "Ćwiczenia wstrzykiwania błędów",
+  "Drill": "Ćwiczenie",
+  "Fault injected": "Wstrzyknięty błąd",
+  "Observed": "Zaobserwowano",
+  "Liveness": "Żywotność",
+  "Database outage and automatic recovery": "Awaria bazy danych i automatyczne przywrócenie",
+  "Bounded live-turn queue shedding": "Ograniczona kolejka tur na żywo — zrzucanie obciążenia",
+  "AI-plane dependency isolation": "Izolacja zależności warstwy AI",
+  "FAIL": "NIEZALICZONE"
 } satisfies Record<string, string>;

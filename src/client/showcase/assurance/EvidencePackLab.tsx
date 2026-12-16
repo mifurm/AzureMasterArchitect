@@ -237,6 +237,44 @@ export function EvidencePackLab() {
           <p className="asu-muted">{tr("implemented")}: {pack.statusLegend.implemented} {tr("partially")}: {pack.statusLegend.partially} {tr("not started")}: {pack.statusLegend["not-started"]}</p>
         </Card>
 
+        <Card title="NIS2 / Finnish Cybersecurity Act (124/2025) controls" aside={<ProvenanceBadge kind="measured" />}>
+          <div className="asu-scroll">
+            <table className="k-table asu-table">
+              <caption className="asu-sr">{tr("NIS2 and Cybersecurity Act 124/2025 controls")}</caption>
+              <thead><tr><th scope="col">ID</th><th scope="col">{tr("Domain")}</th><th scope="col">{tr("Status")}</th><th scope="col">{tr("Control")}</th><th scope="col">{tr("Gap")}</th></tr></thead>
+              <tbody>
+                {pack.nis2Controls.map((item) => (
+                  <tr key={item.id}>
+                    <td className="k-mono">{item.id}</td>
+                    <td>{tr(item.domain)}</td>
+                    <td><StatusChip status={item.status} /></td>
+                    <td className="asu-wrap">{item.control} (<code>{item.evidencePath}</code>)</td>
+                    <td className="asu-wrap">{item.gap}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+
+        <Card title="Automated CI, AI red-team and chaos evidence" aside={<ProvenanceBadge kind="measured" />}>
+          <div className="asu-scroll">
+            <table className="k-table asu-table">
+              <caption className="asu-sr">{tr("Automated assurance and security gates")}</caption>
+              <thead><tr><th scope="col">{tr("Gate")}</th><th scope="col">{tr("Scope")}</th><th scope="col">{tr("Result")}</th></tr></thead>
+              <tbody>
+                {pack.automatedGates.map((gate) => (
+                  <tr key={gate.gate}>
+                    <td>{tr(gate.gate)}</td>
+                    <td className="asu-wrap">{gate.scope}</td>
+                    <td>{gate.result}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+
         <div className="asu-two">
           <Card title="Autonomy matrix and the human-in-command rule" aside={<ProvenanceBadge kind="published" />}>
             <Callout tone="good" title="Human in command">{pack.autonomy.rule}</Callout>

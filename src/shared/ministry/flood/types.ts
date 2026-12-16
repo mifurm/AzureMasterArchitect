@@ -118,6 +118,8 @@ export interface OperationsProfile {
   releaseBias: number;
   /** How long such a released call takes, in seconds. */
   releaseSeconds: number;
+  /** Share of unlocated fake emergency claims (`humanJudgementCalls`) that a fatigued operator believes and dispatches on. */
+  falseDispatchRate: number;
   /** Share of handling time the assistant removes from genuine calls. Zero here: that is the surge twin's hypothesis, not the flood's. */
   genuineHandlingReduction: number;
 }
@@ -135,6 +137,8 @@ export interface Wave {
   focusCentre?: CentreId;
   /** Overrides the archetype's share of calls that cannot be placed on a map (0 to 1). */
   noPositionShare?: number;
+  /** When true, half of subsequent calls rotate to fresh signature buckets after the campaign's origin is laned or throttled. */
+  adaptiveRotation?: boolean;
 }
 
 export type DefenceId = "callIn" | "assist" | "signatureLane" | "unlocatableLane" | "throttle";

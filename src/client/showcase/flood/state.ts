@@ -22,6 +22,7 @@ export interface LabInputs {
   /** The share of genuine callers who come from the same origin as a campaign (the same carrier or number range): what a campaign lane and a block cost. */
   sharedOrigin: number;
   aiPlaneUp: boolean;
+  adaptiveRotation: boolean;
   laneShare: number;
   approvalMinutes: number;
 }
@@ -37,6 +38,7 @@ export const defaultInputs: LabInputs = {
   genuineNoPosition: defaultGenuine.position.none,
   sharedOrigin: defaultGenuine.campaignSignatureShare,
   aiPlaneUp: true,
+  adaptiveRotation: false,
   laneShare: defaultOperations.lane.fairShare,
   approvalMinutes: defaultOperations.supervisorApprovalSeconds / 60
 };
@@ -76,6 +78,7 @@ export const settingsFromInputs = (inputs: LabInputs, reps: number = defaultStud
     intensity: inputs.intensity,
     noPositionShare: inputs.setNoPosition ? inputs.noPositionShare : null,
     aiPlaneUp: inputs.aiPlaneUp,
+    adaptiveRotation: inputs.adaptiveRotation,
     profiles,
     reps
   };
