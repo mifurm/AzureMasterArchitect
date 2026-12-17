@@ -978,6 +978,23 @@ const baseMessages = {
   "Bounded agents with declared tools and autonomy levels, every step traced and nothing able to dispatch: how AI agents can work in public authority.": ["Rajatut agentit, joilla on ilmoitetut työkalut ja autonomiatasot, jokainen vaihe jäljitettynä eikä mikään voi hälyttää: näin tekoälyagentit voivat toimia viranomaistyössä.", "Avgränsade agenter med deklarerade verktyg och autonominivåer, varje steg spårat och inget som kan alarmera: så kan AI-agenter arbeta inom myndighetsutövning."],
   "About a fifth of what reaches 112 does not belong there: the AI may redirect the obvious ones, never an emergency, and the lab shows false containment first.": ["Noin viidennes 112:een tulevista ilmoituksista ei kuulu sinne: tekoäly saa ohjata ilmeiset tapaukset muualle, ei koskaan hätätilannetta, ja laboratorio näyttää ensin virheelliset rajaukset.", "Ungefär en femtedel av det som når 112 hör inte hemma där: AI får hänvisa de uppenbara fallen vidare, aldrig en nödsituation, och labbet visar felaktig avgränsning först."],
   "Where a person may be unable to speak, the AI only recommends, and real-time text lets it read while the message is typed.": ["Kun ihminen ei ehkä pysty puhumaan, tekoäly vain suosittelee, ja reaaliaikateksti antaa sen lukea viestiä jo kirjoituksen aikana.", "Där en person kanske inte kan tala rekommenderar AI bara, och realtidstext låter den läsa medan meddelandet skrivs."],
+  "NIS2 / Finnish Cybersecurity Act (124/2025) controls": ["NIS2 / kyberturvallisuuslain (124/2025) kontrollit", "NIS2 / cybersäkerhetslagens (124/2025) kontroller"],
+  "NIS2 and Cybersecurity Act 124/2025 controls": ["NIS2- ja kyberturvallisuuslain 124/2025 kontrollit", "Kontroller enligt NIS2 och cybersäkerhetslagen 124/2025"],
+  "Domain": ["Alue", "Område"],
+  "Control": ["Kontrolli", "Kontroll"],
+  "Gap": ["Puute", "Brist"],
+  "Automated CI, AI red-team and chaos evidence": ["Automaattinen CI-, AI-punatiimi- ja kaaosnäyttö", "Automatiserat CI-, AI-rödteam- och kaosunderlag"],
+  "Automated assurance and security gates": ["Automaattiset varmennus- ja turvallisuusportit", "Automatiska säkrings- och säkerhetsportar"],
+  "Gate": ["Portti", "Port"],
+  "Scope": ["Laajuus", "Omfattning"],
+  "Risk management & policies": ["Riskienhallinta ja käytännöt", "Riskhantering och policyer"],
+  "Incident handling (24h / 72h / 1-month)": ["Poikkeamien käsittely (24 h / 72 h / 1 kk)", "Incidenthantering (24 h / 72 h / 1 månad)"],
+  "Business continuity & chaos testing": ["Jatkuvuudenhallinta ja kaaostestaus", "Kontinuitetshantering och kaostestning"],
+  "Supply-chain & cryptographic integrity": ["Toimitusketju ja salakirjoituksellinen eheys", "Leveranskedja och kryptografisk integritet"],
+  "AI evaluation & red team": ["Tekoälyn arviointi ja punatiimi", "AI-utvärdering och rödteam"],
+  "Flood mutation harness": ["Tulvan mutaatiotestaus", "Mutationstestning av flödesmodellen"],
+  "Distributed workers & chaos": ["Hajautetut työprosessit ja kaaos", "Distribuerade arbetare och kaos"],
+  "Security & IaC pipeline": ["Tietoturva- ja IaC-putki", "Säkerhets- och IaC-pipeline"]
 } satisfies Record<string, readonly [string, string]>;
 
 export const messages = { ...baseMessages, ...operatorMessages, ...scenarioMessages, ...cityMessages, ...voiceMessages, ...floodMessages } satisfies Record<string, readonly [string, string]>;

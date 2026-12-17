@@ -17,10 +17,12 @@ export interface StudySettings {
   /** Simulated days per defence. */
   reps: number;
   seed: string;
+  /** When true, the attacker rotates half of subsequent campaign calls to fresh origins after detection/throttle. */
+  adaptiveRotation?: boolean;
 }
 
 export const defaultStudySettings: StudySettings = {
-  presetId: "ai-voice", intensity: 1, noPositionShare: null, aiPlaneUp: true, profiles: defaultProfiles, reps: 6, seed: "northstar-flood"
+  presetId: "ai-voice", intensity: 1, noPositionShare: null, aiPlaneUp: true, profiles: defaultProfiles, reps: 6, seed: "northstar-flood", adaptiveRotation: false
 };
 
 const assertSettings = (settings: StudySettings): void => {
@@ -37,7 +39,8 @@ export const scenarioFor = (settings: StudySettings): FloodScenario => {
   const waves: Wave[] = preset.waves.map((wave) => ({
     ...wave,
     initiationsPerHour: wave.initiationsPerHour * settings.intensity,
-    ...(settings.noPositionShare === null ? {} : { noPositionShare: settings.noPositionShare })
+    ...(settings.noPositionShare === null ? {} : { noPositionShare: settings.noPositionShare }),
+    ...(settings.adaptiveRotation ? { adaptiveRotation: true } : {})
   }));
   return { baseline: preset.baseline, waves };
 };
@@ -75,6 +78,8 @@ export interface RungSummary {
   releasedWrongly: Measure;
   /** Answered rogue calls that name a real address and claim an emergency. */
   humanJudgementCalls: Measure;
+  /** Modelled false dispatches from unlocated fake emergency claims. */
+  falseDispatches: Measure;
   peakAssistedSessions: Measure;
   /** Calls dialled in the day, redials included: what the flood and the callers' own tries made of the telephone line. */
   callsDialled: Measure;
@@ -113,6 +118,7 @@ interface Sample {
   rogueShare: number;
   releasedWrongly: number;
   humanJudgementCalls: number;
+  falseDispatches: number;
   peakAssistedSessions: number;
   callsDialled: number;
   overloadDeclaredAt: number | null;
@@ -143,6 +149,7 @@ const sampleOf = (run: FloodRun): Sample => {
     rogueShare: run.operator.rogueShare,
     releasedWrongly: run.genuine.day.releasedWrongly,
     humanJudgementCalls: run.humanJudgementCalls,
+    falseDispatches: run.falseDispatches,
     peakAssistedSessions: run.peakAssistedSessions,
     callsDialled: run.attempts.dialled,
     overloadDeclaredAt: firstFrom(mitigation.overloads),
@@ -175,6 +182,7 @@ const summarise = (rung: Rung, samples: readonly Sample[], previous: readonly Sa
     rogueShare: interval((sample) => sample.rogueShare),
     releasedWrongly: interval((sample) => sample.releasedWrongly),
     humanJudgementCalls: interval((sample) => sample.humanJudgementCalls),
+    falseDispatches: interval((sample) => sample.falseDispatches),
     peakAssistedSessions: interval((sample) => sample.peakAssistedSessions),
     callsDialled: interval((sample) => sample.callsDialled),
     timing: {
@@ -383,6 +391,10 @@ const knobs: readonly Knob[] = [
   {
     id: "approval", label: "Supervisor approves a lane", lowLabel: "1 min", highLabel: "10 min",
     apply: (profiles, side) => ({ ...profiles, operations: { ...profiles.operations, supervisorApprovalSeconds: side === "low" ? 60 : 600 } })
+  },
+  {
+    id: "false-dispatch-rate", label: "False dispatches from unlocated hoaxes", lowLabel: "0.5 %", highLabel: "10 %",
+    apply: (profiles, side) => ({ ...profiles, operations: { ...profiles.operations, falseDispatchRate: side === "low" ? 0.005 : 0.1 } })
   },
   {
     id: "overload-level", label: "Service level that counts as an overload", lowLabel: "50 %", highLabel: "85 %",

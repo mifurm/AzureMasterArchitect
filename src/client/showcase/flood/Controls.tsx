@@ -70,6 +70,7 @@ export function Controls({ inputs, onInputs, onRun, stale, running, progress, fm
         <Slider label="Supervisor approves a lane in" value={inputs.approvalMinutes} min={1} max={15} step={1} format={(value) => `${value} min`}
           provenance="modelled" onChange={(approvalMinutes) => set({ approvalMinutes })} />
         <Toggle label="The AI plane is up" checked={inputs.aiPlaneUp} hint="switch off to fail it during the attack" onChange={(aiPlaneUp) => set({ aiPlaneUp })} />
+        <Toggle label="Adaptive attacker" checked={inputs.adaptiveRotation} hint="rotates half of subsequent calls to new origins once a campaign is laned or blocked" onChange={(adaptiveRotation) => set({ adaptiveRotation })} />
       </div>
 
       <div className="fl-actions">

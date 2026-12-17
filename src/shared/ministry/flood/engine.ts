@@ -120,6 +120,7 @@ export interface FloodRun {
    * nothing in the software can tell them from a real call.
    */
   humanJudgementCalls: number;
+  falseDispatches: number;
   /**
    * The most calls the AI assistant had to serve at once. The assistant works on a copy of the audio of a call a person has
    * answered, so each answered call is one session; this is counted on its own, as sessions opened and closed, and is bounded by
@@ -359,6 +360,7 @@ export const runFlood = (input: FloodInput): FloodRun => {
   let assistedNow = 0;
   let peakAssisted = 0;
   let humanJudgement = 0;
+  let falseDispatches = 0;
   let abandonedAttempts = 0;
   let throttledAttempts = 0;
   let startedAttempts = 0;
@@ -492,7 +494,10 @@ export const runFlood = (input: FloodInput): FloodRun => {
       timeToReach[person] = pickup + start - draws.firstArrival[person];
     }
     // A fake that names a real address and has no handset position to compare it with looks like a real call to everyone.
-    if (rogue && draws.claimsAddress[person] === 1 && draws.position[person] !== handsetPosition) humanJudgement += 1;
+    if (rogue && draws.claimsAddress[person] === 1 && draws.position[person] !== handsetPosition) {
+      humanJudgement += 1;
+      if (draws.releaseU[person] < operations.falseDispatchRate) falseDispatches += 1;
+    }
     queueCentre[attempt] = centre;
   };
 
@@ -573,7 +578,12 @@ export const runFlood = (input: FloodInput): FloodRun => {
   const arrive = (attempt: number, time: number): void => {
     arrival[attempt] = time;
     const person = personOf[attempt];
-    const signature = draws.signature[person];
+    const baseSignature = draws.signature[person];
+    const wave = draws.wave[person];
+    const adaptive = wave >= 0 && scenario.waves[wave]?.adaptiveRotation === true;
+    const signature = adaptive && (laneUntilSignature[baseSignature] > 0 || throttled[baseSignature] === 1) && person % 2 === 0
+      ? (baseSignature + 1 + (person % 31)) % operations.signatureBuckets
+      : baseSignature;
     arrivalsBySignature[signature] += 1;
     if (draws.kind[person] > nuisanceKind) lastRogueArrivalBySignature[signature] = time;
     if (throttled[signature] === 1 && draws.throttleU[attempt] < operations.throttle.efficacy) {
@@ -833,6 +843,7 @@ export const runFlood = (input: FloodInput): FloodRun => {
       peakBusySeats: peakBusy
     },
     humanJudgementCalls: humanJudgement,
+    falseDispatches,
     peakAssistedSessions: peakAssisted,
     mitigation,
     attempts: {

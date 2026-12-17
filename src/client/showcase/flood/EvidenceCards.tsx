@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { archetypeProfiles } from "../../../shared/ministry/flood/profiles";
+import type { DistributedChaosEvidence } from "../../../shared/ministry/flood/chaos-evidence";
 import type { FloodEvidence, GateProbe } from "../../../shared/ministry/flood/evidence";
 import type { ReplayRow } from "../../../shared/ministry/flood/replay";
 import type { ReplayGroup } from "../../../shared/ministry/flood/corpus";
@@ -27,6 +28,27 @@ const loadEvidence = (): Promise<FloodEvidence> => {
       throw error;
     });
   return loading;
+};
+
+let loadingChaos: Promise<DistributedChaosEvidence> | undefined;
+const loadChaosEvidence = (): Promise<DistributedChaosEvidence> => {
+  loadingChaos ??= import("./chaos-evidence.json")
+    .then((module) => module.default as unknown as DistributedChaosEvidence)
+    .catch((error: unknown) => {
+      loadingChaos = undefined;
+      throw error;
+    });
+  return loadingChaos;
+};
+
+const useChaosEvidence = (): DistributedChaosEvidence | null => {
+  const [chaos, setChaos] = useState<DistributedChaosEvidence | null>(null);
+  useEffect(() => {
+    let alive = true;
+    loadChaosEvidence().then((data) => { if (alive) setChaos(data); }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
+  return chaos;
 };
 
 const useEvidence = (): Loaded => {
@@ -202,6 +224,7 @@ const recorded = (evidence: FloodEvidence, { t, tr }: Words): string => [
 export function EvidenceCards({ fmt }: { fmt: Format }) {
   const { t, tr } = useI18n();
   const loaded = useEvidence();
+  const chaos = useChaosEvidence();
   if (loaded.state === "loading") return <Card title="What the real software does with a fake call"><p className="fl-note" role="status">{tr("Loading the recording…")}</p></Card>;
   if (loaded.state === "error") {
     return (
@@ -335,6 +358,49 @@ export function EvidenceCards({ fmt }: { fmt: Format }) {
         <p className="fl-note">{tr("What the application answered is quoted in its own English words; what was tried is translated.")}</p>
         <p className="fl-note">{tr("It ran on one machine against an in-memory database, so its timings say how the software behaves, not how a deployment would. In the design the AI plane sees only answered calls; here every fake call was sent to it, which is harsher. No hosted model was called, so the time a model takes is not in these numbers.")}</p>
       </Card>
+
+      {chaos && (
+        <Card title="Distributed workers and chaos drills" aside={<ProvenanceBadge kind="measured" meaning={evidenceMeaning} />}>
+          <p className="fl-note">
+            {t("{workers} separate Node worker processes fired {requests} requests across {origins} origins against the Express application on loopback, alongside three fault-injection drills.", {
+              workers: chaos.distributedLoad.workerProcesses,
+              requests: fmt.number(chaos.distributedLoad.requests),
+              origins: chaos.distributedLoad.origins
+            })}
+          </p>
+          <div className="fl-tiles">
+            <Stat label="Worker processes" value={fmt.number(chaos.distributedLoad.workerProcesses)} provenance="measured" provenanceMeaning={evidenceMeaning}
+              sub={t("{accepted} accepted, {errors} server errors", { accepted: chaos.distributedLoad.accepted, errors: chaos.distributedLoad.serverErrors })} />
+            <Stat label="Worker p95 latency" value={`${fmt.number(chaos.distributedLoad.latencyMs.p95, 1)} ms`} provenance="measured" provenanceMeaning={evidenceMeaning}
+              sub={t("p50 {p50} ms, max {max} ms", { p50: fmt.number(chaos.distributedLoad.latencyMs.p50, 1), max: fmt.number(chaos.distributedLoad.latencyMs.max, 1) })} />
+          </div>
+          <TableScroll label={tr("Fault-injection drills")}>
+            <table className="fl-table">
+              <caption>{tr("Fault-injection drills")}</caption>
+              <thead>
+                <tr>
+                  <th scope="col">{tr("Drill")}</th>
+                  <th scope="col">{tr("Fault injected")}</th>
+                  <th scope="col">{tr("Observed")}</th>
+                  <th scope="col">{tr("Liveness")}</th>
+                  <th scope="col">{tr("Result")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {chaos.experiments.map((exp) => (
+                  <tr key={exp.id}>
+                    <th scope="row">{tr(exp.title)}</th>
+                    <td>{exp.faultInjected}</td>
+                    <td>{exp.observedOutcome}</td>
+                    <td className="num">{exp.livenessStatusDuringFault}</td>
+                    <td><span className={exp.passed ? "fl-zero" : "fl-status-no"}>{exp.passed ? tr("PASS") : tr("FAIL")}</span></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableScroll>
+        </Card>
+      )}
     </div>
   );
 }

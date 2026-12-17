@@ -18,6 +18,7 @@
     "ai:baseline": "tsx scripts/ai-assurance/run.ts --update-baseline",
     "city:record": "tsx scripts/city/record.ts",
     "flood:record": "tsx scripts/flood/record.ts",
+    "flood:chaos": "tsx scripts/flood/record-chaos.ts",
     "flood:report": "tsx scripts/flood/report.ts",
     "flood:mutate": "node scripts/flood/mutate.mjs",
     "voice:render": "tsx scripts/voice/render-call.ts",

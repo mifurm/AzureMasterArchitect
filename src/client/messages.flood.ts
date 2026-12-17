@@ -1108,5 +1108,47 @@ export const floodMessages = {
   "Zero: the surge twin hypothesises a saving, the flood lab does not, so that no benefit is counted for the assistant on genuine calls and a flood is not made to look better than it is.": [
     "Nolla: ylikuormituskaksonen olettaa säästön, tulvalaboratorio ei, jotta avustajalle ei lasketa hyötyä oikeissa puheluissa eikä tulvaa saada näyttämään paremmalta kuin se on.",
     "Noll: överbelastningstvillingen antar en besparing, flödeslabbet gör det inte, så att ingen nytta räknas för assistenten på riktiga samtal och ett flöde inte får se bättre ut än det är."
-  ]
+  ],
+
+  // Adaptive attacker, false dispatches, distributed workers & chaos drills
+  "Adaptive attacker": ["Mukautuva hyökkääjä", "Anpassningsbar angripare"],
+  "rotates half of subsequent calls to new origins once a campaign is laned or blocked": [
+    "kierrättää puolet seuraavista puheluista uusiin lähteisiin, kun kampanja ohjataan kaistalle tai estetään",
+    "roterar hälften av efterföljande samtal till nya ursprung när en kampanj får egen fil eller blockeras"
+  ],
+  "Modelled false dispatches": ["Mallinnetut väärät hälytykset", "Modellerade falska utryckningar"],
+  "placeholder {rate} of unlocated hoaxes believed under flood fatigue: not measured in life": [
+    "paikkamerkki {rate} paikantamattomista huijauksista uskottu tulvaväsymyksessä: ei mitattu todellisuudessa",
+    "platshållare {rate} av olokaliserade falsklarm trodda under flödeströtthet: inte mätt i verkligheten"
+  ],
+  "False dispatches from unlocated hoaxes": [
+    "Väärät hälytykset paikantamattomista huijauksista",
+    "Falska utryckningar från olokaliserade falsklarm"
+  ],
+  "Share of answered unlocated fake emergency claims that an operator believes and dispatches on.": [
+    "Osuus vastatuista paikantamattomista hätähuijauksista, joihin päivystäjä uskoo ja lähettää yksikön.",
+    "Andel besvarade olokaliserade falsklarm som en operatör tror på och larmar en enhet för."
+  ],
+  "Nobody publishes how often a convincing hoax without a handset position fools an operator under flood fatigue; 2 % is an illustrative placeholder for the pilot to measure.": [
+    "Kukaan ei julkaise, kuinka usein vakuuttava huijaus ilman päätelaitteen sijaintia harhauttaa päivystäjän tulvaväsymyksessä; 2 % on havainnollinen paikkamerkki pilotin mitattavaksi.",
+    "Ingen publicerar hur ofta ett övertygande falsklarm utan mobilposition lurar en operatör under flödeströtthet; 2 % är en illustrativ platshållare för piloten att mäta."
+  ],
+  "Distributed workers and chaos drills": ["Hajautetut työprosessit ja kaaoskokeet", "Distribuerade arbetare och kaosövningar"],
+  "{workers} separate Node worker processes fired {requests} requests across {origins} origins against the Express application on loopback, alongside three fault-injection drills.": [
+    "{workers} erillistä Node-työprosessia lähetti {requests} pyyntöä {origins} lähteestä silmukkaliitäntään kytkettyyn Express-sovellukseen kolmen vikansietokokeen ohella.",
+    "{workers} separata Node-arbetsprocesser skickade {requests} förfrågningar från {origins} ursprung mot Express-applikationen på loopback, tillsammans med tre felinjiceringsövningar."
+  ],
+  "Worker processes": ["Työprosessit", "Arbetsprocesser"],
+  "{accepted} accepted, {errors} server errors": ["{accepted} hyväksytty, {errors} palvelinvirhettä", "{accepted} godkända, {errors} serverfel"],
+  "Worker p95 latency": ["Työprosessien p95-viive", "Arbetarnas p95-latens"],
+  "p50 {p50} ms, max {max} ms": ["p50 {p50} ms, enintään {max} ms", "p50 {p50} ms, max {max} ms"],
+  "Fault-injection drills": ["Vikansietokokeet", "Felinjiceringsövningar"],
+  "Drill": ["Koe", "Övning"],
+  "Fault injected": ["Syötetty vika", "Injicerat fel"],
+  "Observed": ["Havaittu", "Observerat"],
+  "Liveness": ["Elossaolo", "Livstecken"],
+  "Database outage and automatic recovery": ["Tietokantakatkos ja automaattinen toipuminen", "Databasavbrott och automatisk återhämtning"],
+  "Bounded live-turn queue shedding": ["Rajatun vuorojonon kuormankarsinta", "Begränsad samtalskös lastavlastning"],
+  "AI-plane dependency isolation": ["Tekoälytason riippuvuuseristys", "Isolering av AI-planets beroenden"],
+  "FAIL": ["HYLÄTTY", "UNDERKÄND"]
 } satisfies Record<string, readonly [string, string]>;

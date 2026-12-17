@@ -64,6 +64,13 @@ export function CostCard({ study, selected, fmt }: CostCardProps) {
           sub="answered fake calls that name an address and have no handset position to compare it with: nothing in the software can tell them from a real one"
         />
         <Stat
+          label="Modelled false dispatches" value={fmt.number(chosen.falseDispatches.mean, 1)} provenance="modelled"
+          tone={chosen.falseDispatches.mean >= 0.5 ? "bad" : "plain"}
+          sub={t("placeholder {rate} of unlocated hoaxes believed under flood fatigue: not measured in life", {
+            rate: `${Math.round(study.settings.profiles.operations.falseDispatchRate * 1000) / 10} %`
+          })}
+        />
+        <Stat
           label="Genuine silent callers released by mistake"
           value={!study.settings.aiPlaneUp || !defences.assist ? "–" : released >= 0.005 ? fmt.number(released, 2) : tr("none")} provenance="modelled"
           tone="plain"

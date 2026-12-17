@@ -63,9 +63,13 @@ describe("evidence pack lab", () => {
     expect(screen.getByText("To be confirmed with counsel")).toBeInTheDocument();
     const articles = screen.getAllByRole("button", { name: /^Article \d+/ });
     expect(articles).toHaveLength(9);
-    expect(screen.getAllByText("IMPLEMENTED")).toHaveLength(reference.summary.articles.implemented);
-    expect(screen.getAllByText("PARTIALLY")).toHaveLength(reference.summary.articles.partially);
-    expect(screen.getAllByText("NOT STARTED")).toHaveLength(reference.summary.articles["not-started"]);
+    const nis2Count = (status: "implemented" | "partially" | "not-started") =>
+      reference.nis2Controls.filter((c) => c.status === status).length;
+    expect(screen.getAllByText("IMPLEMENTED")).toHaveLength(reference.summary.articles.implemented + nis2Count("implemented"));
+    expect(screen.getAllByText("PARTIALLY")).toHaveLength(reference.summary.articles.partially + nis2Count("partially"));
+    expect(screen.getAllByText("NOT STARTED")).toHaveLength(reference.summary.articles["not-started"] + nis2Count("not-started"));
+    expect(screen.getByText("NIS2 / Finnish Cybersecurity Act (124/2025) controls")).toBeInTheDocument();
+    expect(screen.getByText("Automated CI, AI red-team and chaos evidence")).toBeInTheDocument();
     expect(tile(container, "Implemented")).toHaveTextContent(String(reference.summary.articles.implemented));
     expect(tile(container, "Live checks passed")).toHaveTextContent("n/a");
     expect(tile(container, "Live checks passed")).toHaveTextContent("PILOT WILL MEASURE");

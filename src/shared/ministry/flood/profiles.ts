@@ -123,6 +123,7 @@ export const defaultOperations: OperationsProfile = {
   throttle: { delayWithEvidenceSeconds: 3_600, delayManualSeconds: 10_800, efficacy: 0.85, liftAfterQuietSeconds: 3_600, manualMinCalls: 48 },
   releaseBias: 0.1,
   releaseSeconds: 10,
+  falseDispatchRate: 0.02,
   genuineHandlingReduction: 0
 };
 
@@ -182,6 +183,7 @@ export const assertOperations = (operations: OperationsProfile): void => {
   assertPositive("lane fairShare", operations.lane.fairShare);
   assertFraction("throttle efficacy", operations.throttle.efficacy);
   assertFraction("releaseBias", operations.releaseBias);
+  assertFraction("falseDispatchRate", operations.falseDispatchRate);
   assertFraction("genuineHandlingReduction", operations.genuineHandlingReduction);
   assertFraction("callIn extraShare", operations.callIn.extraShare);
   assertFraction("overload serviceLevelBelow", operations.overload.serviceLevelBelow);
@@ -363,6 +365,11 @@ export const describeAssumptions = (
   add("People and procedures", "Operator releases a flagged caller who could not speak", `${percent(operations.releaseBias)}, taking ${seconds(operations.releaseSeconds)}`, {
     status: "assumed", meaning: "Automation bias on the one call it is dangerous on.", why: "The repository's own lab on automation bias measures this on a person, not on a population; this is a placeholder to price the risk."
   }, ["releaseBias", "releaseSeconds"]);
+  add("People and procedures", "False dispatches from unlocated hoaxes", percent(operations.falseDispatchRate), {
+    status: "assumed",
+    meaning: "Share of answered unlocated fake emergency claims that an operator believes and dispatches on.",
+    why: "Nobody publishes how often a convincing hoax without a handset position fools an operator under flood fatigue; 2 % is an illustrative placeholder for the pilot to measure."
+  }, ["falseDispatchRate"]);
   add("People and procedures", "The assistant shortens a genuine call", percent(operations.genuineHandlingReduction), {
     status: "assumed",
     meaning: "The share of a genuine call's handling time that the assistant removes.",

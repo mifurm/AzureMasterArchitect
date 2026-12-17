@@ -288,6 +288,7 @@ The located-first lane lifts the headline by 12.7 points and, in the same run, r
 | Genuine callers who share the campaign's origin | 0.25 % → 10 % | 71 % → 71 % | 0 | 2.2 → 34.0 | 31.8 |
 | Volume above the usual that counts as a surge | ×1.2 → ×2 | 71 % → 71 % | 0 | 7.7 → 7.8 | 0.2 |
 | Genuine calls with no usable position | 1 % → 15 % | 71 % → 71 % | 0 | 7.7 → 7.7 | 0.0 |
+| False dispatches from unlocated hoaxes | 0.5 % → 10 % | 71 % → 71 % | 0 | 7.7 → 7.7 | 0.0 |
 | How often an operator trusts a wrong flag | 2 % → 50 % | 71 % → 71 % | 0 | 7.7 → 7.7 | 0.0 |
 | Genuine callers who cannot speak | 0.2 % → 2 % | 71 % → 71 % | 0 | 7.7 → 7.7 | 0.0 |
 | *As the settings stand* | | 71 % | | 7.7 | |
