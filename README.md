@@ -735,6 +735,50 @@ Verify:
 curl http://127.0.0.1:3001/api/health
 ```
 
+### Alternate microservices topology (synthetic only)
+
+Use Docker Compose v2.24+ from this branch. Choose a URL-safe database password and keep it for the lifetime
+of the local volume (for example, save it as `NORTHSTAR_DB_PASSWORD` in your ignored `.env`):
+
+```bash
+export NORTHSTAR_DB_PASSWORD="$(openssl rand -hex 24)"
+docker compose -f compose.microservices.yml up --build --wait
+curl http://127.0.0.1:3001/api/health
+```
+
+Open `http://127.0.0.1:3001` (or set `NORTHSTAR_PORT` to another local port). Only the gateway is published,
+on loopback; it serves the same SPA, proxies streaming API traffic and enforces the common API rate limit.
+Command, query and provider containers enforce route ownership and reuse the existing API validation and
+role checks. Use the ignored `.northstar-distributed.env` for backend settings such as `AUTH_*`, Speech,
+Maps and Foundry configuration. Rate-limit settings belong in the shell or Compose `.env`.
+If your network requires an approved npm mirror, set `NPM_REGISTRY` to its URL before building.
+
+| Process | Responsibility |
+| --- | --- |
+| Gateway | Same-origin SPA, API routing and dependency-free liveness. |
+| Commands | Saved-call mutations, recording writes, human approval, database controls, and the stateful incident and resilience demos. |
+| Queries | Saved-call reads, exports, recording playback, scenarios, analytics and evaluation. SQL read models see committed writes without projection lag. |
+| Providers | Azure Speech, voice and Maps routes, route previews and Foundry review. |
+| Transcript worker | Drains a bounded PostgreSQL command queue in enqueue order per session. The session snapshot, revision, audit events and queue result commit together. |
+
+Transcript submissions normally return the updated session as before. During worker downtime, a committed
+submission returns retryable `503` if it does not finish in time; retry with the **same transcript event ID**.
+A full queue rejects new work explicitly. Human approval remains synchronous and shadow mode still cannot
+dispatch. The gateway's liveness probe does not depend on any other service; the deep health route reports
+database health and command-process diagnostics, not a topology-wide health rollup.
+
+This topology deliberately shares PostgreSQL to keep atomic writes and immediate reads. It uses command/query
+separation and durable messaging, **not** event sourcing: session snapshots remain authoritative and the audit
+trail is not used to rebuild them. A PostgreSQL outage does not accept new transcript commands. The monolith's
+experimental offline outbox is not enabled in this topology; multi-hub reconciliation, Azure Local placement,
+and live ERICA or telephony integration are not implemented here. The existing Azure deployment and default
+monolith entry point are unchanged.
+
+Run `npm run test:microservices` for an isolated Compose smoke test. It exercises the gateway, authorization,
+binary recording, PostgreSQL rollback and transcript replay, audit integrity and service outages. It uses a
+temporary database and removes its own containers and volume. Stop your demo with
+`docker compose -f compose.microservices.yml down` (omit `--volumes` to retain your data).
+
 ## Azure deployment
 
 The supplied infrastructure deploys the application to Azure Container Apps with:

@@ -1,0 +1,78 @@
+x-app: &app
+  image: ${NORTHSTAR_IMAGE:-northstar-112-microservices:local}
+  env_file:
+    - path: ${NORTHSTAR_SERVICE_ENV_FILE:-.northstar-distributed.env}
+      required: false
+  restart: on-failure
+
+x-backend: &backend
+  <<: *app
+  pull_policy: never
+  depends_on:
+    postgres:
+      condition: service_healthy
+  environment: &backend-env
+    HOST: 0.0.0.0
+    PORT: "3001"
+    POC_DATA_MODE: synthetic-only
+    DATABASE_URL: "postgresql://northstar:${NORTHSTAR_DB_PASSWORD:?Set a URL-safe NORTHSTAR_DB_PASSWORD}@postgres:5432/northstar"
+    DOCUMENTDB_URI: ""
+    DATABASE_POOL_MAX: "5"
+
+services:
+  gateway:
+    <<: *app
+    build:
+      context: .
+      args:
+        NPM_REGISTRY: "${NPM_REGISTRY:-https://registry.npmjs.org/}"
+    env_file: []
+    environment:
+      NORTHSTAR_COMPONENT: gateway
+      HOST: 0.0.0.0
+      PORT: "3001"
+      COMMANDS_URL: http://commands:3001
+      QUERIES_URL: http://queries:3001
+      PROVIDERS_URL: http://providers:3001
+      RATE_LIMIT_WINDOW_MS: "${RATE_LIMIT_WINDOW_MS:-60000}"
+      RATE_LIMIT_MAX: "${RATE_LIMIT_MAX:-600}"
+    ports:
+      - "127.0.0.1:${NORTHSTAR_PORT:-3001}:3001"
+  commands:
+    <<: *backend
+    environment:
+      <<: *backend-env
+      NORTHSTAR_COMPONENT: commands
+  queries:
+    <<: *backend
+    environment:
+      <<: *backend-env
+      NORTHSTAR_COMPONENT: queries
+  providers:
+    <<: *backend
+    environment:
+      <<: *backend-env
+      NORTHSTAR_COMPONENT: providers
+  worker:
+    <<: *backend
+    environment:
+      <<: *backend-env
+      NORTHSTAR_COMPONENT: worker
+    healthcheck:
+      disable: true
+  postgres:
+    image: postgres:17-alpine@sha256:af0fdbc877fc571fd90e131fc083cd84b6ab35e2123a34192592c016cffb8428
+    environment:
+      POSTGRES_USER: northstar
+      POSTGRES_PASSWORD: "${NORTHSTAR_DB_PASSWORD:?Set a URL-safe NORTHSTAR_DB_PASSWORD}"
+      POSTGRES_DB: northstar
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "northstar", "-d", "northstar"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  postgres-data:

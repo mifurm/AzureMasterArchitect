@@ -11,6 +11,8 @@ import type {
   SessionSummary,
   AuditEvent
 } from "../../shared/types.js";
+import type { LiveTranscriptInput } from "../../shared/types.js";
+import { liveTurnSchemaSql, type LiveTurnResult } from "../distributed/live-turns.js";
 import { SimulationError } from "../domain/simulation.js";
 import type { ActivityAnalytics } from "../../shared/analytics.js";
 import { activityAnalyticsSql, analyticsViewStatements } from "./analytics.js";
@@ -67,6 +69,7 @@ export interface SessionStore {
 
 export interface SessionStoreOptions {
   databaseUrl?: string;
+  liveTurnBroker?: boolean;
   dataDir?: string;
   /** Maximum pooled connections. Default 5; tune for expected per-instance concurrency. */
   poolMax?: number;
@@ -78,7 +81,10 @@ export interface SessionStoreOptions {
 
 export const createSessionStore = async (
   options: SessionStoreOptions = {}
-): Promise<SessionStore> => {
+): Promise<SessionStore & {
+  processLiveTurn(change: (session: SimulationSession, input: LiveTranscriptInput) => SimulationSession): Promise<boolean>;
+  expireLiveTurnResults(): Promise<void>;
+}> => {
   if (!options.databaseUrl && options.dataDir) {
     await mkdir(path.dirname(path.resolve(options.dataDir)), {
       recursive: true,
@@ -208,6 +214,7 @@ export const createSessionStore = async (
         )
       `);
       for (const statement of analyticsViewStatements) await client.query(statement);
+      if (options.liveTurnBroker) await client.query(liveTurnSchemaSql);
     });
   } catch (error) {
     await close();
@@ -261,6 +268,17 @@ export const createSessionStore = async (
        FROM session_revisions WHERE session_id = $1`,
       [session.id, JSON.stringify(session)]
     );
+  };
+
+  const saveUpdate = async (client: SqlClient, current: SimulationSession, next: SimulationSession) => {
+    validateSessionUpdate(current, next);
+    await appendEvents(client, next, current.audit.length);
+    await client.query(
+      "UPDATE sessions SET snapshot = $2::jsonb, updated_at = $3 WHERE id = $1",
+      [current.id, JSON.stringify(next), next.updatedAt]
+    );
+    await appendRevision(client, next);
+    return next;
   };
 
   const recording = async (client: SqlClient, sessionId: string, recordingId: string) => {
@@ -448,16 +466,51 @@ export const createSessionStore = async (
     update: (id, change) =>
       transaction(async (client) => {
         const current = await read(client, id, true);
-        const next = change(structuredClone(current));
-        validateSessionUpdate(current, next);
-        await appendEvents(client, next, current.audit.length);
-        await client.query(
-          "UPDATE sessions SET snapshot = $2::jsonb, updated_at = $3 WHERE id = $1",
-          [id, JSON.stringify(next), next.updatedAt]
-        );
-        await appendRevision(client, next);
-        return next;
+        return saveUpdate(client, current, change(structuredClone(current)));
       }),
+    processLiveTurn: change => transaction(async (client) => {
+      if (!options.liveTurnBroker) throw new Error("Live turn broker is not configured.");
+      // Lock the session first, just like direct updates and deletes. Each worker only sees the earliest
+      // outstanding command for that session; other sessions can proceed without waiting on this lock.
+      const { rows: candidates } = await client.query<{ id: string; session_id: string }>(
+        `SELECT c.id, c.session_id FROM live_turn_commands c
+         JOIN sessions s ON s.id = c.session_id
+         WHERE c.result IS NULL AND NOT EXISTS (
+           SELECT 1 FROM live_turn_commands previous
+           WHERE previous.session_id = c.session_id AND previous.result IS NULL AND previous.position < c.position
+         )
+         ORDER BY c.position LIMIT 1 FOR UPDATE OF s SKIP LOCKED`
+      );
+      const candidate = candidates[0];
+      if (!candidate) return false;
+      // Re-read after locking: another worker may have finished the selected command
+      // between this transaction's statement snapshot and lock acquisition.
+      const { rows } = await client.query<{ input: LiveTranscriptInput }>(
+        "SELECT input FROM live_turn_commands WHERE id = $1 AND result IS NULL", [candidate.id]
+      );
+      const command = rows[0];
+      if (!command) return false;
+      const current = await read(client, candidate.session_id);
+      let next: SimulationSession | undefined;
+      let result: LiveTurnResult;
+      try {
+        next = change(structuredClone(current), command.input);
+        result = { session: next };
+      } catch (error) {
+        if (!(error instanceof SimulationError)) throw error;
+        result = { error: error.message, status: error.statusCode };
+      }
+      if (next) await saveUpdate(client, current, next);
+      await client.query(
+        "UPDATE live_turn_commands SET input = NULL, result = $2::jsonb, finished_at = now() WHERE id = $1",
+        [candidate.id, JSON.stringify(result)]
+      );
+      return true;
+    }),
+    expireLiveTurnResults: async () => {
+      if (!options.liveTurnBroker) throw new Error("Live turn broker is not configured.");
+      await database.query("DELETE FROM live_turn_commands WHERE finished_at < now() - interval '1 minute'");
+    },
     delete: async (id) => {
       const { rows } = await database.query<{ id: string }>(
         "DELETE FROM sessions WHERE id = $1 RETURNING id",

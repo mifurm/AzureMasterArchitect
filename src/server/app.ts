@@ -2,8 +2,6 @@ import express from "express";
 import helmet from "helmet";
 import rateLimit from "express-rate-limit";
 import { DefaultAzureCredential } from "@azure/identity";
-import { fileURLToPath } from "node:url";
-import path from "node:path";
 import { z } from "zod";
 import type {
   DatabaseStartResult,
@@ -46,6 +44,9 @@ import { createSpeechClient, loadSpeechConfig } from "./voice/azure.js";
 import { registerVoiceRoutes } from "./voice/routes.js";
 import { createVoiceService, speechCallerDefaults, type VoiceService } from "./voice/service.js";
 import { createBoundedQueue } from "./queue.js";
+import { LiveTurnUnavailable, type SubmitLiveTurn } from "./distributed/live-turns.js";
+import { owner, type Component } from "./distributed/routing.js";
+import { apiRateLimit, serveClient } from "./http-boundary.js";
 import { cached, createMemoryCache } from "./cache.js";
 import {
   classifyIncident,
@@ -167,6 +168,8 @@ export interface AppOptions {
   databaseControl?: DatabaseControl;
   /** Speaks the simulated calls; by default Azure AI Speech when SPEECH_REGION and SPEECH_ENDPOINT (or SPEECH_KEY) are set. */
   voice?: VoiceService;
+  component?: Component;
+  submitLiveTurn?: SubmitLiveTurn;
 }
 
 export const createApp = (sessions: SessionStore, options: AppOptions = {}) => {
@@ -214,14 +217,6 @@ export const createApp = (sessions: SessionStore, options: AppOptions = {}) => {
   // slightly stale activity data in exchange for reduced database load
   // under high per-instance request volume.
   const cachedAnalytics = cached(createMemoryCache(), "activity-analytics", analyticsCacheTtlMs, () => sessions.analytics());
-  const rateLimitWindowMs = Number(process.env.RATE_LIMIT_WINDOW_MS ?? 60_000);
-  const rateLimitMax = Number(process.env.RATE_LIMIT_MAX ?? 600);
-  if (!Number.isFinite(rateLimitWindowMs) || rateLimitWindowMs <= 0) {
-    throw new Error("RATE_LIMIT_WINDOW_MS must be a positive number when configured.");
-  }
-  if (!Number.isFinite(rateLimitMax) || rateLimitMax <= 0) {
-    throw new Error("RATE_LIMIT_MAX must be a positive number when configured.");
-  }
   const app = express();
   app.disable("x-powered-by");
   // One proxy, the Container Apps ingress, stands between a visitor and this process. Without this every visitor has the
@@ -244,6 +239,13 @@ export const createApp = (sessions: SessionStore, options: AppOptions = {}) => {
       timestamp: new Date().toISOString()
     });
   });
+  if (options.component) {
+    const component = options.component;
+    app.use((request, response, next) => {
+      if (owner(request.method, request.path) === component) next();
+      else response.sendStatus(404);
+    });
+  }
   app.use(express.json({ limit: "256kb" }));
   app.use((request, response, next) => {
     if (hasUnstorablePath(request.path) || hasUnstorableText(request.query) || hasUnstorableText(request.body)) {
@@ -252,20 +254,7 @@ export const createApp = (sessions: SessionStore, options: AppOptions = {}) => {
     }
     next();
   });
-  app.use(
-    "/api",
-    rateLimit({
-      windowMs: rateLimitWindowMs,
-      limit: rateLimitMax,
-      standardHeaders: true,
-      legacyHeaders: false,
-      // The spoken calls have a limit of their own, so they neither spend nor wait for the one that protects the operator's actions.
-      skip: (request) => request.path === "/health" || request.path.startsWith("/voice/"),
-      handler: (_request, response) => {
-        response.status(429).json({ error: "Too many requests. Try again later." });
-      }
-    })
-  );
+  if (!options.component) app.use("/api", apiRateLimit());
   app.use("/api", requireAuth(authConfig));
   app.use("/api/sessions", (_request, response, next) => {
     response.set("Cache-Control", "no-store");
@@ -626,8 +615,9 @@ export const createApp = (sessions: SessionStore, options: AppOptions = {}) => {
         throw new SimulationError("The recording does not belong to this call.", 404);
       }
     }
-    response.json(await liveTurnQueue.run(() => sessions.update(request.params.id, session =>
-      applyProtocolCatalog(ingestLiveTurn(session, input, processingBudget), protocols))));
+    response.json(await liveTurnQueue.run(() => options.submitLiveTurn
+      ? options.submitLiveTurn(request.params.id, input)
+      : sessions.update(request.params.id, session => applyProtocolCatalog(ingestLiveTurn(session, input, processingBudget), protocols))));
   });
 
   app.post("/api/sessions/:id/live/close", async (request, response) => {
@@ -798,16 +788,7 @@ export const createApp = (sessions: SessionStore, options: AppOptions = {}) => {
     response.json(buildExecutiveReport(evaluateScenarios(evaluationScenarios)));
   });
 
-  const moduleDirectory = path.dirname(fileURLToPath(import.meta.url));
-  const clientDirectory = path.resolve(moduleDirectory, "../../client");
-  app.use(express.static(clientDirectory));
-  app.use((request, response, next) => {
-    if (request.method === "GET" && !request.path.startsWith("/api/")) {
-      response.sendFile(path.join(clientDirectory, "index.html"));
-      return;
-    }
-    next();
-  });
+  if (!options.component) serveClient(app);
 
   app.use(
     (
@@ -836,6 +817,7 @@ export const createApp = (sessions: SessionStore, options: AppOptions = {}) => {
       }
       if (error instanceof SimulationError) {
         if (error instanceof StoreUnavailableError) response.set("Retry-After", String(error.retryAfterSeconds));
+        if (error instanceof LiveTurnUnavailable) response.set("Retry-After", "1");
         response.status(error.statusCode).json({ error: error.message });
         return;
       }

@@ -11,6 +11,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:integration": "DOCUMENTDB_INTEGRATION_TESTS=memory vitest run src/server/data/documentdb-store.test.ts --hookTimeout=300000",
+    "test:microservices": "node scripts/microservices/smoke.mjs",
     "verify": "npm run typecheck && npm test && npm run build",
     "verify:image": "scripts/ci/verify-image.sh",
     "ai:assurance": "tsx scripts/ai-assurance/run.ts --enforce",
