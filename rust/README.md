@@ -18,11 +18,30 @@ set `HOST=0.0.0.0` to accept ingress; do not enable session storage or the
 operator preview on an unauthenticated public deployment.
 
 The standalone [container image](Dockerfile) builds only the Rust workspace
-using `rust/` as its build context (`az acr build -f Dockerfile ... rust/`).
+using `rust/` as its build context. Run the ACR build from that directory
+(`cd rust && az acr build -f Dockerfile ... .`).
 It exposes port 3102 and serves the read-only scenario and showcase pages
 without a database. Keep it in a different resource group, registry, Container
 Apps environment, and app from the TypeScript deployment. The existing
 `Dockerfile` and main-branch deployment workflow remain unchanged.
+
+The separate Azure preview uses resource group `rg-northstar-rust-preview`,
+registry `acrnsrust1217c203`, environment `cae-northstar-rust-preview`, and
+app `ca-northstar-rust-preview` in Italy North. It was built from commit
+`1304e25` by running this inside `rust/`:
+
+```sh
+az acr build -r acrnsrust1217c203 -t northstar-rust-preview:1304e25 \
+  -f Dockerfile --platform linux/amd64 .
+```
+
+The private registry has admin login disabled; the app's
+dedicated user-assigned identity has only AcrPull on this registry. Public
+HTTPS ingress targets port 3102, permits no insecure HTTP, and scales from
+zero to at most one replica. No database, credentials, operator sessions,
+recording, or mutation endpoints are configured in this environment.
+`GET /api/health/live` is the dependency-free liveness check; the production
+TypeScript app and its Azure resources are not part of this deployment.
 
 | Area | Implemented | Not yet migrated |
 |---|---|---|
