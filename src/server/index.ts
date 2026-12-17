@@ -42,7 +42,7 @@ const run = async () => {
     const shutdown = new AbortController();
     process.once("SIGTERM", () => shutdown.abort());
     process.once("SIGINT", () => shutdown.abort());
-    await runLiveTurnWorker(databaseUrl, shutdown.signal);
+    await runLiveTurnWorker(databaseUrl, port, shutdown.signal);
     return;
   }
   if (component !== "monolith" && component !== "commands" && component !== "queries" && component !== "providers") {
