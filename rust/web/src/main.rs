@@ -57,6 +57,14 @@ fn env_value(key: &str) -> Result<Option<String>, std::env::VarError> {
     }
 }
 
+fn bind_address() -> Result<Ipv4Addr, Box<dyn std::error::Error>> {
+    match env_value("HOST")?.as_deref() {
+        None | Some("127.0.0.1") => Ok(Ipv4Addr::LOCALHOST),
+        Some("0.0.0.0") => Ok(Ipv4Addr::UNSPECIFIED),
+        Some(_) => Err("HOST must be 127.0.0.1 or 0.0.0.0.".into()),
+    }
+}
+
 fn app(
     page: Bytes,
     catalogue: Arc<northstar_domain::scenarios::Catalogue>,
@@ -97,7 +105,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let page = numbers::render()?;
     let catalogue = Arc::new(northstar_domain::scenarios::Catalogue::load()?);
-    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port)).await?;
+    let listener = TcpListener::bind((bind_address()?, port)).await?;
     let sessions = sessions::configure(Arc::clone(&catalogue), listener.local_addr()?)?;
     eprintln!("Northstar Rust preview: http://{}", listener.local_addr()?);
     axum::serve(listener, app(page, catalogue, sessions)).await?;
@@ -192,5 +200,12 @@ mod tests {
         assert!(html.contains("lang=\"se\" dir=\"auto\""));
         assert!(!html.contains("<form"));
         assert_eq!(get("/api/sessions").await.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[test]
+    fn preview_binds_to_loopback_unless_explicitly_configured() {
+        if std::env::var_os("HOST").is_none() {
+            assert_eq!(bind_address().unwrap(), Ipv4Addr::LOCALHOST);
+        }
     }
 }

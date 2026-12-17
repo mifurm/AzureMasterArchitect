@@ -13,7 +13,16 @@ cargo run --locked --manifest-path rust/Cargo.toml -p northstar-web
 ```
 
 Open [the preview](http://127.0.0.1:3102). The preview binds only to loopback;
-set `PORT` to choose another local port.
+set `PORT` to choose another local port. An isolated container can explicitly
+set `HOST=0.0.0.0` to accept ingress; do not enable session storage or the
+operator preview on an unauthenticated public deployment.
+
+The standalone [container image](Dockerfile) builds only the Rust workspace
+using `rust/` as its build context (`az acr build -f Dockerfile ... rust/`).
+It exposes port 3102 and serves the read-only scenario and showcase pages
+without a database. Keep it in a different resource group, registry, Container
+Apps environment, and app from the TypeScript deployment. The existing
+`Dockerfile` and main-branch deployment workflow remain unchanged.
 
 | Area | Implemented | Not yet migrated |
 |---|---|---|
